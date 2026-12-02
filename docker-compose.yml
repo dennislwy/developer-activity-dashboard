@@ -1,0 +1,84 @@
+# Full stack: API, sync worker and frontend.
+#
+#   cp .env.example .env        # then set the secrets
+#   docker compose up -d --build
+#   open http://localhost:8080
+#
+# PostgreSQL is optional: set DATABASE_URL to the postgres URL in .env and run
+#   docker compose --profile postgres up -d --build
+name: developer-activity-dashboard
+
+services:
+  api:
+    build:
+      context: ./backend
+    env_file:
+      - .env
+    ports:
+      # Localhost only: browsers reach the API through the frontend's /api proxy.
+      # This port is for Scalar docs and tools on the Docker host itself.
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    volumes:
+      - backend_data:/app/data
+    command: >
+      sh -c "alembic upgrade head
+      && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"
+    depends_on:
+      postgres:
+        condition: service_healthy
+        # Only waits when the postgres profile is active; SQLite needs no database service.
+        required: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/healthz')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./backend
+    env_file:
+      - .env
+    volumes:
+      # Shares the SQLite file with the API.
+      - backend_data:/app/data
+    command: ["python", "-m", "app.worker_main"]
+    depends_on:
+      # Waits for the API so Alembic migrations have run before the worker starts.
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: /api/v1
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app_password}
+      POSTGRES_DB: ${POSTGRES_DB:-developer_activity}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-app_user} -d ${POSTGRES_DB:-developer_activity}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  backend_data:
+  postgres_data:
