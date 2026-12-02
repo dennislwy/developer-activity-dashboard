@@ -1,0 +1,2 @@
+- use uv package manager
+- whenever endpoint added/updated/deleted in `app/api`, update `docs/endpoints.md`

@@ -1,0 +1,2 @@
+- use vite, pnpm
+- use React 19, Typescript, shadcn/ui, tailwind v4
