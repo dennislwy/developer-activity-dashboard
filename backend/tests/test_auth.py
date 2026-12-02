@@ -1,6 +1,7 @@
 """Tests for authentication, RBAC enforcement, credential encryption, and secret redaction."""
 
 import httpx
+import pytest
 
 from app.core.config import Settings
 from app.core.logging import redact_secrets
@@ -130,3 +131,60 @@ async def test_seed_demo_data_is_idempotent(
     assert dev_count == 4
     assert proj_count == 4
     assert second_commit_count == first_commit_count
+
+
+async def test_seed_admin_only_creates_admin_without_demo_data(
+    db_engine: object,
+    test_settings: Settings,
+) -> None:
+    """Admin-only seeding creates one admin, no demo rows, and is idempotent."""
+    from sqlalchemy import func, select
+    from sqlalchemy.ext.asyncio import AsyncEngine
+
+    from app.db.seed import seed_admin_only
+    from app.db.session import create_session_factory
+    from app.domains.auth.models import User
+    from app.domains.commits.models import Commit
+    from app.domains.developers.models import Developer
+    from app.domains.integrations.models import IntegrationConnection
+    from app.domains.projects.models import Project
+
+    assert isinstance(db_engine, AsyncEngine)
+    factory = create_session_factory(db_engine)
+    for _ in range(2):
+        async with factory() as session:
+            await seed_admin_only(session, test_settings)
+
+    async with factory() as session:
+        users = (await session.execute(select(User))).scalars().all()
+        for model in (Developer, Project, Commit, IntegrationConnection):
+            count = (await session.execute(select(func.count()).select_from(model))).scalar_one()
+            assert count == 0, model.__name__
+
+    assert len(users) == 1
+    assert users[0].email == test_settings.seed_admin_email
+    assert users[0].role == "admin"
+
+
+async def test_seed_admin_only_rejects_empty_password(
+    db_engine: object,
+    test_settings: Settings,
+) -> None:
+    """An empty SEED_ADMIN_PASSWORD must not create an admin that cannot sign in."""
+    from sqlalchemy import func, select
+    from sqlalchemy.ext.asyncio import AsyncEngine
+
+    from app.db.seed import seed_admin_only
+    from app.db.session import create_session_factory
+    from app.domains.auth.models import User
+
+    assert isinstance(db_engine, AsyncEngine)
+    factory = create_session_factory(db_engine)
+    settings = test_settings.model_copy(update={"seed_admin_password": ""})
+    async with factory() as session:
+        with pytest.raises(ValueError, match="SEED_ADMIN_PASSWORD"):
+            await seed_admin_only(session, settings)
+
+    async with factory() as session:
+        user_count = (await session.execute(select(func.count(User.id)))).scalar_one()
+    assert user_count == 0

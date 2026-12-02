@@ -1,5 +1,11 @@
-"""Idempotent seed script for local development and demo data."""
+"""Idempotent seed script for the admin user and optional demo data.
 
+Usage:
+    python -m app.db.seed               # admin user + demo data (local development)
+    python -m app.db.seed --admin-only  # admin user only (production)
+"""
+
+import argparse
 import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
@@ -140,11 +146,22 @@ _DEMO_WEIGHTS: tuple[tuple[float, ...], ...] = (
 
 
 async def ensure_admin_user(session: AsyncSession, settings: Settings) -> None:
-    """Create the initial administrator user if it does not already exist."""
+    """Create the initial administrator user if it does not already exist.
+
+    Args:
+        session: Active async SQLAlchemy session. The caller commits.
+        settings: Application settings with the seed admin credentials.
+
+    Raises:
+        ValueError: The admin user does not exist and SEED_ADMIN_PASSWORD is empty.
+    """
     repo = UserRepository(session)
     existing = await repo.get_by_email_or_username(settings.seed_admin_email)
     if existing is not None:
         return
+    if not settings.seed_admin_password:
+        # Login rejects an empty password, so such an admin could never sign in.
+        raise ValueError("SEED_ADMIN_PASSWORD must be set to create the admin user")
     await repo.create(
         email=settings.seed_admin_email,
         username=settings.seed_admin_username,
@@ -299,19 +316,55 @@ async def seed_demo_data(session: AsyncSession, settings: Settings) -> None:
     await session.commit()
 
 
-async def main() -> None:
-    """CLI entrypoint to seed the configured database."""
+async def seed_admin_only(session: AsyncSession, settings: Settings) -> None:
+    """Create the initial administrator user without any demo data.
+
+    Args:
+        session: Active async SQLAlchemy session.
+        settings: Application settings with the seed admin credentials.
+    """
+    await ensure_admin_user(session, settings)
+    await session.commit()
+
+
+async def main(*, admin_only: bool = False) -> None:
+    """Seed the configured database.
+
+    Args:
+        admin_only: Create only the admin user and skip the demo data.
+    """
     settings = get_settings()
     configure_logging(settings.log_level)
     engine = create_engine_from_url(settings.database_url, echo=settings.db_echo)
     session_factory = create_session_factory(engine)
     try:
         async with session_factory() as session:
-            await seed_demo_data(session, settings)
-        logger.info("Seed completed successfully.")
+            if admin_only:
+                await seed_admin_only(session, settings)
+            else:
+                await seed_demo_data(session, settings)
+        logger.info("Seed completed successfully (%s).", "admin only" if admin_only else "demo")
     finally:
         await engine.dispose()
 
 
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse the seed command-line options.
+
+    Args:
+        argv: Arguments to parse. Defaults to ``sys.argv[1:]``.
+
+    Returns:
+        Parsed options with the ``admin_only`` flag.
+    """
+    parser = argparse.ArgumentParser(description="Seed the admin user and optional demo data.")
+    parser.add_argument(
+        "--admin-only",
+        action="store_true",
+        help="Create only the admin user from SEED_ADMIN_* settings; skip demo data.",
+    )
+    return parser.parse_args(argv)
+
+
 if __name__ == "__main__":
-    asyncio.run(main())
+    asyncio.run(main(admin_only=_parse_args().admin_only))
