@@ -43,6 +43,7 @@ frontend/
       DeveloperDetailPage.tsx
       CommitsPage.tsx
       IntegrationsPage.tsx
+      SyncPage.tsx
     types/
       api.ts              # Typed DTOs matching backend/docs/endpoints.md
     App.tsx               # QueryClient, BrowserRouter, ProtectedRoute, AdminRoute, route tree
@@ -53,6 +54,7 @@ frontend/
     filter-params.test.ts
     dashboard.test.tsx
     integrations.test.tsx
+    sync.test.tsx
 ```
 
 ## 3. Authentication & Role Guards
@@ -61,7 +63,7 @@ frontend/
 2. `storeToken` saves the returned JWT bearer token in `localStorage` when **Remember me** is checked, or `sessionStorage` when unchecked.
 3. On application load, `AuthProvider` checks for a stored token and calls `GET /api/v1/me` to validate the session and populate `user` and `isAdmin`.
 4. `apiRequest` attaches `Authorization: Bearer <token>` on every request. Any HTTP `401` on an authenticated call triggers the registered `unauthorizedHandler`, which clears the token, resets the React Query cache, and lets `ProtectedRoute` redirect to `/login`.
-5. `AdminRoute` and `AppShell` hide the **System → Integrations** section for `viewer` accounts and redirect direct `/integrations` visits back to `/dashboard`.
+5. `AdminRoute` and `AppShell` hide the **System** navigation group (**Integrations** and **Sync**) for `viewer` accounts and redirect direct `/integrations` and `/sync` visits back to `/dashboard`.
 
 ## 4. Global Filter State & Omitted-vs-Empty Query Contract
 
@@ -87,13 +89,19 @@ All server state is managed through TanStack Query hooks in `src/hooks/`:
 
 - **`StackedCategoryChart`**: Renders stacked columns with fixed per-entity colours, combined total labels above every stack (via a zero-height cap bar carrying `<LabelList>`), and rich tooltips showing `+added`, `−removed`, and `total`. Used for **Lines changed by project** on Dashboard and **Developer contributions** on Developers.
 - **`DailyActivityChart`**: Renders every calendar day returned by `GET /api/v1/analytics/daily?stack_by=developer|project`, including zero-activity days, with two-line `26 Nov` / `Thu` axis ticks and automatic horizontal scroll when a range exceeds 14 days.
-- **`ContributionList`**: Displays ranked horizontal share bars with rounded whole-number percentages matching developer cards and the `Developer comparison` table (`Developer | Contribution | Projects | Commits | Added | Removed | Total lines`).
+- **`ContributionList`**: Displays ranked horizontal share bars with one-decimal percentages (e.g., `0.1%`, `100.0%` via `formatPercent`) matching developer cards and the `Developer comparison` table (`Developer | Contribution | Projects | Commits | Added | Removed | Total lines`).
 - **`CommitTable` + `CommitDetailModal` + `ExportCsvButton`**: Provides server-side paginated commit browsing (12 rows per page), debounced `?q=` search, copyable SHA and GitLab links, and authenticated full-result CSV downloads via `GET /api/v1/commits/export.csv`.
 
-## 7. Admin Integrations Workflow
+## 7. Admin Integrations & Sync Workflows
 
 On `/integrations`, administrators can:
 
 1. View provider cards from `GET /api/v1/integrations/providers`.
 2. Open **Configure GitLab** to create, edit (leaving the token blank preserves the encrypted backend credential), live-test (`POST /integrations/gitlab/{id}/test`), and delete (`DELETE /integrations/gitlab/{id}`, handling HTTP `409 connection_in_use`) connections.
 3. Discover accessible GitLab repositories (`GET /integrations/gitlab/{id}/projects`), track new projects (`POST /projects`), untrack projects (`DELETE /projects/{id}`), and queue manual sync runs (`POST /sync/runs`) for all tracked projects or a single repository.
+
+On `/sync`, administrators can:
+
+1. Monitor repository sync health (`GET /api/v1/sync/status`) with summary counters, status filters, search, and automatic 5-second polling while jobs are `queued` or `running`.
+2. Queue incremental `manual` or date-windowed `backfill` sync runs (`POST /api/v1/sync/runs`) for all active repositories or a checked subset.
+3. Inspect individual run telemetry (`GET /api/v1/sync/runs/{run_id}`), including imported/updated/unmapped commit counts, worker claim, attempts, and error messages, with 3-second polling while in progress.

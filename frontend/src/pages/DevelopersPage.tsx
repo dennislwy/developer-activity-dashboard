@@ -4,7 +4,7 @@ import { AlertCircle, ChevronRight } from "lucide-react";
 import { useFilters } from "@/context/FilterContext";
 import { useDevelopers, useProjects } from "@/hooks/useCatalog";
 import { useAnalyticsBreakdown, useAnalyticsSummary } from "@/hooks/useAnalytics";
-import { avatarTint, formatNumber, roundPercent } from "@/lib/utils";
+import { avatarTint, formatNumber, formatPercent } from "@/lib/utils";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { KpiGrid } from "@/components/reports/KpiGrid";
 import {
@@ -165,7 +165,7 @@ export function DevelopersPage() {
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {developerRows.map((row) => {
-              const pct = roundPercent(row.contributionPercent);
+              const pct = formatPercent(row.contributionPercent);
               return (
                 <Link
                   key={row.developer.id}
@@ -272,7 +272,7 @@ export function DevelopersPage() {
               </thead>
               <tbody className="divide-y divide-[#f0f1f8]">
                 {developerRows.map((row) => {
-                  const pct = roundPercent(row.contributionPercent);
+                  const pct = formatPercent(row.contributionPercent);
                   return (
                     <tr
                       key={row.developer.id}

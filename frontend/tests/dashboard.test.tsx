@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppRoutes } from "@/App";
 import { storeToken } from "@/lib/api";
+import { formatPercent } from "@/lib/utils";
 
 function mockJson(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -164,11 +165,12 @@ describe("DashboardPage and role navigation", () => {
     expect(screen.getAllByText("+1,250").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("−350").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("Alice Tan").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("100%")).toBeInTheDocument();
+    expect(screen.getByText("100.0%")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Integrations/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Sync$/i })).toBeInTheDocument();
   });
 
-  it("hides System Integrations link for viewer role", async () => {
+  it("hides System Integrations and Sync links for viewer role", async () => {
     storeToken("test-jwt", true);
     setupDashboardFetchMock("viewer");
 
@@ -179,5 +181,15 @@ describe("DashboardPage and role navigation", () => {
     });
 
     expect(screen.queryByRole("link", { name: /Integrations/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Sync$/i })).not.toBeInTheDocument();
+  });
+
+  it("formats contribution percentages with 1 decimal place", () => {
+    expect(formatPercent(0)).toBe("0.0");
+    expect(formatPercent(0.04)).toBe("0.0");
+    expect(formatPercent(0.06)).toBe("0.1");
+    expect(formatPercent(0.1)).toBe("0.1");
+    expect(formatPercent(42.54)).toBe("42.5");
+    expect(formatPercent(100)).toBe("100.0");
   });
 });

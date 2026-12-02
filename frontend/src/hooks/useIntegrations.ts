@@ -19,6 +19,7 @@ import type {
   ProjectSyncStatusItem,
   ProviderCard,
   ProviderListResponse,
+  SyncRun,
   SyncRunBatchResponse,
   SyncRunCreateRequest,
   SyncStatusResponse,
@@ -28,9 +29,13 @@ import type {
  * Fetches per-project sync health from `GET /api/v1/sync/status`.
  *
  * @param enabled - Whether the query should execute (defaults to `true`).
+ * @param refetchInterval - Optional polling interval in milliseconds or callback.
  * @returns TanStack Query result containing project sync statuses.
  */
-export function useSyncStatus(enabled = true): UseQueryResult<ProjectSyncStatusItem[]> {
+export function useSyncStatus(
+  enabled = true,
+  refetchInterval?: number | false | ((data: ProjectSyncStatusItem[] | undefined) => number | false),
+): UseQueryResult<ProjectSyncStatusItem[]> {
   return useQuery({
     queryKey: ["sync", "status"],
     queryFn: async ({ signal }) => {
@@ -38,7 +43,30 @@ export function useSyncStatus(enabled = true): UseQueryResult<ProjectSyncStatusI
       return response.items;
     },
     enabled,
-    staleTime: 30_000,
+    staleTime: 10_000,
+    refetchInterval:
+      typeof refetchInterval === "function"
+        ? (query) => refetchInterval(query.state.data)
+        : refetchInterval,
+  });
+}
+
+/**
+ * Fetches and polls a single sync run from `GET /api/v1/sync/runs/{run_id}`.
+ *
+ * @param runId - Sync run UUID, or `null` when no run is selected.
+ * @returns TanStack Query result with run counters, worker status, and error details.
+ */
+export function useSyncRun(runId: string | null): UseQueryResult<SyncRun> {
+  return useQuery({
+    queryKey: ["sync", "run", runId],
+    queryFn: ({ signal }) =>
+      apiRequest<SyncRun>(`/sync/runs/${encodeURIComponent(runId ?? "")}`, { signal }),
+    enabled: Boolean(runId),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status?.toLowerCase();
+      return status === "queued" || status === "running" ? 3000 : false;
+    },
   });
 }
 

@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
-import { avatarTint, formatNumber, roundPercent } from "@/lib/utils";
+import { avatarTint, formatNumber, formatPercent } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
@@ -87,7 +87,11 @@ export function ContributionList({
       ) : (
         <ul className="space-y-3">
           {items.map((item) => {
-            const pct = roundPercent(item.sharePercent);
+            const pctLabel = formatPercent(item.sharePercent);
+            const barWidth = Math.min(
+              100,
+              Math.max(Number.isFinite(item.sharePercent) ? item.sharePercent : 0, item.totalLines > 0 ? 1 : 0),
+            );
             return (
               <li key={item.id}>
                 <Link
@@ -127,7 +131,7 @@ export function ContributionList({
                     </div>
 
                     <div className="shrink-0 text-right tabular-nums">
-                      <span className="text-sm font-bold text-[#191c21]">{pct}%</span>
+                      <span className="text-sm font-bold text-[#191c21]">{pctLabel}%</span>
                     </div>
                   </div>
 
@@ -135,7 +139,7 @@ export function ContributionList({
                     <div
                       className="h-full rounded-full transition-all duration-300"
                       style={{
-                        width: `${Math.max(pct, item.totalLines > 0 ? 2 : 0)}%`,
+                        width: `${barWidth}%`,
                         backgroundColor: item.color,
                       }}
                     />

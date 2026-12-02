@@ -37,6 +37,19 @@ export function roundPercent(percent: number): number {
 }
 
 /**
+ * Formats a contribution percentage with one decimal place (for example, `0.1` or `100.0`).
+ *
+ * @param percent - Contribution percentage returned by the API (`0` to `100`).
+ * @returns Fixed one-decimal string clamped to `0.0` when non-finite or non-positive.
+ */
+export function formatPercent(percent: number): string {
+  if (!Number.isFinite(percent) || percent <= 0) {
+    return "0.0";
+  }
+  return (Math.round(percent * 10) / 10).toFixed(1);
+}
+
+/**
  * Derives one- or two-character uppercase initials from a display name.
  *
  * @param name - Full display name.

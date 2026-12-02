@@ -9,6 +9,7 @@ import {
   GitCommitHorizontal,
   LayoutDashboard,
   Menu,
+  RefreshCw,
   Users,
   X,
 } from "lucide-react";
@@ -38,6 +39,9 @@ function getPageHeading(pathname: string): string {
   }
   if (pathname.startsWith("/integrations")) {
     return "Integrations";
+  }
+  if (pathname.startsWith("/sync")) {
+    return "Sync";
   }
   return "Dashboard";
 }
@@ -181,14 +185,25 @@ export function AppShell() {
               <div className="mx-auto my-3 h-px w-8 bg-[#eceef7]" />
             )}
 
-            <NavLink
-              to="/integrations"
-              title={isCollapsed ? "Integrations" : undefined}
-              className={({ isActive }) => navLinkClass(isActive, isCollapsed)}
-            >
-              <Blocks className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-              {!isCollapsed && <span className="truncate">Integrations</span>}
-            </NavLink>
+            <div className="space-y-1">
+              <NavLink
+                to="/integrations"
+                title={isCollapsed ? "Integrations" : undefined}
+                className={({ isActive }) => navLinkClass(isActive, isCollapsed)}
+              >
+                <Blocks className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                {!isCollapsed && <span className="truncate">Integrations</span>}
+              </NavLink>
+
+              <NavLink
+                to="/sync"
+                title={isCollapsed ? "Sync" : undefined}
+                className={({ isActive }) => navLinkClass(isActive, isCollapsed)}
+              >
+                <RefreshCw className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                {!isCollapsed && <span className="truncate">Sync</span>}
+              </NavLink>
+            </div>
           </div>
         )}
       </nav>
