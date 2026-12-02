@@ -22,7 +22,7 @@ target_metadata = Base.metadata
 def _get_database_url() -> str:
     """Resolve the database URL from Alembic config override or app settings."""
     configured_url = config.get_main_option("sqlalchemy.url")
-    if configured_url and configured_url != "sqlite+aiosqlite:///./data/developer_activity.db":
+    if configured_url and configured_url != "sqlite+aiosqlite:///./data/app.db":
         return configured_url
     return get_settings().database_url
 

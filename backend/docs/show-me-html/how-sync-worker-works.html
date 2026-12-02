@@ -546,10 +546,10 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
     <table>
       <thead><tr><th>Variable</th><th>Default</th><th>Effect</th></tr></thead>
       <tbody>
-        <tr><td><code>DATABASE_URL</code></td><td><code>sqlite+aiosqlite:///./data/developer_activity.db</code></td><td>Selects the SQLite or PostgreSQL database.</td></tr>
+        <tr><td><code>DATABASE_URL</code></td><td><code>sqlite+aiosqlite:///./data/app.db</code></td><td>Selects the SQLite or PostgreSQL database.</td></tr>
         <tr><td><code>CREDENTIAL_ENCRYPTION_KEY</code></td><td>Dev fallback</td><td>Decrypts stored GitLab tokens. Production requires this key.</td></tr>
         <tr><td><code>REPORTING_TIMEZONE</code></td><td><code>Asia/Kuala_Lumpur</code></td><td>Sets the local zone used to compute <code>commits.report_date</code>.</td></tr>
-        <tr><td><code>GITLAB_SYNC_ALL_REFS</code></td><td><code>true</code></td><td>Fetches all refs when <code>true</code>, or only <code>default_branch</code> when <code>false</code>.</td></tr>
+        <tr><td><code>GITLAB_SYNC_ALL_REFS</code></td><td><code>true</code></td><td>Fetches the commits of every branch, one branch at a time, when <code>true</code>. Fetches only <code>default_branch</code> when <code>false</code>.</td></tr>
         <tr><td><code>GITLAB_COLLECT_BRANCH_REFS</code></td><td><code>true</code></td><td>Fetches observed branch names per commit via <code>/commits/{sha}/refs</code>.</td></tr>
         <tr><td><code>GITLAB_REQUEST_TIMEOUT_SECONDS</code></td><td class="tabular"><code>30.0</code></td><td>Sets the per-request timeout to GitLab in seconds.</td></tr>
         <tr><td><code>GITLAB_MAX_CONCURRENCY_PER_HOST</code></td><td class="tabular"><code>4</code></td><td>Limits concurrent HTTP requests inside one GitLab client.</td></tr>

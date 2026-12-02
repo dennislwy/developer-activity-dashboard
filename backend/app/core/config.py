@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     )
 
     # Database
-    database_url: str = "sqlite+aiosqlite:///./data/developer_activity.db"
+    database_url: str = "sqlite+aiosqlite:///./data/app.db"
     db_echo: bool = False
 
     # Security and authentication
