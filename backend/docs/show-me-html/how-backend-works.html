@@ -334,9 +334,9 @@ svg text { font-family: var(--font); fill: var(--text); }
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li><code>backend/docs/how-backend-works.md</code> and backend code in <code>backend/app/</code> at commit <code>3a467ae</code> on branch <code>develop</code> (2 December 2026).</li>
+      <li><code>backend/docs/how-backend-works.md</code> and backend code in <code>backend/app/</code> at commit <code>5fdd031</code> on branch <code>develop</code> (3 December 2026), plus the <code>--admin-only</code> seed option.</li>
       <li>This page does not list every route parameter (see <code>endpoints.html</code>) or sync worker polling loop internals (see <code>how-sync-worker-works.html</code>).</li>
-      <li>Automated checks verified 16 <code>pytest</code> tests against SQLite, plus <code>ruff</code> and <code>mypy</code> across 66 source files. PostgreSQL parity is ready via <code>TEST_POSTGRES_URL</code>.</li>
+      <li>Automated checks verified 20 <code>pytest</code> tests against SQLite, plus <code>ruff</code> and <code>mypy</code> across 66 source files. PostgreSQL parity is ready via <code>TEST_POSTGRES_URL</code>.</li>
     </ul>
   </div>
 </header>
@@ -403,7 +403,7 @@ svg text { font-family: var(--font); fill: var(--text); }
         <tr><td><code>app/worker_main.py</code></td><td>Runs the standalone GitLab sync polling loop with graceful shutdown.</td></tr>
         <tr><td><code>app/api/</code></td><td>Holds versioned route handlers (<code>v1/*.py</code>), router aggregation (<code>router.py</code>), and FastAPI dependencies (<code>deps.py</code>).</td></tr>
         <tr><td><code>app/core/</code></td><td>Holds typed settings, Argon2id/JWT/Fernet security helpers, auth guards, error handlers, and secret-redacting logging.</td></tr>
-        <tr><td><code>app/db/</code></td><td>Holds the declarative base, <code>UTCDateTime</code>, engine/session factories, model registry, and idempotent demo seed.</td></tr>
+        <tr><td><code>app/db/</code></td><td>Holds the declarative base, <code>UTCDateTime</code>, engine/session factories, model registry, and the idempotent seed (admin user, with or without demo data).</td></tr>
         <tr><td><code>app/domains/</code></td><td>Holds feature packages (<code>auth</code>, <code>integrations</code>, <code>developers</code>, <code>projects</code>, <code>commits</code>, <code>analytics</code>, <code>sync</code>).</td></tr>
         <tr><td><code>alembic/</code></td><td>Holds async Alembic environment setup and portable schema migrations.</td></tr>
         <tr><td><code>tests/</code></td><td>Holds dual-database async pytest fixtures and mocked GitLab integration tests.</td></tr>
@@ -546,6 +546,8 @@ svg text { font-family: var(--font); fill: var(--text); }
         <tr><td>A commit belongs to three branches during <code>GET /api/v1/commits?q=...</code>.</td><td><span class="pill ok">One row</span> Branch search uses an <code>EXISTS</code> subquery so pagination never duplicates commits.</td></tr>
         <tr><td>A caller passes <code>?developer_ids=</code> (empty string) to any report endpoint.</td><td><span class="pill warn">Zero totals</span> <code>ReportFilterScope.is_explicitly_empty</code> returns zero totals and empty arrays.</td></tr>
         <tr><td><code>uv run python -m app.db.seed</code> runs more than once.</td><td><span class="pill ok">Idempotent</span> Existing admin, developers, projects, and commits remain unchanged without duplicates.</td></tr>
+        <tr><td><code>python -m app.db.seed --admin-only</code> runs.</td><td><span class="pill ok">Admin only</span> The seed script creates only the admin user from the <code>SEED_ADMIN_*</code> settings and adds no demo data.</td></tr>
+        <tr><td>The admin user does not exist and <code>SEED_ADMIN_PASSWORD</code> is empty.</td><td><span class="pill err">Stopped</span> The seed script raises <code>ValueError</code>, because an admin with an empty password could never sign in.</td></tr>
       </tbody>
     </table>
   </div>
@@ -573,9 +575,19 @@ svg text { font-family: var(--font); fill: var(--text); }
       <p class="small muted">Open <code>http://localhost:8000/scalar</code> or <code>http://localhost:8000/docs</code> to verify the running API.</p>
     </div>
     <div class="card">
+      <h3>To create only the admin user for production</h3>
+      <ol class="small">
+        <li>Set <code>SEED_ADMIN_EMAIL</code>, <code>SEED_ADMIN_USERNAME</code>, and <code>SEED_ADMIN_PASSWORD</code> in <code>.env</code>.</li>
+        <li>Run <code>uv --directory backend run alembic upgrade head</code>.</li>
+        <li>Run <code>uv --directory backend run python -m app.db.seed --admin-only</code>.</li>
+        <li>Make sure that the log shows <code>Seed completed successfully (admin only).</code></li>
+      </ol>
+      <p class="small muted">The seed script adds no demo developers, projects, or commits. With Docker Compose, run <code>docker compose run --rm api python -m app.db.seed --admin-only</code>.</p>
+    </div>
+    <div class="card">
       <h3>To verify against PostgreSQL</h3>
       <ol class="small">
-        <li>Start PostgreSQL with <code>docker compose --profile postgres up -d postgres</code> inside <code>backend/</code>.</li>
+        <li>Start PostgreSQL with <code>docker compose --profile postgres up -d postgres</code> from the repository root.</li>
         <li>Set <code>TEST_POSTGRES_URL</code> to your <code>postgresql+asyncpg://...</code> URL.</li>
         <li>Run <code>uv --directory backend run pytest -v</code>.</li>
         <li>Make sure that every test passes for both <code>[sqlite]</code> and <code>[postgresql]</code>.</li>

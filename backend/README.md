@@ -18,6 +18,8 @@ uv run alembic upgrade head
 uv run python -m app.db.seed
 ```
 
+`app.db.seed` creates the admin user from the `SEED_ADMIN_*` settings and adds demo developers, projects and commits. For production, use `uv run python -m app.db.seed --admin-only` to create only the admin user.
+
 Start the API server:
 
 ```powershell
@@ -45,7 +47,7 @@ Set `DATABASE_URL` in `.env`:
 DATABASE_URL=postgresql+asyncpg://app_user:app_password@localhost:5432/developer_activity
 ```
 
-Start a local PostgreSQL container using the optional Compose profile:
+Start a local PostgreSQL container using the optional profile of the root `docker-compose.yml` (run from the repository root):
 
 ```powershell
 docker compose --profile postgres up -d postgres

@@ -356,9 +356,10 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li><code>backend/docs/how-sync-worker-works.md</code> and backend code at commit <code>ddb287d</code> on branch <code>develop</code> (2 December 2026).</li>
+      <li><code>backend/docs/how-sync-worker-works.md</code> and backend code at commit <code>5fdd031</code> on branch <code>develop</code> (3 December 2026).</li>
       <li>This page does not cover the React frontend or the analytics report queries.</li>
-      <li>Automated tests verified ingestion, atomic claiming, watermarks, and mocked GitLab retries against SQLite. Live PostgreSQL load testing has not run yet.</li>
+      <li>Automated tests verified ingestion, atomic claiming, watermarks, per-branch paging, and mocked GitLab retries against SQLite. Live PostgreSQL load testing has not run yet.</li>
+      <li>A live run against gitlab.com verified the per-branch fetch for one project with 7 branches.</li>
     </ul>
   </div>
 </header>
@@ -391,15 +392,15 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
   <div class="card">
     <div class="scroll">
       <svg class="dg" id="flowSvg" viewBox="0 0 920 385" width="100%" style="min-width:42rem" role="img"
-        aria-label="Sync worker data flow. Optional arrow 1: the API inserts a manual queued sync run into the database. Arrow 2: the worker claims a queued sync run from the database. Arrow 3: the worker requests commit pages from GitLab. Arrow 4: GitLab returns commit pages. Optional arrow 4b: the worker requests missing single-commit stats or branch refs from GitLab. Arrow 5: the worker upserts commits in batches of 50 into the database. Arrow 6: the worker advances the project watermark in the database."></svg>
+        aria-label="Sync worker data flow. Optional arrow 1: the API inserts a manual queued sync run into the database. Arrow 2: the worker claims a queued sync run from the database. Arrow 3: the worker requests the branch list and the commit pages of each branch from GitLab. Arrow 4: GitLab returns commit pages. Optional arrow 4b: the worker requests missing single-commit stats or branch refs from GitLab. Arrow 5: the worker upserts commits in batches of 50 into the database. Arrow 6: the worker advances the project watermark in the database."></svg>
     </div>
     <p class="scroll-hint">Swipe sideways to see all of it.</p>
     <div class="grid2 small">
       <div><span class="pill">The order of the calls</span>
         <ol class="order" style="margin-top:0.5rem">
           <li><span class="num">2</span>The worker enqueues due scheduled runs and claims one queued sync run from the database.</li>
-          <li><span class="num">3</span>The GitLab client requests paginated commits with statistics from GitLab.</li>
-          <li><span class="num">4</span>GitLab returns up to 100 commits per page until no next page remains.</li>
+          <li><span class="num">3</span>The GitLab client lists the branches, then requests the commits with statistics of each branch.</li>
+          <li><span class="num">4</span>GitLab returns up to 100 commits per page until no next page remains for the branch.</li>
           <li><span class="num">5</span>The sync service resolves author emails and upserts commits in batches of 50.</li>
           <li><span class="num">6</span>The sync service advances the watermark and marks the sync run succeeded.</li>
         </ol>
@@ -433,6 +434,16 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
         <li>Make sure that the log shows <code>GitLab sync worker started</code>.</li>
       </ol>
       <p class="small muted">The worker polls every 5 seconds and stops cleanly when you press <b>Ctrl+C</b>.</p>
+    </div>
+    <div class="card">
+      <h3>To start the worker with Docker Compose</h3>
+      <ol class="small">
+        <li>Open a terminal in the repository root.</li>
+        <li>Run <code>docker compose up -d --build</code>.</li>
+        <li>Run <code>docker compose logs -f worker</code>.</li>
+        <li>Make sure that the log shows <code>GitLab sync worker started</code>.</li>
+      </ol>
+      <p class="small muted">The <code>worker</code> service in the root <code>docker-compose.yml</code> starts after the <code>api</code> service passes its health check.</p>
     </div>
     <div class="card">
       <h3>To trigger and check a manual sync</h3>
@@ -527,6 +538,8 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
       <thead><tr><th>Condition</th><th>Result</th></tr></thead>
       <tbody>
         <tr><td>A commit SHA appears again inside the overlap window.</td><td><span class="pill ok">Updated</span> The sync service updates the existing row by <code>(project_id, sha)</code> and adds zero duplicates.</td></tr>
+        <tr><td>Two or more branches contain the same commit.</td><td><span class="pill ok">Stored once</span> The GitLab client keeps each SHA once per sync run.</td></tr>
+        <tr><td>Only a tag reaches a commit, and no branch contains it.</td><td><span class="pill warn">Not fetched</span> The GitLab client reads branches only, so the sync run skips the commit.</td></tr>
         <tr><td>GitLab omits <code>stats</code> on a commit list entry.</td><td><span class="pill warn">Fallback</span> The GitLab client fetches <code>GET /repository/commits/{sha}</code>. If stats stay missing, the sync run fails with <code>gitlab_missing_commit_stats</code>.</td></tr>
         <tr><td>GitLab returns HTTP <code>429</code>, <code>5xx</code>, or a transport error.</td><td><span class="pill warn">Retried</span> The GitLab client waits up to 30 seconds (<code>Retry-After</code> or exponential backoff) and retries up to <code>GITLAB_MAX_RETRIES</code> times.</td></tr>
         <tr><td>GitLab returns HTTP <code>401</code> or <code>403</code>.</td><td><span class="pill err">Failed</span> The GitLab client stops immediately with <code>gitlab_auth_error</code> and does not retry.</td></tr>
@@ -572,6 +585,7 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
       <tbody>
         <tr><td>When <code>GITLAB_COLLECT_BRANCH_REFS=true</code>, the worker sends one branch lookup request per commit. Large initial backfills can hit GitLab rate limits faster.</td><td><span class="pill warn">Open</span></td></tr>
         <tr><td>The GitLab client caps <code>Retry-After</code> at 30 seconds and does not read <code>RateLimit-Remaining</code> or <code>RateLimit-Reset</code> headers proactively.</td><td><span class="pill warn">Open</span></td></tr>
+        <tr><td>The worker fetches commits from branches only. A commit that only a tag reaches is not stored.</td><td><span class="pill">Accepted</span></td></tr>
         <tr><td>A failed sync run does not automatically re-queue using <code>max_attempts</code>. Recovery waits for the next scheduled interval or a manual trigger.</td><td><span class="pill">Accepted</span></td></tr>
       </tbody>
     </table>
@@ -615,7 +629,7 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
   const EDGES = [
     { id: '1',  d: 'M115 110 V207', b: [115, 158], l: ['POST /sync/runs', 132, 162, 'start'], opt: true },
     { id: '2',  d: 'M355 236 H213', b: [284, 236], l: ['claim queued run', 284, 218, 'middle'] },
-    { id: '3',  d: 'M555 236 H697', b: [626, 236], l: ['GET commits', 626, 218, 'middle'] },
+    { id: '3',  d: 'M555 236 H697', b: [626, 236], l: ['GET per branch', 626, 218, 'middle'] },
     { id: '4',  d: 'M700 278 H558', b: [629, 278], l: ['commit pages', 629, 300, 'middle'] },
     { id: '4b', d: 'M555 324 H697', b: [626, 324], l: ['missing stats / refs', 626, 352, 'middle'], opt: true },
     { id: '5',  d: 'M355 278 H213', b: [284, 278], l: ['upsert batch (50)', 284, 300, 'middle'] },
@@ -645,7 +659,9 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
       n: ['worker', 'gitlab'],
       e: ['3', '4'],
       p: [
-        'The GitLab client decrypts the token and requests paginated commits with stats.',
+        'The GitLab client decrypts the token and lists every branch when GITLAB_SYNC_ALL_REFS is true.',
+        'The GitLab client requests the commits with stats of each branch and keeps each SHA once.',
+        'The GitLab client does not send all=true, because gitlab.com then returns the same first page for every page number.',
         'The GitLab client follows Link or x-next-page headers and retries HTTP 429 or 5xx responses.',
       ],
     },

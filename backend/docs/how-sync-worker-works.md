@@ -227,11 +227,10 @@ uv --directory backend run python -m app.worker_main
 
 ### Run via Docker Compose
 
-The `worker` service in `backend/docker-compose.yml` starts automatically after `api` passes its health check:
+The `worker` service in the root `docker-compose.yml` starts automatically after `api` passes its health check. Run from the repository root:
 
 ```powershell
-cd backend
-docker compose up -d
+docker compose up -d --build
 docker compose logs -f worker
 ```
 

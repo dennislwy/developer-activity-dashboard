@@ -225,10 +225,12 @@ All reporting endpoints (`/analytics/summary`, `/analytics/breakdown`, `/analyti
 
 Running `uv --directory backend run python -m app.db.seed` creates the default admin user, 4 demo developers, a demo GitLab connection, 4 demo projects, and deterministic sample commits when the `commits` table is empty. Re-running the seed script is safe and produces no duplicates.
 
+For production, `uv --directory backend run python -m app.db.seed --admin-only` creates only the admin user from the `SEED_ADMIN_*` settings and adds no demo data. If the admin user does not exist and `SEED_ADMIN_PASSWORD` is empty, the script stops with `ValueError`, because an admin with an empty password could never sign in.
+
 ### Dual-Database Automated Tests (`backend/tests/`)
 
 - `tests/conftest.py` runs every test against an isolated temporary SQLite (`aiosqlite`) database by default.
-- When `TEST_POSTGRES_URL` is set (for example using `docker compose --profile postgres up -d postgres`), pytest automatically parametrizes the same test suite to run against PostgreSQL (`asyncpg`) as well.
+- When `TEST_POSTGRES_URL` is set (for example using `docker compose --profile postgres up -d postgres` from the repository root), pytest automatically parametrizes the same test suite to run against PostgreSQL (`asyncpg`) as well.
 - GitLab integration tests use `httpx.MockTransport` injected via `create_app(gitlab_client_factory=...)`, so no live network calls are required during tests.
 - Quality gates: `uv --directory backend run ruff check .`, `uv --directory backend run ruff format --check .`, `uv --directory backend run mypy app`, and `uv --directory backend run pytest -v`.
 
