@@ -1,0 +1,249 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, Mail } from "lucide-react";
+import { useFilters } from "@/context/FilterContext";
+import { useDevelopers, useProjects } from "@/hooks/useCatalog";
+import { useAnalyticsDaily, useAnalyticsSummary } from "@/hooks/useAnalytics";
+import { useCommits } from "@/hooks/useCommits";
+import { avatarTint } from "@/lib/utils";
+import type { CommitListItem } from "@/types/api";
+import { FilterBar } from "@/components/filters/FilterBar";
+import { KpiGrid } from "@/components/reports/KpiGrid";
+import { DailyActivityChart } from "@/components/charts/DailyActivityChart";
+import {
+  ContributionList,
+  type ContributionListItem,
+} from "@/components/reports/ContributionList";
+import { CommitTable } from "@/components/reports/CommitTable";
+import { CommitDetailModal } from "@/components/reports/CommitDetailModal";
+import { ExportCsvButton } from "@/components/reports/ExportCsvButton";
+import type { StackedSeriesMeta } from "@/components/charts/StackedCategoryChart";
+
+/**
+ * Developer detail route locked to one engineer with daily project chart, project distribution, and commits.
+ *
+ * @returns Developer detail layout or not-found fallback.
+ */
+export function DeveloperDetailPage() {
+  const { developerId } = useParams<{ developerId: string }>();
+  const { buildParams } = useFilters();
+  const developersQuery = useDevelopers(true);
+  const projectsQuery = useProjects();
+
+  const developers = useMemo(() => developersQuery.data ?? [], [developersQuery.data]);
+  const projects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data]);
+  const developer = useMemo(
+    () => developers.find((item) => item.id === developerId) ?? null,
+    [developers, developerId],
+  );
+
+  const [page, setPage] = useState(1);
+  const [selectedCommit, setSelectedCommit] = useState<CommitListItem | null>(null);
+
+  const filterParams = useMemo(
+    () =>
+      buildParams({
+        allDeveloperIds: developers.map((d) => d.id),
+        allProjectIds: projects.map((p) => p.id),
+        fixedDeveloperId: developerId,
+      }),
+    [buildParams, developers, projects, developerId],
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [filterParams.from, filterParams.to, filterParams.project_ids, developerId]);
+
+  const summaryQuery = useAnalyticsSummary(filterParams, Boolean(developerId));
+  const dailyQuery = useAnalyticsDaily(filterParams, "project", Boolean(developerId));
+  const commitsQuery = useCommits(
+    {
+      ...filterParams,
+      page,
+      page_size: 12,
+    },
+    Boolean(developerId),
+  );
+
+  const projectsById = useMemo(
+    () => Object.fromEntries(projects.map((p) => [p.id, p])),
+    [projects],
+  );
+  const developersById = useMemo(
+    () => Object.fromEntries(developers.map((d) => [d.id, d])),
+    [developers],
+  );
+
+  const projectSeries = useMemo<StackedSeriesMeta[]>(
+    () =>
+      projects.map((proj) => ({
+        id: proj.id,
+        name: proj.name,
+        color: proj.color,
+      })),
+    [projects],
+  );
+
+  const projectDistribution = useMemo<ContributionListItem[]>(() => {
+    const totalLines = summaryQuery.data?.totals.total_lines ?? 0;
+    return (summaryQuery.data?.projects ?? [])
+      .map((entry) => {
+        const proj = projectsById[entry.project_id];
+        if (!proj) {
+          return null;
+        }
+        return {
+          id: proj.id,
+          name: proj.name,
+          subtitle: proj.repository_path,
+          color: proj.color,
+          added: entry.added,
+          removed: entry.removed,
+          totalLines: entry.total_lines,
+          commits: entry.commits,
+          sharePercent: totalLines > 0 ? (entry.total_lines / totalLines) * 100 : 0,
+          to: `/projects/${proj.id}`,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null)
+      .sort((a, b) => b.totalLines - a.totalLines);
+  }, [summaryQuery.data, projectsById]);
+
+  if (!developersQuery.isLoading && !developer) {
+    return (
+      <div className="surface-card space-y-3 p-8 text-center">
+        <h1 className="text-xl font-bold text-[#191c21]">Developer not found</h1>
+        <p className="text-sm text-[#5e5f6a]">
+          The requested developer profile does not exist in this workspace.
+        </p>
+        <Link
+          to="/developers"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#4d15c9] hover:underline"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back to Developers
+        </Link>
+      </div>
+    );
+  }
+
+  const activeProjects = summaryQuery.data?.totals.active_projects ?? 0;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <Link
+            to="/developers"
+            className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#4d15c9] hover:underline"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            All developers
+          </Link>
+
+          <div className="flex items-center gap-3">
+            {developer && (
+              <span
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold"
+                style={{
+                  backgroundColor: avatarTint(developer.color),
+                  color: developer.color,
+                }}
+              >
+                {developer.initials}
+              </span>
+            )}
+            <div>
+              <h1 className="text-2xl font-bold tracking-[-0.025em] text-[#191c21]">
+                {developer?.display_name ?? "Loading developer…"}
+              </h1>
+              {developer && (
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#5e5f6a]">
+                  <span className="font-medium">{developer.role}</span>
+                  {developer.identities.length > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#777886]">
+                        <Mail className="h-3 w-3" aria-hidden="true" />
+                        {developer.identities.map((id) => id.email_normalized).join(", ")}
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <ExportCsvButton
+          params={{
+            from: filterParams.from,
+            to: filterParams.to,
+            developer_ids: filterParams.developer_ids,
+            project_ids: filterParams.project_ids,
+          }}
+          fallbackFilename={`${developer?.display_name ?? "developer"}-commits.csv`}
+        />
+      </div>
+
+      <FilterBar
+        developers={developers.filter((d) => d.is_active)}
+        projects={projects}
+        lockedDeveloperName={developer?.display_name ?? "Selected developer"}
+        dataAsOf={summaryQuery.data?.data_as_of}
+      />
+
+      <KpiGrid
+        totals={summaryQuery.data?.totals}
+        isLoading={summaryQuery.isLoading}
+        commitsCaption={`Across ${activeProjects} active ${activeProjects === 1 ? "project" : "projects"}`}
+      />
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+        <DailyActivityChart
+          title="Daily code activity"
+          subtitle="Lines changed by this developer each day, stacked by repository"
+          days={dailyQuery.data?.days ?? []}
+          series={projectSeries}
+          isLoading={dailyQuery.isLoading}
+        />
+
+        <ContributionList
+          title="Project distribution"
+          subtitle="Share of this developer's code volume across repositories"
+          items={projectDistribution}
+          isLoading={summaryQuery.isLoading}
+        />
+      </div>
+
+      <section className="surface-card overflow-hidden">
+        <div className="border-b border-[#eceef7] px-5 py-4">
+          <h2 className="text-[16px] font-bold tracking-[-0.015em] text-[#191c21]">
+            Recent commits
+          </h2>
+          <p className="mt-0.5 text-xs text-[#5e5f6a]">
+            Click any commit row to inspect full metadata, branches, and GitLab link
+          </p>
+        </div>
+        <CommitTable
+          commits={commitsQuery.data?.items ?? []}
+          projectsById={projectsById}
+          developersById={developersById}
+          isLoading={commitsQuery.isLoading}
+          showDeveloper={false}
+          page={commitsQuery.data?.page ?? page}
+          pageSize={commitsQuery.data?.page_size ?? 12}
+          total={commitsQuery.data?.total ?? 0}
+          onPageChange={setPage}
+          onSelectCommit={setSelectedCommit}
+        />
+      </section>
+
+      <CommitDetailModal
+        projectId={selectedCommit?.project_id ?? null}
+        sha={selectedCommit?.sha ?? null}
+        onClose={() => setSelectedCommit(null)}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,183 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AppRoutes } from "@/App";
+import { storeToken } from "@/lib/api";
+
+function mockJson(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function setupDashboardFetchMock(role: "admin" | "viewer") {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+
+    if (url.endsWith("/me")) {
+      return mockJson({
+        id: "user-1",
+        email: role === "admin" ? "admin@acme.local" : "viewer@acme.local",
+        username: role,
+        display_name: role === "admin" ? "Admin User" : "Viewer User",
+        role,
+        is_active: true,
+      });
+    }
+    if (url.includes("/developers")) {
+      return mockJson({
+        items: [
+          {
+            id: "dev-1",
+            display_name: "Alice Tan",
+            initials: "AT",
+            role: "Staff Engineer",
+            color: "#4d15c9",
+            avatar_color: "#4d15c9",
+            is_active: true,
+            identities: [],
+          },
+        ],
+      });
+    }
+    if (url.includes("/projects")) {
+      return mockJson({
+        items: [
+          {
+            id: "proj-1",
+            connection_id: "conn-1",
+            gitlab_project_id: 101,
+            name: "Core API",
+            repository_path: "acme/core-api",
+            description: "Backend service",
+            web_url: "https://gitlab.com/acme/core-api",
+            default_branch: "main",
+            color: "#2f6fed",
+            is_active: true,
+            created_at: "2026-11-01T00:00:00Z",
+            updated_at: "2026-12-01T00:00:00Z",
+          },
+        ],
+      });
+    }
+    if (url.includes("/analytics/summary")) {
+      return mockJson({
+        from: "2026-11-26",
+        to: "2026-12-02",
+        timezone: "Asia/Kuala_Lumpur",
+        totals: {
+          added: 1250,
+          removed: 350,
+          total_lines: 1600,
+          commits: 14,
+          active_projects: 1,
+          active_developers: 1,
+        },
+        developers: [
+          {
+            developer_id: "dev-1",
+            added: 1250,
+            removed: 350,
+            total_lines: 1600,
+            commits: 14,
+            active_projects: 1,
+            contribution_percent: 100,
+          },
+        ],
+        projects: [
+          {
+            project_id: "proj-1",
+            added: 1250,
+            removed: 350,
+            total_lines: 1600,
+            commits: 14,
+            active_developers: 1,
+            last_activity_at: "2026-12-02T08:00:00Z",
+          },
+        ],
+        data_as_of: "2026-12-02T09:00:00Z",
+      });
+    }
+    if (url.includes("/analytics/breakdown")) {
+      return mockJson({
+        items: [
+          {
+            project_id: "proj-1",
+            developer_id: "dev-1",
+            added: 1250,
+            removed: 350,
+            total_lines: 1600,
+            commits: 14,
+          },
+        ],
+      });
+    }
+    if (url.includes("/analytics/daily")) {
+      return mockJson({
+        stack_by: "developer",
+        timezone: "Asia/Kuala_Lumpur",
+        days: [
+          {
+            date: "2026-12-02",
+            weekday: "Wed",
+            total_lines: 1600,
+            series: [
+              { id: "dev-1", added: 1250, removed: 350, total_lines: 1600, commits: 14 },
+            ],
+          },
+        ],
+      });
+    }
+    if (url.includes("/sync/status")) {
+      return mockJson({ items: [] });
+    }
+    return mockJson({ items: [] });
+  });
+}
+
+function renderAt(path: string) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[path]}>
+        <AppRoutes />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("DashboardPage and role navigation", () => {
+  it("renders KPI totals, developer contribution, and admin Integrations link", async () => {
+    storeToken("test-jwt", true);
+    setupDashboardFetchMock("admin");
+
+    renderAt("/dashboard");
+
+    await waitFor(() => {
+      expect(screen.getByText("1,600")).toBeInTheDocument();
+    });
+
+    expect(screen.getAllByText("+1,250").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("−350").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Alice Tan").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("100%")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Integrations/i })).toBeInTheDocument();
+  });
+
+  it("hides System Integrations link for viewer role", async () => {
+    storeToken("test-jwt", true);
+    setupDashboardFetchMock("viewer");
+
+    renderAt("/dashboard");
+
+    await waitFor(() => {
+      expect(screen.getByText("1,600")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByRole("link", { name: /Integrations/i })).not.toBeInTheDocument();
+  });
+});

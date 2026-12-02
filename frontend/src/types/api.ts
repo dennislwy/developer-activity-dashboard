@@ -1,0 +1,422 @@
+/**
+ * Authenticated user profile returned by `/api/v1/auth/login` and `/api/v1/me`.
+ */
+export interface UserProfile {
+  id: string;
+  email: string;
+  username: string;
+  display_name: string;
+  role: "admin" | "viewer" | string;
+  is_active: boolean;
+}
+
+/**
+ * Credentials submitted to `POST /api/v1/auth/login`.
+ */
+export interface LoginRequest {
+  email: string;
+  password: string;
+  remember_me: boolean;
+}
+
+/**
+ * Response returned by `POST /api/v1/auth/login`.
+ */
+export interface LoginResponse {
+  access_token: string;
+  token_type: string;
+  expires_at: string;
+  user: UserProfile;
+}
+
+/**
+ * Git author email alias linked to an internal developer.
+ */
+export interface DeveloperIdentity {
+  id: string;
+  developer_id: string;
+  email_normalized: string;
+  gitlab_user_id: number | null;
+  created_at: string;
+}
+
+/**
+ * Developer catalog entry returned by `GET /api/v1/developers`.
+ */
+export interface Developer {
+  id: string;
+  display_name: string;
+  initials: string;
+  role: string;
+  color: string;
+  avatar_color: string | null;
+  is_active: boolean;
+  identities: DeveloperIdentity[];
+}
+
+/**
+ * Collection wrapper for `GET /api/v1/developers`.
+ */
+export interface DeveloperListResponse {
+  items: Developer[];
+}
+
+/**
+ * Tracked project metadata returned by `GET /api/v1/projects`.
+ */
+export interface Project {
+  id: string;
+  connection_id: string;
+  gitlab_project_id: number;
+  name: string;
+  repository_path: string;
+  description: string | null;
+  web_url: string;
+  default_branch: string;
+  color: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * Collection wrapper for `GET /api/v1/projects`.
+ */
+export interface ProjectListResponse {
+  items: Project[];
+}
+
+/**
+ * Payload sent to `POST /api/v1/projects` to track a GitLab repository.
+ */
+export interface ProjectCreateRequest {
+  connection_id: string;
+  gitlab_project_id: number;
+  name: string;
+  repository_path: string;
+  description?: string | null;
+  web_url: string;
+  default_branch: string;
+  color: string;
+  is_active?: boolean;
+}
+
+/**
+ * Overall KPI totals returned by `GET /api/v1/analytics/summary`.
+ */
+export interface AnalyticsTotals {
+  added: number;
+  removed: number;
+  total_lines: number;
+  commits: number;
+  active_projects: number;
+  active_developers: number;
+}
+
+/**
+ * Per-developer rollup inside `GET /api/v1/analytics/summary`.
+ */
+export interface DeveloperSummaryItem {
+  developer_id: string;
+  added: number;
+  removed: number;
+  total_lines: number;
+  commits: number;
+  active_projects: number;
+  contribution_percent: number;
+}
+
+/**
+ * Per-project rollup inside `GET /api/v1/analytics/summary`.
+ */
+export interface ProjectSummaryItem {
+  project_id: string;
+  added: number;
+  removed: number;
+  total_lines: number;
+  commits: number;
+  active_developers: number;
+  last_activity_at: string | null;
+}
+
+/**
+ * Response returned by `GET /api/v1/analytics/summary`.
+ */
+export interface AnalyticsSummaryResponse {
+  from: string;
+  to: string;
+  timezone: string;
+  totals: AnalyticsTotals;
+  developers: DeveloperSummaryItem[];
+  projects: ProjectSummaryItem[];
+  data_as_of: string | null;
+}
+
+/**
+ * Single `(project_id, developer_id)` cell in `GET /api/v1/analytics/breakdown`.
+ */
+export interface BreakdownItem {
+  project_id: string;
+  developer_id: string;
+  added: number;
+  removed: number;
+  total_lines: number;
+  commits: number;
+}
+
+/**
+ * Response returned by `GET /api/v1/analytics/breakdown`.
+ */
+export interface AnalyticsBreakdownResponse {
+  items: BreakdownItem[];
+}
+
+/**
+ * Single stacked entity value for one day in `GET /api/v1/analytics/daily`.
+ */
+export interface DailySeriesItem {
+  id: string;
+  added: number;
+  removed: number;
+  total_lines: number;
+  commits: number;
+}
+
+/**
+ * Single calendar day bucket returned by `GET /api/v1/analytics/daily`.
+ */
+export interface DailyBucketItem {
+  date: string;
+  weekday: string;
+  total_lines: number;
+  series: DailySeriesItem[];
+}
+
+/**
+ * Response returned by `GET /api/v1/analytics/daily`.
+ */
+export interface AnalyticsDailyResponse {
+  stack_by: "developer" | "project";
+  timezone: string;
+  days: DailyBucketItem[];
+}
+
+/**
+ * Commit summary row returned by `GET /api/v1/commits`.
+ */
+export interface CommitListItem {
+  project_id: string;
+  developer_id: string | null;
+  sha: string;
+  short_sha: string;
+  title: string;
+  committed_at: string;
+  added: number;
+  removed: number;
+  total_lines: number;
+  branches: string[];
+  web_url: string;
+}
+
+/**
+ * Paginated response returned by `GET /api/v1/commits`.
+ */
+export interface CommitListResponse {
+  items: CommitListItem[];
+  page: number;
+  page_size: number;
+  total: number;
+}
+
+/**
+ * Full commit metadata returned by `GET /api/v1/projects/{project_id}/commits/{sha}`.
+ */
+export interface CommitDetailResponse {
+  project_id: string;
+  project_name: string;
+  repository_path: string;
+  developer_id: string | null;
+  developer_name: string | null;
+  sha: string;
+  short_sha: string;
+  title: string;
+  message: string;
+  author_name: string;
+  author_email: string;
+  authored_at: string;
+  committed_at: string;
+  parent_count: number;
+  added: number;
+  removed: number;
+  total_lines: number;
+  branches: string[];
+  web_url: string;
+}
+
+/**
+ * Provider card entry returned by `GET /api/v1/integrations/providers`.
+ */
+export interface ProviderCard {
+  provider: string;
+  name: string;
+  category: string;
+  description: string;
+  configured_count: number;
+  connected_count: number;
+  status: string;
+}
+
+/**
+ * Collection wrapper for `GET /api/v1/integrations/providers`.
+ */
+export interface ProviderListResponse {
+  items: ProviderCard[];
+}
+
+/**
+ * GitLab connection metadata returned by `GET /api/v1/integrations/gitlab` (never exposes tokens).
+ */
+export interface GitLabConnection {
+  id: string;
+  provider: string;
+  name: string;
+  base_url: string;
+  status: string;
+  is_active: boolean;
+  last_verified_at: string | null;
+  last_error: string | null;
+  has_credential: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * Collection wrapper for `GET /api/v1/integrations/gitlab`.
+ */
+export interface GitLabConnectionListResponse {
+  items: GitLabConnection[];
+}
+
+/**
+ * Payload sent to `POST /api/v1/integrations/gitlab`.
+ */
+export interface GitLabConnectionCreateRequest {
+  name: string;
+  base_url: string;
+  access_token: string;
+  is_active?: boolean;
+}
+
+/**
+ * Payload sent to `PATCH /api/v1/integrations/gitlab/{connection_id}`.
+ */
+export interface GitLabConnectionUpdateRequest {
+  name?: string;
+  base_url?: string;
+  access_token?: string;
+  is_active?: boolean;
+}
+
+/**
+ * Live test result returned by `POST /api/v1/integrations/gitlab/{connection_id}/test`.
+ */
+export interface GitLabConnectionTestResponse {
+  connection_id: string;
+  ok: boolean;
+  status: string;
+  gitlab_version: string | null;
+  checked_at: string;
+  error: string | null;
+}
+
+/**
+ * Repository discovered from GitLab via `GET /api/v1/integrations/gitlab/{connection_id}/projects`.
+ */
+export interface GitLabDiscoveredProject {
+  gitlab_project_id: number;
+  name: string;
+  repository_path: string;
+  description: string | null;
+  web_url: string;
+  default_branch: string;
+  already_tracked: boolean;
+}
+
+/**
+ * Collection wrapper for GitLab repository discovery.
+ */
+export interface GitLabDiscoveredProjectListResponse {
+  items: GitLabDiscoveredProject[];
+}
+
+/**
+ * Per-project sync health summary returned by `GET /api/v1/sync/status`.
+ */
+export interface ProjectSyncStatusItem {
+  project_id: string;
+  project_name: string;
+  repository_path: string;
+  last_success_at: string | null;
+  watermark_at: string | null;
+  latest_run_id: string | null;
+  latest_run_status: string | null;
+  latest_run_finished_at: string | null;
+  latest_error: string | null;
+}
+
+/**
+ * Collection wrapper for `GET /api/v1/sync/status`.
+ */
+export interface SyncStatusResponse {
+  items: ProjectSyncStatusItem[];
+}
+
+/**
+ * Payload sent to `POST /api/v1/sync/runs`.
+ */
+export interface SyncRunCreateRequest {
+  project_ids?: string[];
+  window_from?: string;
+  window_to?: string;
+  trigger?: "manual" | "backfill";
+}
+
+/**
+ * Single sync run status returned by `/api/v1/sync/runs`.
+ */
+export interface SyncRun {
+  id: string;
+  project_id: string;
+  status: string;
+  trigger: string;
+  claimed_by: string | null;
+  requested_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  window_from: string | null;
+  window_to: string | null;
+  commits_imported: number;
+  commits_updated: number;
+  commits_unmapped: number;
+  error_message: string | null;
+  attempt: number;
+  max_attempts: number;
+}
+
+/**
+ * Response returned by `POST /api/v1/sync/runs`.
+ */
+export interface SyncRunBatchResponse {
+  runs: SyncRun[];
+}
+
+/**
+ * Structured error envelope returned by the FastAPI backend.
+ */
+export interface ApiErrorEnvelope {
+  error: {
+    code: string;
+    message: string;
+    details?: Record<string, unknown>;
+  };
+}
