@@ -31,12 +31,12 @@ async def test_gitlab_client_pagination_retry_and_missing_stats_fallback() -> No
                         "title": "First commit",
                         "message": "First commit",
                         "author_name": "Dennis",
-                        "author_email": "dennis@gsfcorp.com",
+                        "author_email": "dennis@acme.com",
                         "authored_date": "2026-11-26T06:00:00Z",
                         "committed_date": "2026-11-26T06:00:00Z",
                         "parent_ids": ["0" * 40],
                         "stats": {"additions": 40, "deletions": 10},
-                        "web_url": "https://gitlab.example.com/gsf/repo/-/commit/" + ("a" * 40),
+                        "web_url": "https://gitlab.com/acme/repo/-/commit/" + ("a" * 40),
                     }
                 ],
             )
@@ -51,8 +51,8 @@ async def test_gitlab_client_pagination_retry_and_missing_stats_fallback() -> No
                         "id": "b" * 40,
                         "title": "Second commit without list stats",
                         "message": "Second commit without list stats",
-                        "author_name": "Yew Soon",
-                        "author_email": "yew.soon@gsfcorp.com",
+                        "author_name": "Ali",
+                        "author_email": "ali@acme.com",
                         "authored_date": "2026-11-26T07:00:00Z",
                         "committed_date": "2026-11-26T07:00:00Z",
                         "parent_ids": ["a" * 40],
@@ -68,13 +68,13 @@ async def test_gitlab_client_pagination_retry_and_missing_stats_fallback() -> No
                     "id": "b" * 40,
                     "title": "Second commit without list stats",
                     "message": "Second commit without list stats",
-                    "author_name": "Yew Soon",
-                    "author_email": "yew.soon@gsfcorp.com",
+                    "author_name": "Ali",
+                    "author_email": "ali@acme.com",
                     "authored_date": "2026-11-26T07:00:00Z",
                     "committed_date": "2026-11-26T07:00:00Z",
                     "parent_ids": ["a" * 40],
                     "stats": {"additions": 25, "deletions": 5},
-                    "web_url": "https://gitlab.example.com/gsf/repo/-/commit/" + ("b" * 40),
+                    "web_url": "https://gitlab.com/acme/repo/-/commit/" + ("b" * 40),
                 },
             )
 
@@ -108,7 +108,7 @@ async def test_gitlab_client_raises_when_stats_remain_missing() -> None:
                         "title": "Missing stats",
                         "message": "Missing stats",
                         "author_name": "Dennis",
-                        "author_email": "dennis@gsfcorp.com",
+                        "author_email": "dennis@acme.com",
                         "authored_date": "2026-11-26T06:00:00Z",
                         "committed_date": "2026-11-26T06:00:00Z",
                         "parent_ids": [],
@@ -122,7 +122,7 @@ async def test_gitlab_client_raises_when_stats_remain_missing() -> None:
                 "title": "Missing stats",
                 "message": "Missing stats",
                 "author_name": "Dennis",
-                "author_email": "dennis@gsfcorp.com",
+                "author_email": "dennis@acme.com",
                 "authored_date": "2026-11-26T06:00:00Z",
                 "committed_date": "2026-11-26T06:00:00Z",
                 "parent_ids": [],
@@ -160,9 +160,9 @@ async def test_integrations_crud_blank_token_preservation_and_discovery(
                     {
                         "id": 501,
                         "name": "Face Recognition",
-                        "path_with_namespace": "gsf/fr-processing-worker",
+                        "path_with_namespace": "acme/fr-processing-worker",
                         "description": "Worker",
-                        "web_url": "https://gitlab.example.com/gsf/fr-processing-worker",
+                        "web_url": "https://gitlab.com/acme/fr-processing-worker",
                         "default_branch": "main",
                     }
                 ],
@@ -188,7 +188,7 @@ async def test_integrations_crud_blank_token_preservation_and_discovery(
             "/api/v1/integrations/gitlab",
             headers=admin_headers,
             json={
-                "name": "GSF GitLab",
+                "name": "ACME GitLab",
                 "base_url": "https://gitlab.example.com/",
                 "access_token": "glpat-original-secret",
             },
@@ -204,10 +204,10 @@ async def test_integrations_crud_blank_token_preservation_and_discovery(
         patch_resp = await client.patch(
             f"/api/v1/integrations/gitlab/{created['id']}",
             headers=admin_headers,
-            json={"name": "GSF GitLab Prod", "access_token": "   "},
+            json={"name": "ACME GitLab Prod", "access_token": "   "},
         )
         assert patch_resp.status_code == 200
-        assert patch_resp.json()["name"] == "GSF GitLab Prod"
+        assert patch_resp.json()["name"] == "ACME GitLab Prod"
 
         test_resp = await client.post(
             f"/api/v1/integrations/gitlab/{created['id']}/test",

@@ -21,7 +21,7 @@ async def _seed_analytics_fixture(
     cipher = CredentialCipher(settings)
     conn = IntegrationConnection(
         provider="gitlab",
-        name="GSF GitLab",
+        name="ACME GitLab",
         base_url="https://gitlab.example.com",
         encrypted_credential=cipher.encrypt("token"),
         status="connected",
@@ -31,7 +31,7 @@ async def _seed_analytics_fixture(
     await session.flush()
 
     dev1 = Developer(display_name="Dennis", role="Software Developer", color="#603fe1")
-    dev2 = Developer(display_name="Yew Soon", role="Software Developer", color="#159b89")
+    dev2 = Developer(display_name="Ali", role="Software Developer", color="#159b89")
     session.add_all([dev1, dev2])
     await session.flush()
 
@@ -39,8 +39,8 @@ async def _seed_analytics_fixture(
         connection_id=conn.id,
         gitlab_project_id=101,
         name="Face Recognition",
-        repository_path="gsf/fr-processing-worker",
-        web_url="https://gitlab.example.com/gsf/fr-processing-worker",
+        repository_path="acme/fr-processing-worker",
+        web_url="https://gitlab.com/acme/fr-processing-worker",
         default_branch="main",
         color="#603fe1",
     )
@@ -48,8 +48,8 @@ async def _seed_analytics_fixture(
         connection_id=conn.id,
         gitlab_project_id=102,
         name="Attendance",
-        repository_path="gsf/attendance",
-        web_url="https://gitlab.example.com/gsf/attendance",
+        repository_path="acme/attendance",
+        web_url="https://gitlab.com/acme/attendance",
         default_branch="main",
         color="#159b89",
     )
@@ -65,7 +65,7 @@ async def _seed_analytics_fixture(
             project_id=proj1.id,
             sha="a" * 40,
             author_name="Dennis",
-            author_email="dennis@gsfcorp.com",
+            author_email="dennis@acme.com",
             developer_id=dev1.id,
             authored_at=datetime(2026, 11, 25, 16, 0, 0, tzinfo=UTC),
             committed_at=datetime(2026, 11, 25, 16, 0, 0, tzinfo=UTC),
@@ -81,8 +81,8 @@ async def _seed_analytics_fixture(
         Commit(
             project_id=proj2.id,
             sha="b" * 40,
-            author_name="Yew Soon",
-            author_email="yew.soon@gsfcorp.com",
+            author_name="Ali",
+            author_email="ali@acme.com",
             developer_id=dev2.id,
             authored_at=datetime(2026, 11, 28, 15, 59, 59, tzinfo=UTC),
             committed_at=datetime(2026, 11, 28, 15, 59, 59, tzinfo=UTC),
@@ -100,7 +100,7 @@ async def _seed_analytics_fixture(
             project_id=proj1.id,
             sha="c" * 40,
             author_name="Dennis",
-            author_email="dennis@gsfcorp.com",
+            author_email="dennis@acme.com",
             developer_id=dev1.id,
             authored_at=datetime(2026, 11, 25, 15, 59, 59, tzinfo=UTC),
             committed_at=datetime(2026, 11, 25, 15, 59, 59, tzinfo=UTC),
@@ -118,7 +118,7 @@ async def _seed_analytics_fixture(
             project_id=proj1.id,
             sha="d" * 40,
             author_name="Dennis",
-            author_email="dennis@gsfcorp.com",
+            author_email="dennis@acme.com",
             developer_id=dev1.id,
             authored_at=datetime(2026, 11, 28, 16, 0, 0, tzinfo=UTC),
             committed_at=datetime(2026, 11, 28, 16, 0, 0, tzinfo=UTC),
@@ -136,7 +136,7 @@ async def _seed_analytics_fixture(
             project_id=proj1.id,
             sha="e" * 40,
             author_name="Dennis",
-            author_email="dennis@gsfcorp.com",
+            author_email="dennis@acme.com",
             developer_id=dev1.id,
             authored_at=datetime(2026, 11, 27, 4, 0, 0, tzinfo=UTC),
             committed_at=datetime(2026, 11, 27, 4, 0, 0, tzinfo=UTC),

@@ -38,8 +38,8 @@ async def test_delete_endpoints_enforce_admin_rbac_and_safety_guards(
             "connection_id": conn_id,
             "gitlab_project_id": 777,
             "name": "Temp Project",
-            "repository_path": "gsftech/temp-project",
-            "web_url": "https://gitlab.temp.local/gsftech/temp-project",
+            "repository_path": "acme/temp-project",
+            "web_url": "https://gitlab.temp.local/acme/temp-project",
             "default_branch": "main",
             "color": "#603fe1",
         },
@@ -54,7 +54,7 @@ async def test_delete_endpoints_enforce_admin_rbac_and_safety_guards(
             "display_name": "Temp Dev",
             "role": "Software Developer",
             "color": "#159b89",
-            "emails": ["temp.dev@gsfcorp.com"],
+            "emails": ["temp.dev@acme.com"],
         },
     )
     assert dev_resp.status_code == 201
@@ -80,7 +80,7 @@ async def test_delete_endpoints_enforce_admin_rbac_and_safety_guards(
                 project_id=uuid.UUID(proj_id),
                 sha="f" * 40,
                 author_name="Temp Dev",
-                author_email="temp.dev@gsfcorp.com",
+                author_email="temp.dev@acme.com",
                 developer_id=uuid.UUID(dev_id),
                 authored_at=datetime(2026, 11, 26, 6, 0, tzinfo=UTC),
                 committed_at=datetime(2026, 11, 26, 6, 0, tzinfo=UTC),

@@ -1,0 +1,1030 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>How the Sync Worker Works</title>
+<script>
+  // Applies the saved theme and text size before the first paint, so the page does not flash.
+  (function () {
+    var d = document.documentElement;
+    try {
+      var t = localStorage.getItem('doc-theme');
+      if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t);
+      var s = Number(localStorage.getItem('doc-scale'));
+      if (s >= 0.875 && s <= 1.5) d.style.setProperty('--scale', s);
+    } catch (e) { /* storage blocked: defaults apply */ }
+  })();
+</script>
+<style>
+/* ---------- Tokens: light, then dark for "auto" and for an explicit choice ---------- */
+:root {
+  --scale: 1;
+  --bg: #fbf8ff; --surface: #ffffff; --surface-2: #f3eefc; --line: #e4ddf2;
+  --text: #1c1a22; --muted: #5d5868; --primary: #6750a4; --primary-soft: #e9ddff;
+  --on-primary-soft: #4f378b; --warn: #8a5300; --warn-soft: #ffe2bd; --err: #b3261e;
+  --err-soft: #f9dedc; --ok: #1f6b3a; --ok-soft: #d4f1dc; --code-bg: #f1ecf9;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+          "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141218; --surface: #1d1b22; --surface-2: #26232d; --line: #38343f;
+    --text: #e8e3ee; --muted: #b0a9bb; --primary: #cfbcff; --primary-soft: #3b2f5c;
+    --on-primary-soft: #e9ddff; --warn: #ffb95c; --warn-soft: #4a3214; --err: #f2b8b5;
+    --err-soft: #5a1d19; --ok: #8fd9a6; --ok-soft: #1b3d26; --code-bg: #2a2632;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141218; --surface: #1d1b22; --surface-2: #26232d; --line: #38343f;
+  --text: #e8e3ee; --muted: #b0a9bb; --primary: #cfbcff; --primary-soft: #3b2f5c;
+  --on-primary-soft: #e9ddff; --warn: #ffb95c; --warn-soft: #4a3214; --err: #f2b8b5;
+  --err-soft: #5a1d19; --ok: #8fd9a6; --ok-soft: #1b3d26; --code-bg: #2a2632;
+  color-scheme: dark;
+}
+
+/* ---------- Text size: every text size is in rem, so one root value scales the page ---------- */
+html { font-size: calc(100% * var(--scale)); -webkit-text-size-adjust: 100%; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.5 var(--font); font-synthesis: none; overflow-wrap: anywhere; }
+main { max-width: 57.5rem; margin: 0 auto; padding: 1.5rem 1rem 6rem; display: flex; flex-direction: column; gap: 3rem; }
+main > *, main section > *, .card > * { min-width: 0; }
+h1 { font-size: 2rem; line-height: 1.25; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.5rem; line-height: 1.33; margin: 0; font-weight: 700; }
+h3 { font-size: 1.125rem; line-height: 1.55; margin: 0; font-weight: 700; }
+p { margin: 0; }
+main :where(p, li) { max-width: 72ch; }
+.h-anchor { display: inline-block; min-width: 1.5rem; margin-left: 0.25rem; border-radius: 0.25rem; text-align: center;
+  color: var(--muted); font-weight: 400; text-decoration: none; opacity: 0; transition: opacity .15s cubic-bezier(0,0,.2,1); }
+h2:hover .h-anchor, .h-anchor:focus-visible { opacity: 1; }
+.h-anchor:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (hover: none) { .h-anchor { opacity: .5; } }
+.h-anchor.is-copied { opacity: 1; color: var(--ok); font-size: 0.875rem; font-weight: 700; }
+.small { font-size: 0.875rem; line-height: 1.43; }
+
+/* ---------- Page bar and contents ---------- */
+.doc-bar { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line);
+  transition: transform .2s cubic-bezier(.4,0,.2,1); }
+.doc-bar.is-hidden:not(:focus-within) { transform: translateY(-100%); }
+@media (hover: hover) and (pointer: fine) { .doc-bar.is-hidden:not(:focus-within) { transform: none; } }
+.bar-inner { position: relative; max-width: 1200px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 4px 16px; }
+.bar-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--primary);
+  transform-origin: 0 50%; transform: scaleX(0); }
+.doc-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font: 500 14px/20px var(--font); min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px;
+  background: none; color: var(--text); cursor: pointer; transition: background-color .15s cubic-bezier(0,0,.2,1); }
+.doc-bar button[aria-expanded="true"] { background: var(--primary-soft); color: var(--on-primary-soft); }
+.doc-bar button:focus-visible, .toc a:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.doc-bar button:disabled { opacity: .4; cursor: not-allowed; }
+.ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bar-where { flex: 1; min-width: 0; margin: 0; display: flex; align-items: baseline; gap: 8px; font: 14px/20px var(--font);
+  white-space: nowrap; }
+.bar-title, .bar-section { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bar-title { flex: 0 1 auto; font-weight: 700; color: var(--text); opacity: 0; transition: opacity .2s cubic-bezier(0,0,.2,1); }
+.bar-where.is-past-title .bar-title { opacity: 1; }
+.bar-where:not(.is-past-title) .bar-sep { visibility: hidden; }
+.bar-section { flex: 0 10 auto; color: var(--muted); }
+.bar-sep { color: var(--muted); }
+.bar-section:empty, .bar-where:has(.bar-section:empty) .bar-sep { display: none; }
+.pop { position: absolute; top: calc(100% + 8px); z-index: 11; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 12px; box-shadow: 0 12px 32px rgb(0 0 0 / .16); max-height: calc(100vh - 80px); overflow-y: auto;
+  animation: pop-in .25s cubic-bezier(0,0,.2,1); }
+.pop[hidden] { display: none; }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px); } }
+.pop-contents { left: 16px; width: min(360px, calc(100vw - 32px)); padding: 8px; }
+.pop-settings { right: 16px; width: min(296px, calc(100vw - 32px)); padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.pop-label { font: 700 12px/16px var(--font); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 8px; }
+.seg { display: flex; align-items: center; padding: 4px; gap: 4px; border-radius: 12px; background: var(--surface-2); }
+.seg button { flex: 1; }
+.doc-bar .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 700;
+  box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.size-value { flex: 1; text-align: center; font: 700 14px/20px var(--font); font-variant-numeric: tabular-nums; }
+.toc { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.toc a { display: flex; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: 8px;
+  color: var(--text); text-decoration: none; font: 14px/20px var(--font); transition: background-color .15s cubic-bezier(0,0,.2,1); }
+.toc a[aria-current="true"] { background: var(--primary-soft); color: var(--on-primary-soft); font-weight: 700; }
+@media (hover: hover) {
+  .doc-bar button:hover:not([aria-expanded="true"]):not([aria-pressed="true"]):not(:disabled),
+  .toc a:hover:not([aria-current="true"]) { background: var(--surface-2); }
+}
+.toc-side { display: none; }
+@media (min-width: 1200px) {
+  .layout { display: grid; grid-template-columns: 224px minmax(0, 57.5rem); justify-content: center; gap: 48px; padding: 0 16px; }
+  .layout > main { margin: 0; padding-left: 0; padding-right: 0; }
+  .toc-side { display: block; position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 64px);
+    overflow-y: auto; padding: 24px 0; }
+  .toc-side .pop-label { padding-left: 16px; }
+  .toc-side .toc { gap: 0; border-left: 1px solid var(--line); }
+  .toc-side .toc a { min-height: 36px; padding: 8px 12px 8px 16px; margin-left: -1px; border-radius: 0 8px 8px 0;
+    border-left: 2px solid transparent; color: var(--muted); }
+  .toc-side .toc a[aria-current="true"] { background: none; color: var(--primary); border-left-color: var(--primary); }
+  .doc-bar .nav-btn { display: none; }
+}
+.pdf-dialog { width: min(400px, calc(100vw - 32px)); padding: 24px; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--surface); color: var(--text); box-shadow: 0 12px 32px rgb(0 0 0 / .24); font: 14px/20px var(--font); }
+.pdf-dialog::backdrop { background: rgb(0 0 0 / .4); }
+.pdf-dialog[open] { display: flex; flex-direction: column; gap: 16px; animation: pop-in .25s cubic-bezier(0,0,.2,1); }
+.pdf-dialog h2 { font: 700 18px/28px var(--font); margin: 0; }
+.pdf-dialog ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.pdf-dialog .note { color: var(--muted); margin: 0; }
+.pdf-dialog label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.pdf-dialog input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
+.pdf-dialog .actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.pdf-dialog button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 80px;
+  padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text);
+  font: 500 14px/20px var(--font); cursor: pointer; }
+.pdf-dialog button.primary { background: var(--primary); border-color: var(--primary); color: var(--surface); }
+.pdf-dialog button:focus-visible, .pdf-dialog input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (hover: hover) { .pdf-dialog button:not(.primary):hover { background: var(--surface-2); } }
+main [id] { scroll-margin-top: 72px; }
+@media (max-width: 40rem) {
+  .bar-title, .bar-sep, .pdf-btn span { display: none; }
+  .bar-section { color: var(--text); font-weight: 700; }
+}
+
+/* ---------- Phone width ---------- */
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.scroll-hint { display: none; }
+@media (max-width: 40rem) {
+  main { gap: 2rem; }
+  h1 { font-size: 1.625rem; }
+  h2 { font-size: 1.25rem; }
+  .scroll-hint { display: block; font-size: 0.75rem; color: var(--muted); }
+}
+
+/* ---------- Document components ---------- */
+main > header { display: flex; flex-direction: column; gap: 0.75rem; }
+.lead { color: var(--muted); max-width: 70ch; }
+section { display: flex; flex-direction: column; gap: 1rem; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1rem; }
+code { font-family: var(--mono); font-size: 0.875rem; background: var(--code-bg); padding: 0 0.25rem; border-radius: 0.25rem; overflow-wrap: anywhere; }
+pre { margin: 0; padding: 0.75rem 1rem; border-radius: 0.5rem; background: var(--code-bg); font: 0.875rem/1.43 var(--mono); overflow-x: auto; }
+.muted { color: var(--muted); }
+.tabular { font-variant-numeric: tabular-nums; }
+.pill { align-self: flex-start; display: inline-block; font-size: 0.75rem; line-height: 1rem; font-weight: 700; padding: 0.25rem 0.5rem; border-radius: 9999px; background: var(--primary-soft); color: var(--on-primary-soft); white-space: nowrap; }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.err { background: var(--err-soft); color: var(--err); }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+ul, ol { margin: 0; padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.5rem; }
+table { width: 100%; border-collapse: collapse; font-size: 0.875rem; line-height: 1.25rem; }
+th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 700; }
+th, td, td code { overflow-wrap: break-word; }
+.callout { border-radius: 0.75rem; padding: 1rem; background: var(--primary-soft); color: var(--on-primary-soft); display: flex; flex-direction: column; gap: 0.5rem; }
+.callout.warn { background: var(--warn-soft); color: var(--warn); }
+.callout.neutral { background: var(--surface-2); color: var(--text); }
+.callout .label { font-size: 0.75rem; line-height: 1rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.based-on { margin-top: 0.25rem; padding-left: 1rem; border-left: 2px solid var(--line); display: flex; flex-direction: column;
+  gap: 0.25rem; color: var(--muted); font-size: 0.875rem; line-height: 1.25rem; }
+.based-on .label { font-size: 0.75rem; line-height: 1rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.based-on ul { gap: 0.25rem; }
+button { font: 700 0.875rem/1.25rem var(--font); min-height: 2.75rem; padding: 0 1rem; border-radius: 0.5rem; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
+@media (hover: hover) { button:hover { background: var(--surface-2); } }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+button.primary { background: var(--primary); color: var(--surface); border-color: var(--primary); }
+.controls { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.toggle-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.toggle-row button[aria-pressed="true"] { background: var(--primary-soft); color: var(--on-primary-soft); border-color: var(--primary); }
+@media (max-width: 40rem) { .card { padding: 1rem; } }
+
+/* Numbered flow diagram */
+svg text { font-family: var(--font); fill: var(--text); }
+.dg .node rect { fill: var(--surface-2); stroke: var(--line); }
+.dg .node.store rect { fill: var(--surface); }
+.dg .node.opt rect { stroke-dasharray: 6 4; stroke: var(--muted); }
+.dg .node .t { font-size: 15px; font-weight: 700; }
+.dg .node .s { font-size: 12px; fill: var(--muted); }
+.dg .wlabel { font-size: 12px; fill: var(--muted); }
+.dg .node, .dg .edge { transition: opacity .2s cubic-bezier(0,0,.2,1); }
+.dg .edge path { stroke: var(--muted); stroke-width: 1.5; fill: none; transition: stroke .15s; }
+.dg .edge.opt path { stroke-dasharray: 6 4; }
+.dg .edge .badge circle { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+.dg .edge .badge text { font-size: 11px; font-weight: 700; fill: var(--text); }
+.dg .edge.cur path { stroke: var(--primary); stroke-width: 2.5; }
+.dg .edge.cur.opt path { stroke: var(--warn); }
+.dg .edge.cur .badge circle { fill: var(--primary); stroke: var(--primary); }
+.dg .edge.cur.opt .badge circle { fill: var(--warn); stroke: var(--warn); }
+.dg .edge.cur .badge text { fill: var(--surface); }
+.dg .edge.cur .wlabel { fill: var(--text); font-weight: 700; }
+.dg .node.on rect { fill: var(--primary-soft); stroke: var(--primary); }
+.dg .dim { opacity: .25; }
+.dg .dot { fill: var(--primary); }
+.dg .dot.opt { fill: var(--warn); }
+.order { list-style: none; padding: 0; }
+.order li { position: relative; padding-left: 2.25rem; }
+.order .num { position: absolute; left: 0; top: -1px; width: 1.625rem; height: 1.375rem; border-radius: 9999px; background: var(--primary-soft); color: var(--on-primary-soft); font-size: 0.75rem; line-height: 1.375rem; font-weight: 700; text-align: center; }
+.order .num.opt { background: var(--warn-soft); color: var(--warn); }
+
+/* Stepper */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+.step { border-radius: 0.75rem; padding: 0.75rem; background: var(--surface-2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 0.25rem; transition: background-color .2s, border-color .2s; min-width: 0; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.step .n { font-size: 0.75rem; line-height: 1rem; color: var(--muted); font-weight: 700; }
+.step .h { font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; }
+.step .d { font-size: 0.75rem; line-height: 1rem; color: var(--muted); font-weight: 400; }
+.step[aria-current="step"] { background: var(--primary-soft); border-color: var(--primary); }
+.step[aria-current="step"] .n, .step[aria-current="step"] .d { color: var(--on-primary-soft); }
+.bar { height: 0.25rem; border-radius: 9999px; background: var(--line); overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 100%; background: var(--primary); transform-origin: left; transform: scaleX(0); transition: transform .3s cubic-bezier(.4,0,.2,1); }
+@media (max-width: 40rem) { .steps { grid-template-columns: repeat(2, 1fr); } }
+
+/* Interactive demo */
+.track { position: relative; height: 2.5rem; }
+.track .axis { position: absolute; left: 0; right: 0; top: 1.125rem; height: 0.25rem; border-radius: 9999px; background: var(--surface-2); }
+.track .band { position: absolute; top: 1.125rem; height: 0.25rem; }
+.track .band.ok { background: var(--ok); opacity: .55; right: 0; }
+.track .mark { position: absolute; top: 0.375rem; width: 2px; height: 1.75rem; background: var(--muted); }
+input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primary); }
+.result { border-radius: 0.75rem; padding: 1rem; display: flex; gap: 0.75rem; align-items: flex-start; }
+.result .icon { width: 2rem; height: 2rem; border-radius: 9999px; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--surface); }
+.result.ok { background: var(--ok-soft); color: var(--ok); } .result.ok .icon { background: var(--ok); }
+.result.warn { background: var(--warn-soft); color: var(--warn); } .result.warn .icon { background: var(--warn); }
+.result.err { background: var(--err-soft); color: var(--err); } .result.err .icon { background: var(--err); }
+
+/* State previews */
+.panel { border-radius: 0.75rem; padding: 0.75rem; display: flex; gap: 0.75rem; align-items: flex-start; background: color-mix(in srgb, var(--primary-soft) 40%, var(--surface)); }
+.panel.ok { background: color-mix(in srgb, var(--ok-soft) 45%, var(--surface)); }
+.panel.warn { background: color-mix(in srgb, var(--warn-soft) 40%, var(--surface)); }
+.panel.err { background: color-mix(in srgb, var(--err-soft) 40%, var(--surface)); }
+.panel .ic { width: 2rem; height: 2rem; border-radius: 9999px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--primary-soft); color: var(--on-primary-soft); font-weight: 700; }
+.panel.ok .ic { background: var(--ok-soft); color: var(--ok); }
+.panel.warn .ic { background: var(--warn-soft); color: var(--warn); }
+.panel.err .ic { background: var(--err-soft); color: var(--err); }
+.panel .hd { font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; }
+.panel .cp { font-size: 0.75rem; line-height: 1rem; color: var(--muted); }
+.spin { display: inline-block; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- Scrolling and reduced motion ---------- */
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* ---------- Print and PDF ---------- */
+.stage-print { flex-direction: column; gap: 1.5rem; }
+.stage-print-item { display: flex; flex-direction: column; gap: 0.5rem; }
+.stage-print-item + .stage-print-item { padding-top: 1.5rem; border-top: 1px solid var(--line); }
+.print-only { display: none; }
+@media print {
+  :root:root:root { --bg: #ffffff; --surface: #ffffff; --surface-2: #f3eefc; --line: #e4ddf2;
+    --text: #1c1a22; --muted: #5d5868; --primary: #6750a4; --primary-soft: #e9ddff;
+    --on-primary-soft: #4f378b; --warn: #8a5300; --warn-soft: #ffe2bd; --err: #b3261e;
+    --err-soft: #f9dedc; --ok: #1f6b3a; --ok-soft: #d4f1dc; --code-bg: #f1ecf9;
+    color-scheme: light; }
+  @page { margin: 16mm 14mm; }
+  html { font-size: 87.5% !important; }
+  body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .doc-bar, .toc-side, .scroll-hint, .h-anchor, .no-print { display: none !important; }
+  .print-only { display: block; }
+  .layout { display: block; padding: 0; }
+  main { max-width: none; margin: 0; padding: 0; gap: 2rem; }
+  .scroll { overflow: visible; }
+  .scroll > svg { min-width: 0 !important; }
+  h2, h3 { break-after: avoid; }
+  .card, .callout, .based-on, tr, svg, li { break-inside: avoid; }
+  main a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.75rem; color: var(--muted); }
+  .stepper .steps, .stepper .bar, .stepper .scroll, .stepper .stage-text, .controls { display: none !important; }
+  .stepper .stage-print { display: flex; }
+  .card.stepper { border: 0; padding: 0; background: none; }
+  .stage-print-item { break-inside: avoid; }
+  .dg .dot { display: none; }
+  .dg:not(.stage-dg) .edge.cur path, .dg:not(.stage-dg) .edge.cur.opt path { stroke: var(--muted); stroke-width: 1.5; }
+  .dg:not(.stage-dg) .edge.cur .badge circle, .dg:not(.stage-dg) .edge.cur.opt .badge circle { fill: var(--surface); stroke: var(--muted); }
+  .dg:not(.stage-dg) .edge.cur .badge text { fill: var(--text); }
+  .dg:not(.stage-dg) .edge.cur .wlabel { fill: var(--muted); font-weight: 400; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+.print-meta { max-width: none; font-size: 0.75rem; line-height: 1rem; color: var(--muted); padding-bottom: 0.5rem; border-bottom: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<header class="doc-bar">
+  <div class="bar-inner">
+    <button type="button" class="nav-btn" aria-expanded="false" aria-controls="docNav">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Contents</span></button>
+    <p class="bar-where" aria-hidden="true"><span class="bar-title"></span><span class="bar-sep">/</span><span class="bar-section"></span></p>
+    <button type="button" class="pdf-btn" aria-label="Save as PDF" title="Save as PDF: in the print window, choose Save as PDF">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>PDF</span></button>
+    <button type="button" class="set-btn" aria-expanded="false" aria-controls="docSettings" aria-label="Display settings" title="Display settings">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19 7.5 5h1L14 19M4.2 14h7.6M15 19l3.5-9h.5l3.5 9M16 16.5h5.5"/></svg></button>
+    <nav class="pop pop-contents" id="docNav" aria-label="Contents" hidden><ol class="toc"></ol></nav>
+    <div class="pop pop-settings" id="docSettings" role="group" aria-label="Display settings" hidden>
+      <div><p class="pop-label" id="themeLabel">Theme</p>
+        <div class="seg" role="group" aria-labelledby="themeLabel">
+          <button type="button" data-theme-btn="auto" aria-pressed="true" title="Follow the system">Auto</button>
+          <button type="button" data-theme-btn="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-btn="dark" aria-pressed="false">Dark</button>
+        </div></div>
+      <div><p class="pop-label" id="sizeLabel">Text size</p>
+        <div class="seg" role="group" aria-labelledby="sizeLabel">
+          <button type="button" data-scale-btn="-1" aria-label="Smaller text">A−</button>
+          <span class="size-value" aria-live="polite">100 %</span>
+          <button type="button" data-scale-btn="1" aria-label="Larger text">A+</button>
+        </div></div>
+    </div>
+  </div>
+  <div class="bar-progress" aria-hidden="true"></div>
+</header>
+<dialog class="pdf-dialog" aria-labelledby="pdfTitle">
+  <h2 id="pdfTitle">Save this page as a PDF</h2>
+  <ol>
+    <li>Click <b>Open print window</b>.</li>
+    <li>In <b>Printer</b> or <b>Destination</b>, select <b>Save as PDF</b>.</li>
+    <li>Click <b>Save</b>.</li>
+  </ol>
+  <p class="note">In Safari, click <b>PDF</b> at the bottom left, then <b>Save as PDF</b>.</p>
+  <label><input type="checkbox" class="pdf-skip"> Do not show this again</label>
+  <div class="actions">
+    <button type="button" value="cancel">Cancel</button>
+    <button type="button" class="primary" value="print">Open print window</button>
+  </div>
+</dialog>
+<div class="layout">
+<aside class="toc-side"><nav aria-label="Contents"><p class="pop-label">On this page</p><ol class="toc"></ol></nav></aside>
+<main>
+
+<header>
+  <span class="pill">Backend · Sync worker</span>
+  <h1>How the sync worker works</h1>
+  <p class="lead">This page tells you how the sync worker collects GitLab commits and stores them in the database. It also tells you how to start the worker and what happens when a sync fails or hits a rate limit.</p>
+  <div class="based-on">
+    <span class="label">Based on</span>
+    <ul>
+      <li><code>backend/docs/how-sync-worker-works.md</code> and backend code at commit <code>ddb287d</code> on branch <code>develop</code> (2 December 2026).</li>
+      <li>This page does not cover the React frontend or the analytics report queries.</li>
+      <li>Automated tests verified ingestion, atomic claiming, watermarks, and mocked GitLab retries against SQLite. Live PostgreSQL load testing has not run yet.</li>
+    </ul>
+  </div>
+</header>
+
+<section id="terms">
+  <h2>1. Terms</h2>
+  <p>This page uses each term below with one meaning only.</p>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Term</th><th>Meaning</th><th>In the code</th></tr></thead>
+      <tbody>
+        <tr><td><b>Worker</b></td><td>The standalone background process that schedules and executes sync runs.</td><td><code>app/worker_main.py</code></td></tr>
+        <tr><td><b>API</b></td><td>The FastAPI web process that serves dashboard reports and queues manual sync runs.</td><td><code>app/main.py</code></td></tr>
+        <tr><td><b>Sync service</b></td><td>The shared service that queues, claims, fetches, and stores commits.</td><td><code>SyncService</code></td></tr>
+        <tr><td><b>GitLab client</b></td><td>The async HTTP client that calls GitLab REST API v4 with retries.</td><td><code>GitLabClient</code></td></tr>
+        <tr><td><b>Database</b></td><td>The configured SQLite or PostgreSQL store shared by the API and the worker.</td><td><code>DATABASE_URL</code></td></tr>
+        <tr><td><b>Sync run</b></td><td>One queued, running, succeeded, or failed collection job for one project.</td><td><code>sync_runs</code></td></tr>
+        <tr><td><b>Watermark</b></td><td>The latest UTC timestamp that a project synced completely without error.</td><td><code>project_sync_state.watermark_at</code></td></tr>
+        <tr><td><b>Overlap window</b></td><td>The time subtracted from the watermark on incremental syncs to catch delayed pushes.</td><td><code>SYNC_OVERLAP_SECONDS</code></td></tr>
+        <tr><td><b>Batch</b></td><td>A group of up to 50 commits written in one database transaction.</td><td><code>_COMMIT_BATCH_SIZE</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+<section id="flow">
+  <h2>2. Overall flow</h2>
+  <p>The API never calls GitLab during report page loads. The worker collects GitLab commits in the background and writes them into the database.</p>
+  <div class="card">
+    <div class="scroll">
+      <svg class="dg" id="flowSvg" viewBox="0 0 920 385" width="100%" style="min-width:42rem" role="img"
+        aria-label="Sync worker data flow. Optional arrow 1: the API inserts a manual queued sync run into the database. Arrow 2: the worker claims a queued sync run from the database. Arrow 3: the worker requests commit pages from GitLab. Arrow 4: GitLab returns commit pages. Optional arrow 4b: the worker requests missing single-commit stats or branch refs from GitLab. Arrow 5: the worker upserts commits in batches of 50 into the database. Arrow 6: the worker advances the project watermark in the database."></svg>
+    </div>
+    <p class="scroll-hint">Swipe sideways to see all of it.</p>
+    <div class="grid2 small">
+      <div><span class="pill">The order of the calls</span>
+        <ol class="order" style="margin-top:0.5rem">
+          <li><span class="num">2</span>The worker enqueues due scheduled runs and claims one queued sync run from the database.</li>
+          <li><span class="num">3</span>The GitLab client requests paginated commits with statistics from GitLab.</li>
+          <li><span class="num">4</span>GitLab returns up to 100 commits per page until no next page remains.</li>
+          <li><span class="num">5</span>The sync service resolves author emails and upserts commits in batches of 50.</li>
+          <li><span class="num">6</span>The sync service advances the watermark and marks the sync run succeeded.</li>
+        </ol>
+      </div>
+      <div><span class="pill warn">Only sometimes (dashed)</span>
+        <ol class="order" style="margin-top:0.5rem">
+          <li><span class="num opt">1</span>The API inserts a queued sync run when an admin calls <code>POST /api/v1/sync/runs</code>.</li>
+          <li><span class="num opt">4b</span>The GitLab client fetches a single commit when statistics are missing, or fetches branch refs when <code>GITLAB_COLLECT_BRANCH_REFS=true</code>.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="procedures">
+  <h2>3. Procedures</h2>
+  <div class="callout">
+    <span class="label">Before you start</span>
+    <ul class="small">
+      <li>Apply database migrations with <code>uv --directory backend run alembic upgrade head</code>.</li>
+      <li>Set <code>DATABASE_URL</code> and <code>CREDENTIAL_ENCRYPTION_KEY</code> in <code>backend/.env</code>.</li>
+      <li>Add at least one active GitLab connection and one active project through the API.</li>
+    </ul>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>To start the worker locally</h3>
+      <ol class="small">
+        <li>Open a terminal in the repository root.</li>
+        <li>Run <code>uv --directory backend run python -m app.worker_main</code>.</li>
+        <li>Make sure that the log shows <code>GitLab sync worker started</code>.</li>
+      </ol>
+      <p class="small muted">The worker polls every 5 seconds and stops cleanly when you press <b>Ctrl+C</b>.</p>
+    </div>
+    <div class="card">
+      <h3>To trigger and check a manual sync</h3>
+      <ol class="small">
+        <li>Sign in as an admin to obtain a bearer token.</li>
+        <li>Send <code>POST /api/v1/sync/runs</code> with target <code>project_ids</code>.</li>
+        <li>Poll <code>GET /api/v1/sync/runs/{run_id}</code> until <code>status</code> is <code>succeeded</code> or <code>failed</code>.</li>
+      </ol>
+      <p class="small muted">The API returns <code>202 Accepted</code> immediately. The worker executes the queued sync run asynchronously.</p>
+    </div>
+  </div>
+  <div class="callout warn">
+    <span class="label">Cautions</span>
+    <ul class="small">
+      <li>On startup, the worker queues an initial 90-day backfill for every active project that has no watermark.</li>
+      <li>With <code>GITLAB_COLLECT_BRANCH_REFS=true</code>, the worker sends one extra branch lookup per commit during backfill.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="lifecycle">
+  <h2>4. Lifecycle</h2>
+  <p>Select a stage below to see which parts and arrows act during one sync run.</p>
+  <div class="card stepper">
+    <div class="steps" role="list"></div>
+    <div class="bar"><i></i></div>
+    <div class="scroll">
+      <svg class="dg" id="stepSvg" viewBox="0 0 920 385" width="100%" style="min-width:42rem" role="img"
+        aria-label="The sync worker flow diagram from section 2. The parts and arrows of the selected stage are highlighted."></svg>
+    </div>
+    <p class="scroll-hint">Swipe sideways to see all of it.</p>
+    <ul class="small stage-text" aria-live="polite"></ul>
+    <div class="controls">
+      <button type="button" data-act="back">Back</button>
+      <button type="button" class="primary" data-act="next">Next</button>
+      <button type="button" data-act="play">Play</button>
+    </div>
+  </div>
+</section>
+
+<section id="window-rule">
+  <h2>5. Sync window and schedule rule</h2>
+  <div class="callout">
+    <span class="label">Rule</span>
+    <ul>
+      <li>When a project has no watermark, the worker queues a sync run for the last 90 days (<code>SYNC_INITIAL_BACKFILL_DAYS=90</code>).</li>
+      <li>When a project has a watermark and succeeded less than 15 minutes ago (<code>SYNC_INTERVAL_SECONDS=900</code>), the scheduler skips it.</li>
+      <li>When 15 minutes or more have passed since the last success, the scheduler queues a sync run from <code>watermark_at - 1 hour</code> (<code>SYNC_OVERLAP_SECONDS=3600</code>) to now.</li>
+      <li>If a project already has a <code>queued</code> or <code>running</code> sync run, the scheduler skips it.</li>
+    </ul>
+  </div>
+  <div class="card no-print">
+    <h3>Try it: check when the scheduler queues a sync run</h3>
+    <div class="toggle-row" role="group" aria-label="Project sync history">
+      <button type="button" id="modeFirst" aria-pressed="true">First sync (no watermark)</button>
+      <button type="button" id="modeInc" aria-pressed="false">Incremental sync (has watermark)</button>
+    </div>
+    <div id="elapsedWrap" hidden>
+      <p class="small muted">Minutes since <code>last_success_at</code> (threshold: <b>15 minutes</b>):</p>
+      <div class="track" aria-hidden="true">
+        <div class="axis"></div>
+        <div class="band ok" id="bandDue"></div>
+        <div class="mark" id="markInterval"></div>
+      </div>
+      <input type="range" id="elapsedMinutes" min="0" max="60" value="10" aria-label="Minutes since last successful sync">
+    </div>
+    <div class="result" id="demoResult" aria-live="polite">
+      <span class="icon" id="demoIcon"></span>
+      <div>
+        <div style="font-weight:700" id="demoHead"></div>
+        <div class="small tabular" id="demoBody"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="states">
+  <h2>6. Sync run states</h2>
+  <p>Each record in <code>sync_runs</code> moves through these states.</p>
+  <div class="grid2">
+    <div class="panel"><span class="ic">⋯</span><div><div class="hd">queued</div><div class="cp">Waiting for a worker to claim the sync run atomically.</div></div></div>
+    <div class="panel"><span class="ic"><span class="spin">◌</span></span><div><div class="hd">running</div><div class="cp">Claimed by one worker; fetching pages and upserting batches.</div></div></div>
+    <div class="panel ok"><span class="ic">✓</span><div><div class="hd">succeeded</div><div class="cp">Full window ingested; watermark and last_success_at advanced.</div></div></div>
+    <div class="panel err"><span class="ic">⚠</span><div><div class="hd">failed</div><div class="cp">Sanitized error saved; watermark unchanged for safe retry.</div></div></div>
+  </div>
+</section>
+
+<section id="conditions">
+  <h2>7. Conditions and results</h2>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Condition</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>A commit SHA appears again inside the overlap window.</td><td><span class="pill ok">Updated</span> The sync service updates the existing row by <code>(project_id, sha)</code> and adds zero duplicates.</td></tr>
+        <tr><td>GitLab omits <code>stats</code> on a commit list entry.</td><td><span class="pill warn">Fallback</span> The GitLab client fetches <code>GET /repository/commits/{sha}</code>. If stats stay missing, the sync run fails with <code>gitlab_missing_commit_stats</code>.</td></tr>
+        <tr><td>GitLab returns HTTP <code>429</code>, <code>5xx</code>, or a transport error.</td><td><span class="pill warn">Retried</span> The GitLab client waits up to 30 seconds (<code>Retry-After</code> or exponential backoff) and retries up to <code>GITLAB_MAX_RETRIES</code> times.</td></tr>
+        <tr><td>GitLab returns HTTP <code>401</code> or <code>403</code>.</td><td><span class="pill err">Failed</span> The GitLab client stops immediately with <code>gitlab_auth_error</code> and does not retry.</td></tr>
+        <tr><td>A commit author email has no match in <code>developer_identities</code>.</td><td><span class="pill">Kept</span> The sync service stores the commit with <code>developer_id = NULL</code> and increments <code>commits_unmapped</code>.</td></tr>
+        <tr><td>Any error stops the sync run before the window finishes.</td><td><span class="pill err">Watermark kept</span> The sync service rolls back uncommitted rows, records a redacted <code>error_message</code>, and leaves <code>watermark_at</code> unchanged.</td></tr>
+        <tr><td>Two workers try to claim the same queued sync run.</td><td><span class="pill ok">One wins</span> Only the worker whose conditional <code>UPDATE</code> matches <code>rowcount == 1</code> runs the job.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+<section id="configuration">
+  <h2>8. Configuration</h2>
+  <p>The worker reads these variables from <code>backend/.env</code> through <code>app/core/config.py</code>.</p>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Variable</th><th>Default</th><th>Effect</th></tr></thead>
+      <tbody>
+        <tr><td><code>DATABASE_URL</code></td><td><code>sqlite+aiosqlite:///./data/developer_activity.db</code></td><td>Selects the SQLite or PostgreSQL database.</td></tr>
+        <tr><td><code>CREDENTIAL_ENCRYPTION_KEY</code></td><td>Dev fallback</td><td>Decrypts stored GitLab tokens. Production requires this key.</td></tr>
+        <tr><td><code>REPORTING_TIMEZONE</code></td><td><code>Asia/Kuala_Lumpur</code></td><td>Sets the local zone used to compute <code>commits.report_date</code>.</td></tr>
+        <tr><td><code>GITLAB_SYNC_ALL_REFS</code></td><td><code>true</code></td><td>Fetches all refs when <code>true</code>, or only <code>default_branch</code> when <code>false</code>.</td></tr>
+        <tr><td><code>GITLAB_COLLECT_BRANCH_REFS</code></td><td><code>true</code></td><td>Fetches observed branch names per commit via <code>/commits/{sha}/refs</code>.</td></tr>
+        <tr><td><code>GITLAB_REQUEST_TIMEOUT_SECONDS</code></td><td class="tabular"><code>30.0</code></td><td>Sets the per-request timeout to GitLab in seconds.</td></tr>
+        <tr><td><code>GITLAB_MAX_CONCURRENCY_PER_HOST</code></td><td class="tabular"><code>4</code></td><td>Limits concurrent HTTP requests inside one GitLab client.</td></tr>
+        <tr><td><code>GITLAB_MAX_RETRIES</code></td><td class="tabular"><code>4</code></td><td>Sets maximum retry attempts on HTTP <code>429</code>, <code>5xx</code>, and transport errors.</td></tr>
+        <tr><td><code>SYNC_INTERVAL_SECONDS</code></td><td class="tabular"><code>900</code></td><td>Sets the minimum wait (15 minutes) between scheduled syncs per project.</td></tr>
+        <tr><td><code>SYNC_OVERLAP_SECONDS</code></td><td class="tabular"><code>3600</code></td><td>Subtracts 1 hour from <code>watermark_at</code> on incremental syncs.</td></tr>
+        <tr><td><code>SYNC_INITIAL_BACKFILL_DAYS</code></td><td class="tabular"><code>90</code></td><td>Sets the lookback span for a project's first sync or backfill.</td></tr>
+        <tr><td><code>WORKER_POLL_INTERVAL_SECONDS</code></td><td class="tabular"><code>5</code></td><td>Sets the sleep time between worker poll cycles.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+<section id="limits">
+  <h2>9. Known limits</h2>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Item</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>When <code>GITLAB_COLLECT_BRANCH_REFS=true</code>, the worker sends one branch lookup request per commit. Large initial backfills can hit GitLab rate limits faster.</td><td><span class="pill warn">Open</span></td></tr>
+        <tr><td>The GitLab client caps <code>Retry-After</code> at 30 seconds and does not read <code>RateLimit-Remaining</code> or <code>RateLimit-Reset</code> headers proactively.</td><td><span class="pill warn">Open</span></td></tr>
+        <tr><td>A failed sync run does not automatically re-queue using <code>max_attempts</code>. Recovery waits for the next scheduled interval or a manual trigger.</td><td><span class="pill">Accepted</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+<section id="sources">
+  <h2>10. Sources</h2>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Content</th><th>Source</th></tr></thead>
+      <tbody>
+        <tr><td>Markdown source of truth for this page</td><td><code>backend/docs/how-sync-worker-works.md</code></td></tr>
+        <tr><td>Standalone worker loop and signal handling</td><td><code>backend/app/worker_main.py</code></td></tr>
+        <tr><td>Sync scheduling, window calculation, and commit ingestion</td><td><code>backend/app/domains/sync/service.py</code></td></tr>
+        <tr><td>Portable atomic job claim and dialect-aware upserts</td><td><code>backend/app/domains/sync/repository.py</code></td></tr>
+        <tr><td>Sync ORM models (<code>project_sync_state</code>, <code>sync_runs</code>)</td><td><code>backend/app/domains/sync/models.py</code></td></tr>
+        <tr><td>Async GitLab pagination, stat fallback, and retry/backoff</td><td><code>backend/app/domains/integrations/gitlab/client.py</code></td></tr>
+        <tr><td>Environment settings and defaults</td><td><code>backend/app/core/config.py</code></td></tr>
+        <tr><td>Portable UTC timestamps and SQLite/PostgreSQL upsert helper</td><td><code>backend/app/db/base.py</code></td></tr>
+        <tr><td>Automated sync ingestion and rate-limit tests</td><td><code>backend/tests/test_sync_ingestion.py</code>, <code>backend/tests/test_integrations_gitlab.py</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+</main>
+</div>
+<script>
+(() => {
+  // ---------- Flow diagram: one spec, drawn for the overview and for the stepper ----------
+  const NS = 'http://www.w3.org/2000/svg';
+  const NODES = {
+    api:    { x: 20,  y: 20,  w: 190, h: 90,  t: 'API',      s: 'FastAPI server', opt: true },
+    db:     { x: 20,  y: 210, w: 190, h: 136, t: 'Database', store: true },
+    worker: { x: 355, y: 210, w: 200, h: 136, t: 'Worker',   s: 'Poll loop & SyncService' },
+    gitlab: { x: 700, y: 210, w: 200, h: 136, t: 'GitLab',   s: 'REST API v4' },
+  };
+  const EDGES = [
+    { id: '1',  d: 'M115 110 V207', b: [115, 158], l: ['POST /sync/runs', 132, 162, 'start'], opt: true },
+    { id: '2',  d: 'M355 236 H213', b: [284, 236], l: ['claim queued run', 284, 218, 'middle'] },
+    { id: '3',  d: 'M555 236 H697', b: [626, 236], l: ['GET commits', 626, 218, 'middle'] },
+    { id: '4',  d: 'M700 278 H558', b: [629, 278], l: ['commit pages', 629, 300, 'middle'] },
+    { id: '4b', d: 'M555 324 H697', b: [626, 324], l: ['missing stats / refs', 626, 352, 'middle'], opt: true },
+    { id: '5',  d: 'M355 278 H213', b: [284, 278], l: ['upsert batch (50)', 284, 300, 'middle'] },
+    { id: '6',  d: 'M355 324 H213', b: [284, 324], l: ['advance watermark', 284, 352, 'middle'] },
+  ];
+  const STAGES = [
+    {
+      t: 'Queue',
+      n: ['api', 'db'],
+      e: ['1'],
+      p: [
+        'An admin calls POST /api/v1/sync/runs, or the worker scheduler finds a due project.',
+        'The sync service inserts a queued row into sync_runs with window_from and window_to.',
+      ],
+    },
+    {
+      t: 'Claim',
+      n: ['worker', 'db'],
+      e: ['2'],
+      p: [
+        'The worker checks that no other sync run is running for the same project.',
+        'The worker runs a conditional UPDATE to change status from queued to running.',
+      ],
+    },
+    {
+      t: 'Fetch',
+      n: ['worker', 'gitlab'],
+      e: ['3', '4'],
+      p: [
+        'The GitLab client decrypts the token and requests paginated commits with stats.',
+        'The GitLab client follows Link or x-next-page headers and retries HTTP 429 or 5xx responses.',
+      ],
+    },
+    {
+      t: 'Enrich',
+      n: ['worker', 'gitlab'],
+      e: ['4b'],
+      p: [
+        'When a commit list item omits stats, the GitLab client fetches the single commit endpoint.',
+        'When GITLAB_COLLECT_BRANCH_REFS is true, the GitLab client fetches branch refs for each commit.',
+      ],
+    },
+    {
+      t: 'Upsert',
+      n: ['worker', 'db'],
+      e: ['5'],
+      p: [
+        'The sync service maps normalized author emails to developer_id and computes report_date in Asia/Kuala_Lumpur.',
+        'The sync service upserts commits by (project_id, sha) and commits every 50 rows.',
+      ],
+    },
+    {
+      t: 'Finish',
+      n: ['worker', 'db'],
+      e: ['6'],
+      p: [
+        'After the entire window succeeds, the sync service advances watermark_at and last_success_at.',
+        'The sync service marks the sync run succeeded and records imported, updated, and unmapped counts.',
+      ],
+    },
+  ];
+
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const el = (tag, attrs, parent) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (parent) parent.append(n);
+    return n;
+  };
+  const txt = (parent, cls, x, y, s, anchor = 'middle') => {
+    const t = el('text', { class: cls, x, y, 'text-anchor': anchor }, parent); t.textContent = s; return t;
+  };
+  const draw = (svg, uid) => {
+    const defs = el('defs', {}, svg);
+    for (const [name, color] of [['m', 'var(--muted)'], ['p', 'var(--primary)'], ['w', 'var(--warn)']]) {
+      const mk = el('marker', { id: `${uid}-${name}`, viewBox: '0 0 8 8', refX: 8, refY: 4, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto' }, defs);
+      el('path', { d: 'M0 0 L8 4 L0 8 z', style: `fill:${color}` }, mk);
+    }
+    const m = { uid, nodes: {}, edges: {}, raf: 0 };
+    for (const [id, n] of Object.entries(NODES)) {
+      const g = el('g', { class: `node${n.store ? ' store' : ''}${n.opt ? ' opt' : ''}` }, svg);
+      el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: n.store ? 10 : 12 }, g);
+      const cx = n.x + n.w / 2;
+      if (n.store) {
+        txt(g, 't', cx, n.y + n.h / 2 - 2, n.t);
+        txt(g, 's', cx, n.y + n.h / 2 + 18, 'SQLite or PostgreSQL');
+      } else {
+        txt(g, 't', cx, n.y + n.h / 2 - 2, n.t);
+        txt(g, 's', cx, n.y + n.h / 2 + 18, n.s);
+      }
+      m.nodes[id] = g;
+    }
+    m.dot = el('circle', { class: 'dot', r: 6, cx: -20, cy: -20 }, svg);
+    for (const e of EDGES) {
+      const g = el('g', { class: `edge${e.opt ? ' opt' : ''}` }, svg);
+      const path = el('path', { d: e.d, 'marker-end': `url(#${uid}-m)` }, g);
+      txt(g, 'wlabel', e.l[1], e.l[2], e.l[0], e.l[3]);
+      const b = el('g', { class: 'badge' }, g);
+      el('circle', { cx: e.b[0], cy: e.b[1], r: 11 }, b);
+      txt(b, '', e.b[0], e.b[1] + 4, e.id);
+      m.edges[e.id] = { g, path, opt: !!e.opt };
+    }
+    return m;
+  };
+  const setCur = (m, id, on) => {
+    const e = m.edges[id];
+    e.g.classList.toggle('cur', on);
+    e.path.setAttribute('marker-end', `url(#${m.uid}-${on ? (e.opt ? 'w' : 'p') : 'm'})`);
+  };
+  const run = (m, ids, solo) => {
+    cancelAnimationFrame(m.raf);
+    Object.keys(m.edges).forEach((id) => setCur(m, id, !solo && ids.includes(id)));
+    m.dot.style.opacity = 0;
+    if (!ids.length) return;
+    if (reduceMotion) { ids.forEach((id) => setCur(m, id, true)); return; }
+    const DUR = 900, GAP = 250, PAUSE = 900;
+    let i = 0, start = null;
+    const frame = (ts) => {
+      if (start === null) { start = ts; if (solo) Object.keys(m.edges).forEach((id) => setCur(m, id, id === ids[i])); }
+      const e = m.edges[ids[i]], t = (ts - start) / DUR;
+      if (t <= 1) {
+        const k = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        const p = e.path.getPointAtLength(e.path.getTotalLength() * k);
+        m.dot.setAttribute('cx', p.x); m.dot.setAttribute('cy', p.y);
+        m.dot.classList.toggle('opt', e.opt);
+        m.dot.style.opacity = 1;
+      } else {
+        m.dot.style.opacity = 0;
+        if (ts - start > DUR + (i === ids.length - 1 ? PAUSE : GAP)) { i = (i + 1) % ids.length; start = null; }
+      }
+      m.raf = requestAnimationFrame(frame);
+    };
+    m.raf = requestAnimationFrame(frame);
+  };
+
+  run(draw(document.getElementById('flowSvg'), 'f'), EDGES.map((e) => e.id), true);
+
+  // ---------- Stepper ----------
+  const root = document.querySelector('.stepper');
+  const list = root.querySelector('.steps'), bar = root.querySelector('.bar i'), text = root.querySelector('.stage-text');
+  const stepDg = draw(document.getElementById('stepSvg'), 's');
+  const cards = STAGES.map((s, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'step'; b.setAttribute('role', 'listitem');
+    const arrows = s.e.length ? `arrow${s.e.length > 1 ? 's' : ''} ${s.e.join(' ')}` : 'no arrow';
+    b.innerHTML = `<span class="n">${i + 1} · ${arrows}</span><span class="h"></span><span class="d"></span>`;
+    b.querySelector('.h').textContent = s.t; b.querySelector('.d').textContent = s.p[0];
+    b.onclick = () => { stop(); show(i); };
+    list.append(b); return b;
+  });
+  let cur = 0, timer = null;
+  const show = (i) => {
+    cur = (i + STAGES.length) % STAGES.length;
+    const st = STAGES[cur];
+    cards.forEach((c, k) => k === cur ? c.setAttribute('aria-current', 'step') : c.removeAttribute('aria-current'));
+    bar.style.transform = `scaleX(${(cur + 1) / STAGES.length})`;
+    text.replaceChildren(...st.p.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+    for (const [id, g] of Object.entries(stepDg.nodes)) { g.classList.toggle('on', st.n.includes(id)); g.classList.toggle('dim', !st.n.includes(id)); }
+    for (const [id, e] of Object.entries(stepDg.edges)) e.g.classList.toggle('dim', !st.e.includes(id));
+    run(stepDg, st.e, false);
+    const svg = document.getElementById('stepSvg'), box = svg.parentElement;
+    if (box.scrollWidth > box.clientWidth) {
+      const xs = st.n.map((id) => NODES[id]).flatMap((n) => [n.x, n.x + n.w]);
+      const mid = (Math.min(...xs) + Math.max(...xs)) / 2 * (svg.clientWidth / svg.viewBox.baseVal.width);
+      box.scrollTo({ left: mid - box.clientWidth / 2, behavior: reduceMotion ? 'auto' : 'smooth' });
+    }
+  };
+  const playBtn = root.querySelector('[data-act=play]');
+  const stop = () => { clearInterval(timer); timer = null; playBtn.textContent = 'Play'; };
+  root.querySelector('[data-act=back]').onclick = () => { stop(); show(cur - 1); };
+  root.querySelector('[data-act=next]').onclick = () => { stop(); show(cur + 1); };
+  playBtn.onclick = () => {
+    if (timer) return stop();
+    playBtn.textContent = 'Pause';
+    timer = setInterval(() => show(cur + 1), 3000);
+  };
+  show(0);
+
+  // Print-only stage blocks built from STAGES.
+  const paper = document.createElement('div');
+  paper.className = 'print-only stage-print';
+  STAGES.forEach((st, i) => {
+    const item = document.createElement('div');
+    item.className = 'stage-print-item';
+    const h = document.createElement('h3');
+    h.textContent = `${i + 1}. ${st.t}`;
+    const n = document.createElement('p');
+    n.className = 'small muted';
+    n.textContent = st.e.length ? `Arrow${st.e.length > 1 ? 's' : ''} ${st.e.join(' ')}` : 'No arrow';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'dg stage-dg');
+    svg.setAttribute('viewBox', document.getElementById('stepSvg').getAttribute('viewBox'));
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', `Stage ${i + 1}, ${st.t}: the parts and arrows of this stage are highlighted.`);
+    const m = draw(svg, 'p' + i);
+    m.dot.remove();
+    for (const [id, g] of Object.entries(m.nodes)) { g.classList.toggle('on', st.n.includes(id)); g.classList.toggle('dim', !st.n.includes(id)); }
+    for (const [id, e] of Object.entries(m.edges)) { e.g.classList.toggle('dim', !st.e.includes(id)); setCur(m, id, st.e.includes(id)); }
+    const ul = document.createElement('ul');
+    ul.className = 'small';
+    ul.append(...st.p.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+    item.append(h, n, svg, ul);
+    paper.append(item);
+  });
+  root.append(paper);
+
+  // ---------- Interactive demo: SyncService.enqueue_due_scheduled_runs ----------
+  // Mirrors backend/app/domains/sync/service.py:enqueue_due_scheduled_runs.
+  // Constants from backend/app/core/config.py: SYNC_INTERVAL_SECONDS=900 (15 min),
+  // SYNC_OVERLAP_SECONDS=3600 (60 min), SYNC_INITIAL_BACKFILL_DAYS=90.
+  const INTERVAL_MIN = 15, OVERLAP_MIN = 60, BACKFILL_DAYS = 90, MAX_MIN = 60;
+  const pct = (v) => (v / MAX_MIN * 100) + '%';
+  document.getElementById('bandDue').style.left = pct(INTERVAL_MIN);
+  document.getElementById('markInterval').style.left = pct(INTERVAL_MIN);
+
+  let mode = 'first';
+  const btnFirst = document.getElementById('modeFirst');
+  const btnInc = document.getElementById('modeInc');
+  const elapsedWrap = document.getElementById('elapsedWrap');
+  const slider = document.getElementById('elapsedMinutes');
+
+  const updateDemo = () => {
+    btnFirst.setAttribute('aria-pressed', String(mode === 'first'));
+    btnInc.setAttribute('aria-pressed', String(mode === 'inc'));
+    elapsedWrap.hidden = mode === 'first';
+
+    let cls, icon, head, body;
+    if (mode === 'first') {
+      cls = 'ok';
+      icon = '✓';
+      head = 'The scheduler queues an initial backfill run now';
+      body = `The project has no watermark. Window fetched: last ${BACKFILL_DAYS} days through now.`;
+    } else {
+      const elapsed = Number(slider.value);
+      if (elapsed < INTERVAL_MIN) {
+        cls = 'warn';
+        icon = '…';
+        head = 'The scheduler skips this project';
+        body = `Last success was ${elapsed} minute${elapsed === 1 ? '' : 's'} ago. Wait ${INTERVAL_MIN - elapsed} more minute${INTERVAL_MIN - elapsed === 1 ? '' : 's'} for the ${INTERVAL_MIN}-minute interval.`;
+      } else {
+        const spanMin = elapsed + OVERLAP_MIN;
+        cls = 'ok';
+        icon = '✓';
+        head = 'The scheduler queues an incremental sync run now';
+        body = `Last success was ${elapsed} minutes ago. Window fetched: watermark minus ${OVERLAP_MIN} minutes through now (${spanMin} minutes total).`;
+      }
+    }
+    document.getElementById('demoResult').className = 'result ' + cls;
+    document.getElementById('demoIcon').textContent = icon;
+    document.getElementById('demoHead').textContent = head;
+    document.getElementById('demoBody').textContent = body;
+  };
+  btnFirst.addEventListener('click', () => { mode = 'first'; updateDemo(); });
+  btnInc.addEventListener('click', () => { mode = 'inc'; updateDemo(); });
+  slider.addEventListener('input', updateDemo);
+  updateDemo();
+})();
+</script>
+<script>
+(function () {
+  var d = document.documentElement;
+  var save = function (k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+
+  var themeBtns = document.querySelectorAll('[data-theme-btn]');
+  var showTheme = function () {
+    var cur = d.getAttribute('data-theme') || 'auto';
+    themeBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeBtn === cur)); });
+  };
+  themeBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = b.dataset.themeBtn;
+      if (t === 'auto') d.removeAttribute('data-theme'); else d.setAttribute('data-theme', t);
+      save('doc-theme', t === 'auto' ? null : t);
+      showTheme();
+    });
+  });
+  showTheme();
+
+  var STEPS = [0.875, 1, 1.125, 1.25, 1.5];
+  var sizeBtns = document.querySelectorAll('[data-scale-btn]'), sizeOut = document.querySelector('.size-value');
+  var scale = function () { return Number(getComputedStyle(d).getPropertyValue('--scale')) || 1; };
+  var showSize = function () {
+    var s = scale(), i = STEPS.indexOf(s);
+    sizeOut.textContent = Math.round(s * 1000) / 10 + ' %';
+    sizeBtns.forEach(function (b) {
+      b.disabled = (b.dataset.scaleBtn === '-1' && i === 0) || (b.dataset.scaleBtn === '1' && i === STEPS.length - 1);
+    });
+  };
+  sizeBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      var i = STEPS.indexOf(scale());
+      if (i < 0) i = 1;
+      var next = STEPS[Math.min(STEPS.length - 1, Math.max(0, i + Number(b.dataset.scaleBtn)))];
+      d.style.setProperty('--scale', next);
+      save('doc-scale', next === 1 ? null : next);
+      showSize();
+    });
+  });
+  showSize();
+
+  var bar = document.querySelector('.doc-bar'), side = document.querySelector('.toc-side');
+  var navBtn = bar.querySelector('.nav-btn'), setBtn = bar.querySelector('.set-btn');
+  var navPop = document.getElementById('docNav'), setPop = document.getElementById('docSettings');
+  var where = bar.querySelector('.bar-where'), whereSection = bar.querySelector('.bar-section');
+  var h1 = document.querySelector('main h1');
+  if (h1) bar.querySelector('.bar-title').textContent = h1.textContent;
+  var sections = Array.prototype.filter.call(document.querySelectorAll('main section[id]'),
+    function (s) { return s.querySelector('h2'); });
+  var titles = sections.map(function (s) { return s.querySelector('h2').textContent.trim(); });
+  var links = [];
+  document.querySelectorAll('.toc').forEach(function (list) {
+    sections.forEach(function (s, i) {
+      var li = document.createElement('li'), a = document.createElement('a');
+      a.href = '#' + s.id; a.textContent = titles[i];
+      li.append(a); list.append(li); links.push(a);
+    });
+  });
+
+  sections.forEach(function (s, i) {
+    var a = document.createElement('a');
+    a.className = 'h-anchor'; a.href = '#' + s.id; a.textContent = '#';
+    a.setAttribute('aria-label', 'Copy the link to ' + titles[i]);
+    a.addEventListener('click', function () {
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(location.href.split('#')[0] + '#' + s.id).then(function () {
+        a.textContent = 'Link copied'; a.classList.add('is-copied');
+        setTimeout(function () { a.textContent = '#'; a.classList.remove('is-copied'); }, 1500);
+      }, function () {});
+    });
+    s.querySelector('h2').append(a);
+  });
+
+  var meta = document.createElement('p');
+  meta.className = 'print-only print-meta';
+  document.querySelector('main').prepend(meta);
+  window.addEventListener('beforeprint', function () {
+    var t = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+    meta.textContent = 'Exported on ' + t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()) +
+      (/^https?:/.test(location.protocol) ? ' from ' + location.href.split('#')[0] : '') + '.';
+  });
+  if (!sections.length) { navBtn.hidden = true; side.hidden = true; }
+
+  var pops = [[navBtn, navPop], [setBtn, setPop]];
+  var setOpen = function (btn, pop, open) {
+    btn.setAttribute('aria-expanded', String(open));
+    pop.hidden = !open;
+    if (!open) return;
+    bar.classList.remove('is-hidden');
+    pops.forEach(function (p) { if (p[1] !== pop) setOpen(p[0], p[1], false); });
+    var cur = pop.querySelector('[aria-current="true"]');
+    if (cur) cur.scrollIntoView({ block: 'nearest' });
+  };
+  var anyOpen = function () { return pops.some(function (p) { return !p[1].hidden; }); };
+  pops.forEach(function (p) { p[0].addEventListener('click', function () { setOpen(p[0], p[1], p[1].hidden); }); });
+  navPop.addEventListener('click', function (e) { if (e.target.closest('a')) setOpen(navBtn, navPop, false); });
+  var pdfDlg = document.querySelector('.pdf-dialog'), pdfSkip = pdfDlg.querySelector('.pdf-skip');
+  var printNow = function () { setTimeout(function () { window.print(); }, 50); };
+  bar.querySelector('.pdf-btn').addEventListener('click', function () {
+    pops.forEach(function (p) { setOpen(p[0], p[1], false); });
+    var skip = false;
+    try { skip = localStorage.getItem('doc-pdf-help') === 'off'; } catch (e) {}
+    if (skip || !pdfDlg.showModal) printNow(); else pdfDlg.showModal();
+  });
+  pdfDlg.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    var r = pdfDlg.getBoundingClientRect();
+    if (e.target === pdfDlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) pdfDlg.close();
+    if (!b) return;
+    pdfDlg.close();
+    if (b.value !== 'print') return;
+    if (pdfSkip.checked) save('doc-pdf-help', 'off');
+    printNow();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    pops.forEach(function (p) { if (!p[1].hidden) { setOpen(p[0], p[1], false); p[0].focus(); } });
+  });
+  document.addEventListener('click', function (e) {
+    if (!bar.contains(e.target)) pops.forEach(function (p) { setOpen(p[0], p[1], false); });
+  });
+
+  var progress = bar.querySelector('.bar-progress'), lastY = window.scrollY, current, ticking = false;
+  var update = function () {
+    ticking = false;
+    var y = window.scrollY, max = d.scrollHeight - window.innerHeight;
+    progress.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, y / max) : 0) + ')';
+    if (Math.abs(y - lastY) >= 6) {
+      if (anyOpen() || y < 80 || y < lastY) bar.classList.remove('is-hidden');
+      else bar.classList.add('is-hidden');
+      lastY = y;
+    }
+    where.classList.toggle('is-past-title', !h1 || h1.getBoundingClientRect().bottom < 56);
+    var vh = window.innerHeight, left = Math.max(0, max - y), line = vh * 0.3, cur = null;
+    if (left < vh) line += (vh - line) * (1 - left / vh);
+    sections.forEach(function (s) { if (s.getBoundingClientRect().top <= line) cur = s; });
+    if (cur === current) return;
+    current = cur;
+    whereSection.textContent = cur ? titles[sections.indexOf(cur)] : '';
+    links.forEach(function (a) { a.setAttribute('aria-current', String(!!cur && a.hash === '#' + cur.id)); });
+    var mark = side.querySelector('[aria-current="true"]');
+    if (mark && getComputedStyle(side).display !== 'none') {
+      var r = mark.getBoundingClientRect(), box = side.getBoundingClientRect();
+      if (r.top < box.top || r.bottom > box.bottom) side.scrollTop += r.top - box.top - box.height / 2;
+    }
+  };
+  window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+  window.addEventListener('resize', update);
+  update();
+})();
+</script>
+</body>
+</html>

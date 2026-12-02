@@ -23,7 +23,7 @@ async def _seed_commits(
     cipher = CredentialCipher(settings)
     conn = IntegrationConnection(
         provider="gitlab",
-        name="GSF GitLab",
+        name="ACME GitLab",
         base_url="https://gitlab.example.com",
         encrypted_credential=cipher.encrypt("token"),
         status="connected",
@@ -40,8 +40,8 @@ async def _seed_commits(
         connection_id=conn.id,
         gitlab_project_id=201,
         name="Face Recognition",
-        repository_path="gsf/fr-processing-worker",
-        web_url="https://gitlab.example.com/gsf/fr-processing-worker",
+        repository_path="acme/fr-processing-worker",
+        web_url="https://gitlab.com/acme/fr-processing-worker",
         default_branch="main",
         color="#603fe1",
     )
@@ -56,7 +56,7 @@ async def _seed_commits(
             project_id=proj.id,
             sha=sha,
             author_name="Dennis",
-            author_email="dennis@gsfcorp.com",
+            author_email="dennis@acme.com",
             developer_id=dev.id,
             authored_at=datetime(2026, 11, 26, 2, idx, 0, tzinfo=UTC),
             committed_at=datetime(2026, 11, 26, 2, idx, 0, tzinfo=UTC),
@@ -67,7 +67,7 @@ async def _seed_commits(
             additions=10 + idx,
             deletions=5,
             stats_complete=True,
-            web_url=f"https://gitlab.example.com/gsf/fr-processing-worker/-/commit/{sha}",
+            web_url=f"https://gitlab.com/acme/fr-processing-worker/-/commit/{sha}",
         )
         session.add(commit)
         await session.flush()

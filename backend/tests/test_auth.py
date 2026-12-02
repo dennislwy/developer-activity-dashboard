@@ -42,7 +42,7 @@ async def test_login_and_me_flow(
     _ = seeded_users
     login_resp = await api_client.post(
         "/api/v1/auth/login",
-        json={"email": "admin@gsfcorp.com", "password": "AdminPass123!"},
+        json={"email": "admin@acme.com", "password": "AdminPass123!"},
     )
     assert login_resp.status_code == 200
     token = login_resp.json()["access_token"]
@@ -53,12 +53,12 @@ async def test_login_and_me_flow(
         headers={"Authorization": f"Bearer {token}"},
     )
     assert me_resp.status_code == 200
-    assert me_resp.json()["username"] == "gsfadmin"
+    assert me_resp.json()["username"] == "acmeadmin"
 
     # Username login also works.
     user_login = await api_client.post(
         "/api/v1/auth/login",
-        json={"email": "gsfviewer", "password": "ViewerPass123!"},
+        json={"email": "acmeviewer", "password": "ViewerPass123!"},
     )
     assert user_login.status_code == 200
     assert user_login.json()["user"]["role"] == "viewer"

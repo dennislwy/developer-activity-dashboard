@@ -38,8 +38,8 @@ class Settings(BaseSettings):
     credential_encryption_key: str = ""
 
     # Default seed admin
-    seed_admin_email: str = "admin@gsfcorp.com"
-    seed_admin_username: str = "gsfadmin"
+    seed_admin_email: str = "admin@acme.com"
+    seed_admin_username: str = "acmeadmin"
     seed_admin_password: str = "changeme123"
     seed_admin_display_name: str = "System Administrator"
 

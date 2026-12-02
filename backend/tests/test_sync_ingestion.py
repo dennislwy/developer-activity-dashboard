@@ -9,10 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import Settings
 from app.core.security import CredentialCipher
 from app.domains.commits.models import Commit
-from app.domains.developers.schemas import (
-    DeveloperCreateRequest,
-    DeveloperIdentityCreateRequest,
-)
+from app.domains.developers.schemas import DeveloperCreateRequest, DeveloperIdentityCreateRequest
 from app.domains.developers.service import DeveloperService
 from app.domains.integrations.gitlab.client import GitLabClient
 from app.domains.integrations.models import IntegrationConnection
@@ -31,7 +28,7 @@ async def _setup_project_and_developers(
     cipher = CredentialCipher(settings)
     conn = IntegrationConnection(
         provider="gitlab",
-        name="GSF GitLab",
+        name="ACME GitLab",
         base_url="https://gitlab.example.com",
         encrypted_credential=cipher.encrypt("glpat-sync-test"),
         status="connected",
@@ -45,9 +42,9 @@ async def _setup_project_and_developers(
         connection_id=conn.id,
         gitlab_project_id=900,
         name="Face Recognition",
-        repository_path="gsf/fr-processing-worker",
+        repository_path="acme/fr-processing-worker",
         description=None,
-        web_url="https://gitlab.example.com/gsf/fr-processing-worker",
+        web_url="https://gitlab.com/acme/fr-processing-worker",
         default_branch="main",
         color="#603fe1",
         is_active=True,
@@ -60,7 +57,7 @@ async def _setup_project_and_developers(
             display_name="Dennis",
             role="Software Developer",
             color="#603fe1",
-            emails=["dennis@gsfcorp.com", "dennis.personal@gmail.com"],
+            emails=["dennis@acme.com", "dennis.personal@gmail.com"],
         )
     )
     return conn, project, dev
@@ -84,7 +81,7 @@ async def test_sync_idempotency_alias_resolution_and_unmapped_remapping(
                         "title": "Commit from work email",
                         "message": "Commit from work email",
                         "author_name": "Dennis",
-                        "author_email": "  DENNIS@GSFCORP.COM ",
+                        "author_email": "  DENNIS@acme.COM ",
                         "authored_date": "2026-11-26T04:00:00Z",
                         "committed_date": "2026-11-26T04:00:00Z",
                         "parent_ids": ["0" * 40],
@@ -106,7 +103,7 @@ async def test_sync_idempotency_alias_resolution_and_unmapped_remapping(
                         "title": "Commit from unknown author",
                         "message": "Commit from unknown author",
                         "author_name": "New Hire",
-                        "author_email": "newhire@gsfcorp.com",
+                        "author_email": "newhire@acme.com",
                         "authored_date": "2026-11-26T06:00:00Z",
                         "committed_date": "2026-11-26T06:00:00Z",
                         "parent_ids": ["2" * 40],
@@ -178,11 +175,11 @@ async def test_sync_idempotency_alias_resolution_and_unmapped_remapping(
         dev_service = DeveloperService(session)
         unmapped = await dev_service.list_unmapped_authors()
         assert len(unmapped.items) == 1
-        assert unmapped.items[0].author_email == "newhire@gsfcorp.com"
+        assert unmapped.items[0].author_email == "newhire@acme.com"
 
         await dev_service.add_identity(
             dev.id,
-            DeveloperIdentityCreateRequest(email="newhire@gsfcorp.com"),
+            DeveloperIdentityCreateRequest(email="newhire@acme.com"),
         )
         mapped_after = (
             await session.execute(

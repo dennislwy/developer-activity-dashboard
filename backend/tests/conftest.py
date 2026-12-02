@@ -91,15 +91,15 @@ async def seeded_users(
     async with session_factory() as session:
         repo = UserRepository(session)
         admin = await repo.create(
-            email="admin@gsfcorp.com",
-            username="gsfadmin",
+            email="admin@acme.com",
+            username="acmeadmin",
             display_name="System Administrator",
             role="admin",
             password_hash=hash_password("AdminPass123!"),
         )
         viewer = await repo.create(
-            email="viewer@gsfcorp.com",
-            username="gsfviewer",
+            email="viewer@acme.com",
+            username="acmeviewer",
             display_name="Read Only Viewer",
             role="viewer",
             password_hash=hash_password("ViewerPass123!"),
