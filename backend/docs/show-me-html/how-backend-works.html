@@ -1,0 +1,1023 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>How the Backend Works</title>
+<script>
+  // Applies the saved theme and text size before the first paint, so the page does not flash.
+  (function () {
+    var d = document.documentElement;
+    try {
+      var t = localStorage.getItem('doc-theme');
+      if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t);
+      var s = Number(localStorage.getItem('doc-scale'));
+      if (s >= 0.875 && s <= 1.5) d.style.setProperty('--scale', s);
+    } catch (e) { /* storage blocked: defaults apply */ }
+  })();
+</script>
+<style>
+/* ---------- Tokens: light, then dark for "auto" and for an explicit choice ---------- */
+:root {
+  --scale: 1;
+  --bg: #fbf8ff; --surface: #ffffff; --surface-2: #f3eefc; --line: #e4ddf2;
+  --text: #1c1a22; --muted: #5d5868; --primary: #6750a4; --primary-soft: #e9ddff;
+  --on-primary-soft: #4f378b; --warn: #8a5300; --warn-soft: #ffe2bd; --err: #b3261e;
+  --err-soft: #f9dedc; --ok: #1f6b3a; --ok-soft: #d4f1dc; --code-bg: #f1ecf9;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+          "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141218; --surface: #1d1b22; --surface-2: #26232d; --line: #38343f;
+    --text: #e8e3ee; --muted: #b0a9bb; --primary: #cfbcff; --primary-soft: #3b2f5c;
+    --on-primary-soft: #e9ddff; --warn: #ffb95c; --warn-soft: #4a3214; --err: #f2b8b5;
+    --err-soft: #5a1d19; --ok: #8fd9a6; --ok-soft: #1b3d26; --code-bg: #2a2632;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141218; --surface: #1d1b22; --surface-2: #26232d; --line: #38343f;
+  --text: #e8e3ee; --muted: #b0a9bb; --primary: #cfbcff; --primary-soft: #3b2f5c;
+  --on-primary-soft: #e9ddff; --warn: #ffb95c; --warn-soft: #4a3214; --err: #f2b8b5;
+  --err-soft: #5a1d19; --ok: #8fd9a6; --ok-soft: #1b3d26; --code-bg: #2a2632;
+  color-scheme: dark;
+}
+
+/* ---------- Text size ---------- */
+html { font-size: calc(100% * var(--scale)); -webkit-text-size-adjust: 100%; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.5 var(--font); font-synthesis: none; overflow-wrap: anywhere; }
+main { max-width: 57.5rem; margin: 0 auto; padding: 1.5rem 1rem 6rem; display: flex; flex-direction: column; gap: 3rem; }
+main > *, main section > *, .card > * { min-width: 0; }
+h1 { font-size: 2rem; line-height: 1.25; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.5rem; line-height: 1.33; margin: 0; font-weight: 700; }
+h3 { font-size: 1.125rem; line-height: 1.55; margin: 0; font-weight: 700; }
+p { margin: 0; }
+main :where(p, li) { max-width: 72ch; }
+.h-anchor { display: inline-block; min-width: 1.5rem; margin-left: 0.25rem; border-radius: 0.25rem; text-align: center;
+  color: var(--muted); font-weight: 400; text-decoration: none; opacity: 0; transition: opacity .15s cubic-bezier(0,0,.2,1); }
+h2:hover .h-anchor, .h-anchor:focus-visible { opacity: 1; }
+.h-anchor:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (hover: none) { .h-anchor { opacity: .5; } }
+.h-anchor.is-copied { opacity: 1; color: var(--ok); font-size: 0.875rem; font-weight: 700; }
+.small { font-size: 0.875rem; line-height: 1.43; }
+
+/* ---------- Page bar and contents ---------- */
+.doc-bar { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line);
+  transition: transform .2s cubic-bezier(.4,0,.2,1); }
+.doc-bar.is-hidden:not(:focus-within) { transform: translateY(-100%); }
+@media (hover: hover) and (pointer: fine) { .doc-bar.is-hidden:not(:focus-within) { transform: none; } }
+.bar-inner { position: relative; max-width: 1200px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 4px 16px; }
+.bar-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--primary);
+  transform-origin: 0 50%; transform: scaleX(0); }
+.doc-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font: 500 14px/20px var(--font); min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px;
+  background: none; color: var(--text); cursor: pointer; transition: background-color .15s cubic-bezier(0,0,.2,1); }
+.doc-bar button[aria-expanded="true"] { background: var(--primary-soft); color: var(--on-primary-soft); }
+.doc-bar button:focus-visible, .toc a:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.doc-bar button:disabled { opacity: .4; cursor: not-allowed; }
+.ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bar-where { flex: 1; min-width: 0; margin: 0; display: flex; align-items: baseline; gap: 8px; font: 14px/20px var(--font); white-space: nowrap; }
+.bar-title, .bar-section { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bar-title { flex: 0 1 auto; font-weight: 700; color: var(--text); opacity: 0; transition: opacity .2s cubic-bezier(0,0,.2,1); }
+.bar-where.is-past-title .bar-title { opacity: 1; }
+.bar-where:not(.is-past-title) .bar-sep { visibility: hidden; }
+.bar-section { flex: 0 10 auto; color: var(--muted); }
+.bar-sep { color: var(--muted); }
+.bar-section:empty, .bar-where:has(.bar-section:empty) .bar-sep { display: none; }
+.pop { position: absolute; top: calc(100% + 8px); z-index: 11; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 12px; box-shadow: 0 12px 32px rgb(0 0 0 / .16); max-height: calc(100vh - 80px); overflow-y: auto;
+  animation: pop-in .25s cubic-bezier(0,0,.2,1); }
+.pop[hidden] { display: none; }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px); } }
+.pop-contents { left: 16px; width: min(360px, calc(100vw - 32px)); padding: 8px; }
+.pop-settings { right: 16px; width: min(296px, calc(100vw - 32px)); padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.pop-label { font: 700 12px/16px var(--font); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 8px; }
+.seg { display: flex; align-items: center; padding: 4px; gap: 4px; border-radius: 12px; background: var(--surface-2); }
+.seg button { flex: 1; }
+.doc-bar .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 700;
+  box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.size-value { flex: 1; text-align: center; font: 700 14px/20px var(--font); font-variant-numeric: tabular-nums; }
+.toc { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.toc a { display: flex; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: 8px;
+  color: var(--text); text-decoration: none; font: 14px/20px var(--font); transition: background-color .15s cubic-bezier(0,0,.2,1); }
+.toc a[aria-current="true"] { background: var(--primary-soft); color: var(--on-primary-soft); font-weight: 700; }
+@media (hover: hover) {
+  .doc-bar button:hover:not([aria-expanded="true"]):not([aria-pressed="true"]):not(:disabled),
+  .toc a:hover:not([aria-current="true"]) { background: var(--surface-2); }
+}
+.toc-side { display: none; }
+@media (min-width: 1200px) {
+  .layout { display: grid; grid-template-columns: 224px minmax(0, 57.5rem); justify-content: center; gap: 48px; padding: 0 16px; }
+  .layout > main { margin: 0; padding-left: 0; padding-right: 0; }
+  .toc-side { display: block; position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 64px);
+    overflow-y: auto; padding: 24px 0; }
+  .toc-side .pop-label { padding-left: 16px; }
+  .toc-side .toc { gap: 0; border-left: 1px solid var(--line); }
+  .toc-side .toc a { min-height: 36px; padding: 8px 12px 8px 16px; margin-left: -1px; border-radius: 0 8px 8px 0;
+    border-left: 2px solid transparent; color: var(--muted); }
+  .toc-side .toc a[aria-current="true"] { background: none; color: var(--primary); border-left-color: var(--primary); }
+  .doc-bar .nav-btn { display: none; }
+}
+.pdf-dialog { width: min(400px, calc(100vw - 32px)); padding: 24px; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--surface); color: var(--text); box-shadow: 0 12px 32px rgb(0 0 0 / .24); font: 14px/20px var(--font); }
+.pdf-dialog::backdrop { background: rgb(0 0 0 / .4); }
+.pdf-dialog[open] { display: flex; flex-direction: column; gap: 16px; animation: pop-in .25s cubic-bezier(0,0,.2,1); }
+.pdf-dialog h2 { font: 700 18px/28px var(--font); margin: 0; }
+.pdf-dialog ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.pdf-dialog .note { color: var(--muted); margin: 0; }
+.pdf-dialog label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.pdf-dialog input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
+.pdf-dialog .actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.pdf-dialog button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 80px;
+  padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text);
+  font: 500 14px/20px var(--font); cursor: pointer; }
+.pdf-dialog button.primary { background: var(--primary); border-color: var(--primary); color: var(--surface); }
+.pdf-dialog button:focus-visible, .pdf-dialog input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (hover: hover) { .pdf-dialog button:not(.primary):hover { background: var(--surface-2); } }
+main [id] { scroll-margin-top: 72px; }
+@media (max-width: 40rem) {
+  .bar-title, .bar-sep, .pdf-btn span { display: none; }
+  .bar-section { color: var(--text); font-weight: 700; }
+}
+
+/* ---------- Phone width ---------- */
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.scroll-hint { display: none; }
+@media (max-width: 40rem) {
+  main { gap: 2rem; }
+  h1 { font-size: 1.625rem; }
+  h2 { font-size: 1.25rem; }
+  .scroll-hint { display: block; font-size: 0.75rem; color: var(--muted); }
+}
+
+/* ---------- Document components ---------- */
+main > header { display: flex; flex-direction: column; gap: 0.75rem; }
+.lead { color: var(--muted); max-width: 70ch; }
+section { display: flex; flex-direction: column; gap: 1rem; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1rem; }
+code { font-family: var(--mono); font-size: 0.875rem; background: var(--code-bg); padding: 0 0.25rem; border-radius: 0.25rem; overflow-wrap: anywhere; }
+pre { margin: 0; padding: 0.75rem 1rem; border-radius: 0.5rem; background: var(--code-bg); font: 0.875rem/1.43 var(--mono); overflow-x: auto; }
+.muted { color: var(--muted); }
+.tabular { font-variant-numeric: tabular-nums; }
+.pill { align-self: flex-start; display: inline-block; font-size: 0.75rem; line-height: 1rem; font-weight: 700; padding: 0.25rem 0.5rem; border-radius: 9999px; background: var(--primary-soft); color: var(--on-primary-soft); white-space: nowrap; }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.err { background: var(--err-soft); color: var(--err); }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+ul, ol { margin: 0; padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.5rem; }
+table { width: 100%; border-collapse: collapse; font-size: 0.875rem; line-height: 1.25rem; }
+th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 700; }
+th, td, td code { overflow-wrap: break-word; }
+.callout { border-radius: 0.75rem; padding: 1rem; background: var(--primary-soft); color: var(--on-primary-soft); display: flex; flex-direction: column; gap: 0.5rem; }
+.callout.warn { background: var(--warn-soft); color: var(--warn); }
+.callout.neutral { background: var(--surface-2); color: var(--text); }
+.callout .label { font-size: 0.75rem; line-height: 1rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.based-on { margin-top: 0.25rem; padding-left: 1rem; border-left: 2px solid var(--line); display: flex; flex-direction: column;
+  gap: 0.25rem; color: var(--muted); font-size: 0.875rem; line-height: 1.25rem; }
+.based-on .label { font-size: 0.75rem; line-height: 1rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.based-on ul { gap: 0.25rem; }
+button { font: 700 0.875rem/1.25rem var(--font); min-height: 2.75rem; padding: 0 1rem; border-radius: 0.5rem; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
+@media (hover: hover) { button:hover { background: var(--surface-2); } }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+button.primary { background: var(--primary); color: var(--surface); border-color: var(--primary); }
+.controls, .toggle-row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.toggle-row button[aria-pressed="true"] { background: var(--primary-soft); color: var(--on-primary-soft); border-color: var(--primary); }
+@media (max-width: 40rem) { .card { padding: 1rem; } }
+
+/* Numbered flow diagram */
+svg text { font-family: var(--font); fill: var(--text); }
+.dg .node rect { fill: var(--surface-2); stroke: var(--line); }
+.dg .node.store rect { fill: var(--surface); }
+.dg .node.opt rect { stroke-dasharray: 6 4; stroke: var(--muted); }
+.dg .node .t { font-size: 15px; font-weight: 700; }
+.dg .node .s { font-size: 12px; fill: var(--muted); }
+.dg .wlabel { font-size: 12px; fill: var(--muted); }
+.dg .node, .dg .edge { transition: opacity .2s cubic-bezier(0,0,.2,1); }
+.dg .edge path { stroke: var(--muted); stroke-width: 1.5; fill: none; transition: stroke .15s; }
+.dg .edge.opt path { stroke-dasharray: 6 4; }
+.dg .edge .badge circle { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+.dg .edge .badge text { font-size: 11px; font-weight: 700; fill: var(--text); }
+.dg .edge.cur path { stroke: var(--primary); stroke-width: 2.5; }
+.dg .edge.cur.opt path { stroke: var(--warn); }
+.dg .edge.cur .badge circle { fill: var(--primary); stroke: var(--primary); }
+.dg .edge.cur.opt .badge circle { fill: var(--warn); stroke: var(--warn); }
+.dg .edge.cur .badge text { fill: var(--surface); }
+.dg .edge.cur .wlabel { fill: var(--text); font-weight: 700; }
+.dg .node.on rect { fill: var(--primary-soft); stroke: var(--primary); }
+.dg .dim { opacity: .25; }
+.dg .dot { fill: var(--primary); }
+.dg .dot.opt { fill: var(--warn); }
+.order { list-style: none; padding: 0; }
+.order li { position: relative; padding-left: 2.25rem; }
+.order .num { position: absolute; left: 0; top: -1px; width: 1.625rem; height: 1.375rem; border-radius: 9999px; background: var(--primary-soft); color: var(--on-primary-soft); font-size: 0.75rem; line-height: 1.375rem; font-weight: 700; text-align: center; }
+.order .num.opt { background: var(--warn-soft); color: var(--warn); }
+
+/* Stepper */
+.steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; }
+.step { border-radius: 0.75rem; padding: 0.75rem; background: var(--surface-2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 0.25rem; transition: background-color .2s, border-color .2s; min-width: 0; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.step .n { font-size: 0.75rem; line-height: 1rem; color: var(--muted); font-weight: 700; }
+.step .h { font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; }
+.step .d { font-size: 0.75rem; line-height: 1rem; color: var(--muted); font-weight: 400; }
+.step[aria-current="step"] { background: var(--primary-soft); border-color: var(--primary); }
+.step[aria-current="step"] .n, .step[aria-current="step"] .d { color: var(--on-primary-soft); }
+.bar { height: 0.25rem; border-radius: 9999px; background: var(--line); overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 100%; background: var(--primary); transform-origin: left; transform: scaleX(0); transition: transform .3s cubic-bezier(.4,0,.2,1); }
+@media (max-width: 48rem) { .steps { grid-template-columns: repeat(2, 1fr); } }
+
+/* Interactive demo */
+.result { border-radius: 0.75rem; padding: 1rem; display: flex; gap: 0.75rem; align-items: flex-start; }
+.result .icon { width: 2rem; height: 2rem; border-radius: 9999px; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--surface); }
+.result.ok { background: var(--ok-soft); color: var(--ok); } .result.ok .icon { background: var(--ok); }
+.result.warn { background: var(--warn-soft); color: var(--warn); } .result.warn .icon { background: var(--warn); }
+.result.err { background: var(--err-soft); color: var(--err); } .result.err .icon { background: var(--err); }
+
+/* ---------- Scrolling and reduced motion ---------- */
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* ---------- Print and PDF ---------- */
+.stage-print { flex-direction: column; gap: 1.5rem; }
+.stage-print-item { display: flex; flex-direction: column; gap: 0.5rem; }
+.stage-print-item + .stage-print-item { padding-top: 1.5rem; border-top: 1px solid var(--line); }
+.print-only { display: none; }
+@media print {
+  :root:root:root { --bg: #ffffff; --surface: #ffffff; --surface-2: #f3eefc; --line: #e4ddf2;
+    --text: #1c1a22; --muted: #5d5868; --primary: #6750a4; --primary-soft: #e9ddff;
+    --on-primary-soft: #4f378b; --warn: #8a5300; --warn-soft: #ffe2bd; --err: #b3261e;
+    --err-soft: #f9dedc; --ok: #1f6b3a; --ok-soft: #d4f1dc; --code-bg: #f1ecf9;
+    color-scheme: light; }
+  @page { margin: 16mm 14mm; }
+  html { font-size: 87.5% !important; }
+  body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .doc-bar, .toc-side, .scroll-hint, .h-anchor, .no-print { display: none !important; }
+  .print-only { display: block; }
+  .layout { display: block; padding: 0; }
+  main { max-width: none; margin: 0; padding: 0; gap: 2rem; }
+  .scroll { overflow: visible; }
+  .scroll > svg { min-width: 0 !important; }
+  h2, h3 { break-after: avoid; }
+  .card, .callout, .based-on, tr, svg, li { break-inside: avoid; }
+  main a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.75rem; color: var(--muted); }
+  .stepper .steps, .stepper .bar, .stepper .scroll, .stepper .stage-text, .controls { display: none !important; }
+  .stepper .stage-print { display: flex; }
+  .card.stepper { border: 0; padding: 0; background: none; }
+  .stage-print-item { break-inside: avoid; }
+  .dg .dot { display: none; }
+  .dg:not(.stage-dg) .edge.cur path, .dg:not(.stage-dg) .edge.cur.opt path { stroke: var(--muted); stroke-width: 1.5; }
+  .dg:not(.stage-dg) .edge.cur .badge circle, .dg:not(.stage-dg) .edge.cur.opt .badge circle { fill: var(--surface); stroke: var(--muted); }
+  .dg:not(.stage-dg) .edge.cur .badge text { fill: var(--text); }
+  .dg:not(.stage-dg) .edge.cur .wlabel { fill: var(--muted); font-weight: 400; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+.print-meta { max-width: none; font-size: 0.75rem; line-height: 1rem; color: var(--muted); padding-bottom: 0.5rem; border-bottom: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<header class="doc-bar">
+  <div class="bar-inner">
+    <button type="button" class="nav-btn" aria-expanded="false" aria-controls="docNav">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Contents</span></button>
+    <p class="bar-where" aria-hidden="true"><span class="bar-title"></span><span class="bar-sep">/</span><span class="bar-section"></span></p>
+    <button type="button" class="pdf-btn" aria-label="Save as PDF" title="Save as PDF: in the print window, choose Save as PDF">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>PDF</span></button>
+    <button type="button" class="set-btn" aria-expanded="false" aria-controls="docSettings" aria-label="Display settings" title="Display settings">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19 7.5 5h1L14 19M4.2 14h7.6M15 19l3.5-9h.5l3.5 9M16 16.5h5.5"/></svg></button>
+    <nav class="pop pop-contents" id="docNav" aria-label="Contents" hidden><ol class="toc"></ol></nav>
+    <div class="pop pop-settings" id="docSettings" role="group" aria-label="Display settings" hidden>
+      <div><p class="pop-label" id="themeLabel">Theme</p>
+        <div class="seg" role="group" aria-labelledby="themeLabel">
+          <button type="button" data-theme-btn="auto" aria-pressed="true" title="Follow the system">Auto</button>
+          <button type="button" data-theme-btn="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-btn="dark" aria-pressed="false">Dark</button>
+        </div></div>
+      <div><p class="pop-label" id="sizeLabel">Text size</p>
+        <div class="seg" role="group" aria-labelledby="sizeLabel">
+          <button type="button" data-scale-btn="-1" aria-label="Smaller text">A−</button>
+          <span class="size-value" aria-live="polite">100 %</span>
+          <button type="button" data-scale-btn="1" aria-label="Larger text">A+</button>
+        </div></div>
+    </div>
+  </div>
+  <div class="bar-progress" aria-hidden="true"></div>
+</header>
+<dialog class="pdf-dialog" aria-labelledby="pdfTitle">
+  <h2 id="pdfTitle">Save this page as a PDF</h2>
+  <ol>
+    <li>Click <b>Open print window</b>.</li>
+    <li>In <b>Printer</b> or <b>Destination</b>, select <b>Save as PDF</b>.</li>
+    <li>Click <b>Save</b>.</li>
+  </ol>
+  <p class="note">In Safari, click <b>PDF</b> at the bottom left, then <b>Save as PDF</b>.</p>
+  <label><input type="checkbox" class="pdf-skip"> Do not show this again</label>
+  <div class="actions">
+    <button type="button" value="cancel">Cancel</button>
+    <button type="button" class="primary" value="print">Open print window</button>
+  </div>
+</dialog>
+<div class="layout">
+<aside class="toc-side"><nav aria-label="Contents"><p class="pop-label">On this page</p><ol class="toc"></ol></nav></aside>
+<main>
+
+<header>
+  <span class="pill">Backend · Architecture</span>
+  <h1>How the backend works</h1>
+  <p class="lead">This page explains the architecture, request flow, security model, dual-database design, and reporting engine of the FastAPI backend. It also shows how to run and verify the backend on SQLite and PostgreSQL.</p>
+  <div class="based-on">
+    <span class="label">Based on</span>
+    <ul>
+      <li><code>backend/docs/how-backend-works.md</code> and backend code in <code>backend/app/</code> at commit <code>3a467ae</code> on branch <code>develop</code> (2 December 2026).</li>
+      <li>This page does not list every route parameter (see <code>endpoints.html</code>) or sync worker polling loop internals (see <code>how-sync-worker-works.html</code>).</li>
+      <li>Automated checks verified 16 <code>pytest</code> tests against SQLite, plus <code>ruff</code> and <code>mypy</code> across 66 source files. PostgreSQL parity is ready via <code>TEST_POSTGRES_URL</code>.</li>
+    </ul>
+  </div>
+</header>
+
+<section id="terms">
+  <h2>1. Terms</h2>
+  <p>This page uses each term below with one meaning only.</p>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Term</th><th>Meaning</th><th>In the code</th></tr></thead>
+      <tbody>
+        <tr><td><b>API</b></td><td>The FastAPI web process that serves REST endpoints, Scalar UI, and Swagger UI.</td><td><code>app/main.py</code></td></tr>
+        <tr><td><b>Sync worker</b></td><td>The separate background process that pulls GitLab commits into the database.</td><td><code>app/worker_main.py</code></td></tr>
+        <tr><td><b>Domain service</b></td><td>The business logic class for one feature (auth, developers, projects, commits, analytics, integrations, sync).</td><td><code>app/domains/*/service.py</code></td></tr>
+        <tr><td><b>Repository</b></td><td>The data-access class that executes async SQLAlchemy queries and writes.</td><td><code>app/domains/*/repository.py</code></td></tr>
+        <tr><td><b>Database</b></td><td>The configured SQLite (<code>aiosqlite</code>) or PostgreSQL (<code>asyncpg</code>) store.</td><td><code>DATABASE_URL</code></td></tr>
+        <tr><td><b>Filter scope</b></td><td>The validated date bounds, developer list, and project list shared by all reports and exports.</td><td><code>ReportFilterScope</code></td></tr>
+        <tr><td><b>Write-only credential</b></td><td>A GitLab token encrypted at rest with Fernet and never returned by read endpoints.</td><td><code>CredentialCipher</code></td></tr>
+        <tr><td><b>Report date</b></td><td>The local calendar date computed from UTC <code>committed_at</code> in <code>REPORTING_TIMEZONE</code>.</td><td><code>commits.report_date</code></td></tr>
+        <tr><td><b>Error envelope</b></td><td>The single JSON object format returned for all domain and validation failures.</td><td><code>app/core/exceptions.py</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+<section id="architecture">
+  <h2>2. Overall architecture</h2>
+  <p>The backend keeps HTTP routing thin, isolates business logic in domain services, and reads report data only from the local database.</p>
+  <div class="card">
+    <div class="scroll">
+      <svg class="dg" id="flowSvg" viewBox="0 0 920 385" width="100%" style="min-width:42rem" role="img"
+        aria-label="Backend request architecture. Arrow 1: client sends an HTTP request with a bearer token to the API. Arrow 2: the API authenticates the caller and passes the request to a domain service. Arrow 3: the domain repository runs async SQL queries against the database. Optional arrow 3b: for admin test, discovery, or background sync only, the domain calls GitLab. Arrow 4: the database returns rows or SQL aggregates to the domain. Arrow 5: the domain returns a Pydantic schema or CSV string to the API. Arrow 6: the API returns JSON, CSV, or an error envelope to the client."></svg>
+    </div>
+    <p class="scroll-hint">Swipe sideways to see all of it.</p>
+    <div class="grid2 small">
+      <div><span class="pill">The order of the calls</span>
+        <ol class="order" style="margin-top:0.5rem">
+          <li><span class="num">1</span>The client sends an HTTP request with a JWT bearer token or cookie to the API.</li>
+          <li><span class="num">2</span>The API resolves <code>CurrentUser</code>, <code>CurrentAdmin</code>, and <code>ReportScopeDep</code>, then calls a domain service.</li>
+          <li><span class="num">3</span>The repository runs async SQL queries or SQL <code>GROUP BY</code> aggregations against the database.</li>
+          <li><span class="num">4</span>The database returns ORM rows or aggregated totals.</li>
+          <li><span class="num">5</span>The domain service returns a Pydantic response model or CSV text.</li>
+          <li><span class="num">6</span>The API returns JSON, CSV, or a structured JSON error envelope to the client.</li>
+        </ol>
+      </div>
+      <div><span class="pill warn">Only sometimes (dashed)</span>
+        <ol class="order" style="margin-top:0.5rem">
+          <li><span class="num opt">3b</span>The domain calls GitLab only for admin connection tests, repository discovery, or background sync runs.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="layers">
+  <h2>3. Codebase layers</h2>
+  <p>Each directory in <code>backend/</code> has one clear role.</p>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Location</th><th>Role</th></tr></thead>
+      <tbody>
+        <tr><td><code>app/main.py</code></td><td>Creates the FastAPI app, manages engine lifespan, sets CORS, registers error handlers, and mounts <code>/api/v1</code> and <code>/scalar</code>.</td></tr>
+        <tr><td><code>app/worker_main.py</code></td><td>Runs the standalone GitLab sync polling loop with graceful shutdown.</td></tr>
+        <tr><td><code>app/api/</code></td><td>Holds versioned route handlers (<code>v1/*.py</code>), router aggregation (<code>router.py</code>), and FastAPI dependencies (<code>deps.py</code>).</td></tr>
+        <tr><td><code>app/core/</code></td><td>Holds typed settings, Argon2id/JWT/Fernet security helpers, auth guards, error handlers, and secret-redacting logging.</td></tr>
+        <tr><td><code>app/db/</code></td><td>Holds the declarative base, <code>UTCDateTime</code>, engine/session factories, model registry, and idempotent demo seed.</td></tr>
+        <tr><td><code>app/domains/</code></td><td>Holds feature packages (<code>auth</code>, <code>integrations</code>, <code>developers</code>, <code>projects</code>, <code>commits</code>, <code>analytics</code>, <code>sync</code>).</td></tr>
+        <tr><td><code>alembic/</code></td><td>Holds async Alembic environment setup and portable schema migrations.</td></tr>
+        <tr><td><code>tests/</code></td><td>Holds dual-database async pytest fixtures and mocked GitLab integration tests.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+<section id="lifecycle">
+  <h2>4. Request lifecycle</h2>
+  <p>Select a stage below to inspect how one HTTP request travels through the backend.</p>
+  <div class="card stepper">
+    <div class="steps" role="list"></div>
+    <div class="bar"><i></i></div>
+    <div class="scroll">
+      <svg class="dg" id="stepSvg" viewBox="0 0 920 385" width="100%" style="min-width:42rem" role="img"
+        aria-label="The backend architecture diagram from section 2. The parts and arrows of the selected request stage are highlighted."></svg>
+    </div>
+    <p class="scroll-hint">Swipe sideways to see all of it.</p>
+    <ul class="small stage-text" aria-live="polite"></ul>
+    <div class="controls">
+      <button type="button" data-act="back">Back</button>
+      <button type="button" class="primary" data-act="next">Next</button>
+      <button type="button" data-act="play">Play</button>
+    </div>
+  </div>
+</section>
+
+<section id="portability">
+  <h2>5. Dual-database portability</h2>
+  <p>One SQLAlchemy codebase and one Alembic migration history run on both SQLite (<code>aiosqlite</code>) and PostgreSQL (<code>asyncpg</code>).</p>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Area</th><th>SQLite (<code>aiosqlite</code>)</th><th>PostgreSQL (<code>asyncpg</code>)</th></tr></thead>
+      <tbody>
+        <tr><td><b>Primary keys</b></td><td>Portable <code>Uuid(as_uuid=True)</code></td><td>Native UUID via <code>Uuid(as_uuid=True)</code></td></tr>
+        <tr><td><b>UTC timestamps</b></td><td><code>UTCDateTime</code> converts writes to UTC and attaches <code>timezone.utc</code> on read.</td><td>Stores timezone-aware UTC directly via <code>TIMESTAMPTZ</code>.</td></tr>
+        <tr><td><b>Engine setup</b></td><td>Enables <code>PRAGMA foreign_keys=ON</code>, <code>busy_timeout=5000</code>, and <code>journal_mode=WAL</code> on file DBs.</td><td>Uses async connection pool with <code>pool_pre_ping=True</code>.</td></tr>
+        <tr><td><b>Migrations</b></td><td>Alembic runs with <code>render_as_batch=True</code> and explicit constraint naming conventions.</td><td>Applies the exact same <code>0001_initial_schema.py</code> migration directly.</td></tr>
+        <tr><td><b>Upserts</b></td><td><code>dialect_upsert</code> emits SQLite <code>ON CONFLICT DO UPDATE</code>.</td><td><code>dialect_upsert</code> emits PostgreSQL <code>ON CONFLICT DO UPDATE</code>.</td></tr>
+        <tr><td><b>Job claiming</b></td><td>Conditional <code>UPDATE ... WHERE status='queued'</code> checking <code>rowcount == 1</code>.</td><td>Exact same portable conditional <code>UPDATE</code> (no <code>SKIP LOCKED</code> required).</td></tr>
+        <tr><td><b>Daily grouping</b></td><td>Groups on stored local <code>commits.report_date</code>.</td><td>Groups on stored local <code>commits.report_date</code>.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+<section id="security-data">
+  <h2>6. Security and data model</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>Security controls</h3>
+      <ul class="small">
+        <li><b>Passwords:</b> Hashed with Argon2id via <code>pwdlib</code>.</li>
+        <li><b>Sessions:</b> Signed HS256 JWT tokens carrying <code>sub</code> and <code>role</code> (<code>admin</code> or <code>viewer</code>).</li>
+        <li><b>GitLab tokens:</b> Write-only, encrypted with Fernet (<code>CREDENTIAL_ENCRYPTION_KEY</code>), and omitted from all read responses.</li>
+        <li><b>Log redaction:</b> <code>SecretRedactingFilter</code> masks <code>PRIVATE-TOKEN</code>, <code>Bearer</code>, and <code>glpat-*</code> strings in logs and errors.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Delete safety rules</h3>
+      <ul class="small">
+        <li><b>GitLab connection:</b> <code>RESTRICT</code> foreign key and <code>409 connection_in_use</code> while projects link to it.</li>
+        <li><b>Project:</b> <code>CASCADE</code> deletes commits, branches, sync state, and sync runs.</li>
+        <li><b>Developer:</b> <code>409 developer_has_commits</code> unless <code>?force=true</code> unlinks commits to <code>NULL</code> and cascades identities.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Table</th><th>Key constraints</th><th>Purpose</th></tr></thead>
+      <tbody>
+        <tr><td><code>users</code></td><td>Unique <code>email</code>, unique <code>username</code></td><td>Dashboard accounts and roles (<code>admin</code> / <code>viewer</code>).</td></tr>
+        <tr><td><code>integration_connections</code></td><td>Unique <code>(provider, base_url)</code></td><td>GitLab base URLs, encrypted credentials, and verification status.</td></tr>
+        <tr><td><code>projects</code></td><td>Unique <code>(connection_id, gitlab_project_id)</code></td><td>Tracked repositories and fixed chart colours.</td></tr>
+        <tr><td><code>developers</code></td><td>UUID primary key</td><td>Internal developer profiles, roles, and fixed chart colours.</td></tr>
+        <tr><td><code>developer_identities</code></td><td>Unique <code>email_normalized</code></td><td>Maps one or more Git author emails (and optional <code>gitlab_user_id</code>) to a developer.</td></tr>
+        <tr><td><code>commits</code></td><td>Unique <code>(project_id, sha)</code>; non-negative checks</td><td>Ingested commits with UTC timestamps, local <code>report_date</code>, stats, and <code>stats_complete</code>.</td></tr>
+        <tr><td><code>commit_branches</code></td><td>Composite PK <code>(commit_id, branch_name)</code></td><td>Observed branch memberships for commit search and display.</td></tr>
+        <tr><td><code>project_sync_state</code></td><td>PK/FK <code>project_id</code></td><td>Tracks <code>last_success_at</code> and monotonic <code>watermark_at</code>.</td></tr>
+        <tr><td><code>sync_runs</code></td><td>Indexed by <code>(project_id, requested_at)</code></td><td>Queue and execution audit trail for scheduled and manual syncs.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+<section id="reporting-rule">
+  <h2>7. Reporting and timezone boundary rule</h2>
+  <div class="callout">
+    <span class="label">Rule</span>
+    <ul>
+      <li>The API converts inclusive local dates <code>from</code> and <code>to</code> in <code>Asia/Kuala_Lumpur</code> (UTC+8) to a half-open UTC range: <code>committed_at &gt;= start_utc</code> and <code>committed_at &lt; end_utc</code>.</li>
+      <li>For <code>from=2026-11-26&amp;to=2026-11-26</code>, the UTC interval is <code>2026-11-25T16:00:00Z</code> (included) through <code>2026-11-26T16:00:00Z</code> (excluded).</li>
+      <li>A commit must have <code>stats_complete = true</code> and <code>parent_count &lt;= 1</code> (when <code>EXCLUDE_MERGE_COMMITS=true</code>) to count in reports.</li>
+      <li>Total lines changed equals <code>additions + deletions</code>. All KPIs, breakdowns, daily charts, commit lists, and CSV exports share this single predicate.</li>
+    </ul>
+  </div>
+  <div class="card no-print">
+    <h3>Try it: test a commit against <code>from=2026-11-26&amp;to=2026-11-26</code></h3>
+    <div class="grid2">
+      <div>
+        <p class="small muted" style="margin-bottom:0.5rem">Commit UTC timestamp (<code>committed_at</code>)</p>
+        <div class="toggle-row" role="group" aria-label="Commit UTC timestamp">
+          <button type="button" data-ts="before" aria-pressed="false">Nov 25 15:59:59Z</button>
+          <button type="button" data-ts="start" aria-pressed="true">Nov 25 16:00:00Z</button>
+          <button type="button" data-ts="mid" aria-pressed="false">Nov 26 04:30:00Z</button>
+          <button type="button" data-ts="end" aria-pressed="false">Nov 26 16:00:00Z</button>
+        </div>
+      </div>
+      <div>
+        <p class="small muted" style="margin-bottom:0.5rem">Commit properties</p>
+        <div class="toggle-row" role="group" aria-label="Commit properties">
+          <button type="button" id="toggleMerge" aria-pressed="false">Merge commit (<code>parent_count=2</code>)</button>
+          <button type="button" id="toggleIncomplete" aria-pressed="false">Missing stats (<code>stats_complete=false</code>)</button>
+        </div>
+      </div>
+    </div>
+    <div class="result" id="qualResult" aria-live="polite">
+      <span class="icon" id="qualIcon"></span>
+      <div>
+        <div style="font-weight:700" id="qualHead"></div>
+        <div class="small tabular" id="qualBody"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="conditions">
+  <h2>8. Conditions and results</h2>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Condition</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td><code>CREDENTIAL_ENCRYPTION_KEY</code> is empty in <code>APP_ENV=production</code>.</td><td><span class="pill err">Error 500</span> <code>CredentialCipher</code> refuses to start with <code>missing_encryption_key</code>.</td></tr>
+        <tr><td><code>PATCH /api/v1/integrations/gitlab/{id}</code> receives a blank <code>access_token</code>.</td><td><span class="pill ok">Kept</span> Existing encrypted credential remains unchanged.</td></tr>
+        <tr><td>A commit message starts with <code>=</code>, <code>+</code>, <code>-</code>, or <code>@</code> during CSV export.</td><td><span class="pill warn">Sanitized</span> <code>sanitize_csv_cell</code> prefixes a single quote (<code>'</code>) to block spreadsheet formula injection.</td></tr>
+        <tr><td>A commit belongs to three branches during <code>GET /api/v1/commits?q=...</code>.</td><td><span class="pill ok">One row</span> Branch search uses an <code>EXISTS</code> subquery so pagination never duplicates commits.</td></tr>
+        <tr><td>A caller passes <code>?developer_ids=</code> (empty string) to any report endpoint.</td><td><span class="pill warn">Zero totals</span> <code>ReportFilterScope.is_explicitly_empty</code> returns zero totals and empty arrays.</td></tr>
+        <tr><td><code>uv run python -m app.db.seed</code> runs more than once.</td><td><span class="pill ok">Idempotent</span> Existing admin, developers, projects, and commits remain unchanged without duplicates.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+<section id="procedures">
+  <h2>9. Procedures</h2>
+  <div class="callout">
+    <span class="label">Before you start</span>
+    <ul class="small">
+      <li>Install Python <code>3.14</code> and <code>uv</code>.</li>
+      <li>Copy <code>backend/.env.example</code> to <code>backend/.env</code>.</li>
+    </ul>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>To run locally with SQLite</h3>
+      <ol class="small">
+        <li>Run <code>uv --directory backend sync</code>.</li>
+        <li>Run <code>uv --directory backend run alembic upgrade head</code>.</li>
+        <li>Run <code>uv --directory backend run python -m app.db.seed</code>.</li>
+        <li>Start the API with <code>uv --directory backend run uvicorn app.main:app --reload</code>.</li>
+      </ol>
+      <p class="small muted">Open <code>http://localhost:8000/scalar</code> or <code>http://localhost:8000/docs</code> to verify the running API.</p>
+    </div>
+    <div class="card">
+      <h3>To verify against PostgreSQL</h3>
+      <ol class="small">
+        <li>Start PostgreSQL with <code>docker compose --profile postgres up -d postgres</code> inside <code>backend/</code>.</li>
+        <li>Set <code>TEST_POSTGRES_URL</code> to your <code>postgresql+asyncpg://...</code> URL.</li>
+        <li>Run <code>uv --directory backend run pytest -v</code>.</li>
+        <li>Make sure that every test passes for both <code>[sqlite]</code> and <code>[postgresql]</code>.</li>
+      </ol>
+      <p class="small muted">The test suite runs the exact same migrations, ingestion, and API tests on both engines.</p>
+    </div>
+  </div>
+  <div class="callout warn">
+    <span class="label">Cautions</span>
+    <ul class="small">
+      <li>Replace default <code>JWT_SECRET_KEY</code>, <code>CREDENTIAL_ENCRYPTION_KEY</code>, and <code>SEED_ADMIN_PASSWORD</code> before production deployment.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="sources">
+  <h2>10. Sources</h2>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Content</th><th>Source</th></tr></thead>
+      <tbody>
+        <tr><td>Markdown source of truth for this page</td><td><code>backend/docs/how-backend-works.md</code></td></tr>
+        <tr><td>FastAPI app factory, CORS, and Scalar setup</td><td><code>backend/app/main.py</code></td></tr>
+        <tr><td>Settings, auth, security, logging, and error handlers</td><td><code>backend/app/core/{config,auth,security,logging,exceptions}.py</code></td></tr>
+        <tr><td>Portable async engine, types, and demo seed</td><td><code>backend/app/db/{base,session,models,seed}.py</code></td></tr>
+        <tr><td>Shared report filters, SQL aggregations, and CSV export</td><td><code>backend/app/domains/analytics/</code>, <code>backend/app/domains/commits/</code></td></tr>
+        <tr><td>Portable Alembic schema migration</td><td><code>backend/alembic/env.py</code>, <code>backend/alembic/versions/0001_initial_schema.py</code></td></tr>
+        <tr><td>Companion docs</td><td><code>backend/docs/endpoints.md</code>, <code>backend/docs/how-sync-worker-works.md</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+</main>
+</div>
+<script>
+(() => {
+  // ---------- Architecture flow diagram: one spec for overview and stepper ----------
+  const NS = 'http://www.w3.org/2000/svg';
+  const NODES = {
+    client:  { x: 20,  y: 26,  w: 175, h: 96,  t: 'Client',   s: 'React / Scalar / CLI' },
+    api:     { x: 345, y: 26,  w: 200, h: 96,  t: 'API',      s: 'FastAPI (app/main.py)' },
+    db:      { x: 20,  y: 222, w: 190, h: 126, t: 'Database', store: true },
+    domains: { x: 345, y: 222, w: 200, h: 126, t: 'Domains',  s: 'Services & Repositories' },
+    gitlab:  { x: 700, y: 222, w: 195, h: 126, t: 'GitLab',   s: 'REST API v4', opt: true },
+  };
+  const EDGES = [
+    { id: '1',  d: 'M195 58 H342', b: [268, 58],  l: ['HTTP + Bearer JWT', 268, 40, 'middle'] },
+    { id: '2',  d: 'M410 122 V219', b: [410, 170], l: ['auth + FilterScope', 394, 174, 'end'] },
+    { id: '3',  d: 'M345 256 H213', b: [279, 256], l: ['async SQL / GROUP BY', 279, 238, 'middle'] },
+    { id: '3b', d: 'M545 285 H697', b: [621, 285], l: ['test / discover / sync', 621, 267, 'middle'], opt: true },
+    { id: '4',  d: 'M210 310 H342', b: [276, 310], l: ['rows / aggregates', 276, 336, 'middle'] },
+    { id: '5',  d: 'M480 222 V125', b: [480, 173], l: ['Pydantic / CSV', 496, 177, 'start'] },
+    { id: '6',  d: 'M345 94 H198',  b: [271, 94],  l: ['JSON / CSV / error', 271, 120, 'middle'] },
+  ];
+  const STAGES = [
+    {
+      t: 'Authenticate',
+      n: ['client', 'api'],
+      e: ['1'],
+      p: [
+        'The client sends an HTTP request with a JWT bearer token or access_token cookie.',
+        'The API decodes the JWT, loads the active user, and checks admin permissions when required.',
+      ],
+    },
+    {
+      t: 'Validate scope',
+      n: ['api', 'domains'],
+      e: ['2'],
+      p: [
+        'The API parses from, to, developer_ids, and project_ids into one ReportFilterScope.',
+        'The route handler calls the matching domain service with the request AsyncSession.',
+      ],
+    },
+    {
+      t: 'Query database',
+      n: ['domains', 'db'],
+      e: ['3', '4'],
+      p: [
+        'The repository executes portable async SQL queries or GROUP BY aggregations.',
+        'UTCDateTime guarantees timezone-aware UTC values on both SQLite and PostgreSQL.',
+      ],
+    },
+    {
+      t: 'External call',
+      n: ['domains', 'gitlab'],
+      e: ['3b'],
+      p: [
+        'Normal report and commit endpoints skip this stage completely.',
+        'Only admin connection tests, repository discovery, and background sync runs contact GitLab.',
+      ],
+    },
+    {
+      t: 'Serialize reply',
+      n: ['domains', 'api', 'client'],
+      e: ['5', '6'],
+      p: [
+        'The domain service returns a Pydantic response model or formula-safe CSV text.',
+        'Any AppError or validation failure converts into the standard JSON error envelope.',
+      ],
+    },
+  ];
+
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const el = (tag, attrs, parent) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (parent) parent.append(n);
+    return n;
+  };
+  const txt = (parent, cls, x, y, s, anchor = 'middle') => {
+    const t = el('text', { class: cls, x, y, 'text-anchor': anchor }, parent); t.textContent = s; return t;
+  };
+  const draw = (svg, uid) => {
+    const defs = el('defs', {}, svg);
+    for (const [name, color] of [['m', 'var(--muted)'], ['p', 'var(--primary)'], ['w', 'var(--warn)']]) {
+      const mk = el('marker', { id: `${uid}-${name}`, viewBox: '0 0 8 8', refX: 8, refY: 4, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto' }, defs);
+      el('path', { d: 'M0 0 L8 4 L0 8 z', style: `fill:${color}` }, mk);
+    }
+    const m = { uid, nodes: {}, edges: {}, raf: 0 };
+    for (const [id, n] of Object.entries(NODES)) {
+      const g = el('g', { class: `node${n.store ? ' store' : ''}${n.opt ? ' opt' : ''}` }, svg);
+      el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: n.store ? 10 : 12 }, g);
+      const cx = n.x + n.w / 2;
+      txt(g, 't', cx, n.y + n.h / 2 - 2, n.t);
+      txt(g, 's', cx, n.y + n.h / 2 + 18, n.store ? 'SQLite or PostgreSQL' : n.s);
+      m.nodes[id] = g;
+    }
+    m.dot = el('circle', { class: 'dot', r: 6, cx: -20, cy: -20 }, svg);
+    for (const e of EDGES) {
+      const g = el('g', { class: `edge${e.opt ? ' opt' : ''}` }, svg);
+      const path = el('path', { d: e.d, 'marker-end': `url(#${uid}-m)` }, g);
+      txt(g, 'wlabel', e.l[1], e.l[2], e.l[0], e.l[3]);
+      const b = el('g', { class: 'badge' }, g);
+      el('circle', { cx: e.b[0], cy: e.b[1], r: 11 }, b);
+      txt(b, '', e.b[0], e.b[1] + 4, e.id);
+      m.edges[e.id] = { g, path, opt: !!e.opt };
+    }
+    return m;
+  };
+  const setCur = (m, id, on) => {
+    const e = m.edges[id];
+    e.g.classList.toggle('cur', on);
+    e.path.setAttribute('marker-end', `url(#${m.uid}-${on ? (e.opt ? 'w' : 'p') : 'm'})`);
+  };
+  const run = (m, ids, solo) => {
+    cancelAnimationFrame(m.raf);
+    Object.keys(m.edges).forEach((id) => setCur(m, id, !solo && ids.includes(id)));
+    m.dot.style.opacity = 0;
+    if (!ids.length) return;
+    if (reduceMotion) { ids.forEach((id) => setCur(m, id, true)); return; }
+    const DUR = 900, GAP = 250, PAUSE = 900;
+    let i = 0, start = null;
+    const frame = (ts) => {
+      if (start === null) { start = ts; if (solo) Object.keys(m.edges).forEach((id) => setCur(m, id, id === ids[i])); }
+      const e = m.edges[ids[i]], t = (ts - start) / DUR;
+      if (t <= 1) {
+        const k = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        const p = e.path.getPointAtLength(e.path.getTotalLength() * k);
+        m.dot.setAttribute('cx', p.x); m.dot.setAttribute('cy', p.y);
+        m.dot.classList.toggle('opt', e.opt);
+        m.dot.style.opacity = 1;
+      } else {
+        m.dot.style.opacity = 0;
+        if (ts - start > DUR + (i === ids.length - 1 ? PAUSE : GAP)) { i = (i + 1) % ids.length; start = null; }
+      }
+      m.raf = requestAnimationFrame(frame);
+    };
+    m.raf = requestAnimationFrame(frame);
+  };
+
+  run(draw(document.getElementById('flowSvg'), 'f'), EDGES.map((e) => e.id), true);
+
+  // ---------- Stepper ----------
+  const root = document.querySelector('.stepper');
+  const list = root.querySelector('.steps'), bar = root.querySelector('.bar i'), text = root.querySelector('.stage-text');
+  const stepDg = draw(document.getElementById('stepSvg'), 's');
+  const cards = STAGES.map((s, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'step'; b.setAttribute('role', 'listitem');
+    const arrows = s.e.length ? `arrow${s.e.length > 1 ? 's' : ''} ${s.e.join(' ')}` : 'no arrow';
+    b.innerHTML = `<span class="n">${i + 1} · ${arrows}</span><span class="h"></span><span class="d"></span>`;
+    b.querySelector('.h').textContent = s.t; b.querySelector('.d').textContent = s.p[0];
+    b.onclick = () => { stop(); show(i); };
+    list.append(b); return b;
+  });
+  let cur = 0, timer = null;
+  const show = (i) => {
+    cur = (i + STAGES.length) % STAGES.length;
+    const st = STAGES[cur];
+    cards.forEach((c, k) => k === cur ? c.setAttribute('aria-current', 'step') : c.removeAttribute('aria-current'));
+    bar.style.transform = `scaleX(${(cur + 1) / STAGES.length})`;
+    text.replaceChildren(...st.p.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+    for (const [id, g] of Object.entries(stepDg.nodes)) { g.classList.toggle('on', st.n.includes(id)); g.classList.toggle('dim', !st.n.includes(id)); }
+    for (const [id, e] of Object.entries(stepDg.edges)) e.g.classList.toggle('dim', !st.e.includes(id));
+    run(stepDg, st.e, false);
+    const svg = document.getElementById('stepSvg'), box = svg.parentElement;
+    if (box.scrollWidth > box.clientWidth) {
+      const xs = st.n.map((id) => NODES[id]).flatMap((n) => [n.x, n.x + n.w]);
+      const mid = (Math.min(...xs) + Math.max(...xs)) / 2 * (svg.clientWidth / svg.viewBox.baseVal.width);
+      box.scrollTo({ left: mid - box.clientWidth / 2, behavior: reduceMotion ? 'auto' : 'smooth' });
+    }
+  };
+  const playBtn = root.querySelector('[data-act=play]');
+  const stop = () => { clearInterval(timer); timer = null; playBtn.textContent = 'Play'; };
+  root.querySelector('[data-act=back]').onclick = () => { stop(); show(cur - 1); };
+  root.querySelector('[data-act=next]').onclick = () => { stop(); show(cur + 1); };
+  playBtn.onclick = () => {
+    if (timer) return stop();
+    playBtn.textContent = 'Pause';
+    timer = setInterval(() => show(cur + 1), 3000);
+  };
+  show(0);
+
+  // Print-only stage blocks.
+  const paper = document.createElement('div');
+  paper.className = 'print-only stage-print';
+  STAGES.forEach((st, i) => {
+    const item = document.createElement('div');
+    item.className = 'stage-print-item';
+    const h = document.createElement('h3');
+    h.textContent = `${i + 1}. ${st.t}`;
+    const n = document.createElement('p');
+    n.className = 'small muted';
+    n.textContent = st.e.length ? `Arrow${st.e.length > 1 ? 's' : ''} ${st.e.join(' ')}` : 'No arrow';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'dg stage-dg');
+    svg.setAttribute('viewBox', document.getElementById('stepSvg').getAttribute('viewBox'));
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', `Stage ${i + 1}, ${st.t}: the parts and arrows of this stage are highlighted.`);
+    const m = draw(svg, 'p' + i);
+    m.dot.remove();
+    for (const [id, g] of Object.entries(m.nodes)) { g.classList.toggle('on', st.n.includes(id)); g.classList.toggle('dim', !st.n.includes(id)); }
+    for (const [id, e] of Object.entries(m.edges)) { e.g.classList.toggle('dim', !st.e.includes(id)); setCur(m, id, st.e.includes(id)); }
+    const ul = document.createElement('ul');
+    ul.className = 'small';
+    ul.append(...st.p.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+    item.append(h, n, svg, ul);
+    paper.append(item);
+  });
+  root.append(paper);
+
+  // ---------- Interactive demo: app/domains/analytics/filters.py ----------
+  // Mirrors build_report_filter_scope & build_commit_predicates for from=2026-11-26&to=2026-11-26
+  // in Asia/Kuala_Lumpur (UTC+8): start_utc = 2026-11-25T16:00:00Z, end_utc = 2026-11-26T16:00:00Z.
+  const SAMPLES = {
+    before: { utc: '2026-11-25T15:59:59Z', local: '2026-11-25 23:59:59 +08:00', reportDate: '2026-11-25', inRange: false, reason: '1 second before local midnight on 2026-11-26.' },
+    start:  { utc: '2026-11-25T16:00:00Z', local: '2026-11-26 00:00:00 +08:00', reportDate: '2026-11-26', inRange: true,  reason: 'Matches inclusive lower bound (committed_at >= start_utc).' },
+    mid:    { utc: '2026-11-26T04:30:00Z', local: '2026-11-26 12:30:00 +08:00', reportDate: '2026-11-26', inRange: true,  reason: 'Inside local day 2026-11-26.' },
+    end:    { utc: '2026-11-26T16:00:00Z', local: '2026-11-27 00:00:00 +08:00', reportDate: '2026-11-27', inRange: false, reason: 'Matches exclusive upper bound (committed_at < end_utc).' },
+  };
+  let tsKey = 'start', isMerge = false, isIncomplete = false;
+  const tsBtns = document.querySelectorAll('[data-ts]');
+  const mergeBtn = document.getElementById('toggleMerge');
+  const incBtn = document.getElementById('toggleIncomplete');
+
+  const updateQual = () => {
+    tsBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ts === tsKey)));
+    mergeBtn.setAttribute('aria-pressed', String(isMerge));
+    incBtn.setAttribute('aria-pressed', String(isIncomplete));
+    const s = SAMPLES[tsKey];
+    let cls, icon, head, body;
+    if (isIncomplete) {
+      cls = 'err'; icon = '✕';
+      head = 'Excluded: missing commit statistics (stats_complete = false)';
+      body = `UTC ${s.utc} (${s.local}, report_date ${s.reportDate}). Commits without verified stats never count as zero.`;
+    } else if (isMerge) {
+      cls = 'warn'; icon = '!';
+      head = 'Excluded: merge commit (parent_count = 2)';
+      body = `UTC ${s.utc} (${s.local}, report_date ${s.reportDate}). EXCLUDE_MERGE_COMMITS=true excludes commits with more than 1 parent.`;
+    } else if (!s.inRange) {
+      cls = 'warn'; icon = '✕';
+      head = 'Excluded: outside half-open UTC range for 2026-11-26';
+      body = `UTC ${s.utc} equals ${s.local} (report_date ${s.reportDate}). ${s.reason}`;
+    } else {
+      cls = 'ok'; icon = '✓';
+      head = 'Included in 2026-11-26 reports, charts, and CSV export';
+      body = `UTC ${s.utc} equals ${s.local} (report_date ${s.reportDate}). ${s.reason}`;
+    }
+    document.getElementById('qualResult').className = 'result ' + cls;
+    document.getElementById('qualIcon').textContent = icon;
+    document.getElementById('qualHead').textContent = head;
+    document.getElementById('qualBody').textContent = body;
+  };
+  tsBtns.forEach((b) => b.addEventListener('click', () => { tsKey = b.dataset.ts; updateQual(); }));
+  mergeBtn.addEventListener('click', () => { isMerge = !isMerge; updateQual(); });
+  incBtn.addEventListener('click', () => { isIncomplete = !isIncomplete; updateQual(); });
+  updateQual();
+})();
+</script>
+<script>
+(function () {
+  var d = document.documentElement;
+  var save = function (k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+
+  var themeBtns = document.querySelectorAll('[data-theme-btn]');
+  var showTheme = function () {
+    var cur = d.getAttribute('data-theme') || 'auto';
+    themeBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeBtn === cur)); });
+  };
+  themeBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = b.dataset.themeBtn;
+      if (t === 'auto') d.removeAttribute('data-theme'); else d.setAttribute('data-theme', t);
+      save('doc-theme', t === 'auto' ? null : t);
+      showTheme();
+    });
+  });
+  showTheme();
+
+  var STEPS = [0.875, 1, 1.125, 1.25, 1.5];
+  var sizeBtns = document.querySelectorAll('[data-scale-btn]'), sizeOut = document.querySelector('.size-value');
+  var scale = function () { return Number(getComputedStyle(d).getPropertyValue('--scale')) || 1; };
+  var showSize = function () {
+    var s = scale(), i = STEPS.indexOf(s);
+    sizeOut.textContent = Math.round(s * 1000) / 10 + ' %';
+    sizeBtns.forEach(function (b) {
+      b.disabled = (b.dataset.scaleBtn === '-1' && i === 0) || (b.dataset.scaleBtn === '1' && i === STEPS.length - 1);
+    });
+  };
+  sizeBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      var i = STEPS.indexOf(scale());
+      if (i < 0) i = 1;
+      var next = STEPS[Math.min(STEPS.length - 1, Math.max(0, i + Number(b.dataset.scaleBtn)))];
+      d.style.setProperty('--scale', next);
+      save('doc-scale', next === 1 ? null : next);
+      showSize();
+    });
+  });
+  showSize();
+
+  var bar = document.querySelector('.doc-bar'), side = document.querySelector('.toc-side');
+  var navBtn = bar.querySelector('.nav-btn'), setBtn = bar.querySelector('.set-btn');
+  var navPop = document.getElementById('docNav'), setPop = document.getElementById('docSettings');
+  var where = bar.querySelector('.bar-where'), whereSection = bar.querySelector('.bar-section');
+  var h1 = document.querySelector('main h1');
+  if (h1) bar.querySelector('.bar-title').textContent = h1.textContent;
+  var sections = Array.prototype.filter.call(document.querySelectorAll('main section[id]'),
+    function (s) { return s.querySelector('h2'); });
+  var titles = sections.map(function (s) { return s.querySelector('h2').textContent.trim(); });
+  var links = [];
+  document.querySelectorAll('.toc').forEach(function (list) {
+    sections.forEach(function (s, i) {
+      var li = document.createElement('li'), a = document.createElement('a');
+      a.href = '#' + s.id; a.textContent = titles[i];
+      li.append(a); list.append(li); links.push(a);
+    });
+  });
+
+  sections.forEach(function (s, i) {
+    var a = document.createElement('a');
+    a.className = 'h-anchor'; a.href = '#' + s.id; a.textContent = '#';
+    a.setAttribute('aria-label', 'Copy the link to ' + titles[i]);
+    a.addEventListener('click', function () {
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(location.href.split('#')[0] + '#' + s.id).then(function () {
+        a.textContent = 'Link copied'; a.classList.add('is-copied');
+        setTimeout(function () { a.textContent = '#'; a.classList.remove('is-copied'); }, 1500);
+      }, function () {});
+    });
+    s.querySelector('h2').append(a);
+  });
+
+  var meta = document.createElement('p');
+  meta.className = 'print-only print-meta';
+  document.querySelector('main').prepend(meta);
+  window.addEventListener('beforeprint', function () {
+    var t = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+    meta.textContent = 'Exported on ' + t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()) +
+      (/^https?:/.test(location.protocol) ? ' from ' + location.href.split('#')[0] : '') + '.';
+  });
+  if (!sections.length) { navBtn.hidden = true; side.hidden = true; }
+
+  var pops = [[navBtn, navPop], [setBtn, setPop]];
+  var setOpen = function (btn, pop, open) {
+    btn.setAttribute('aria-expanded', String(open));
+    pop.hidden = !open;
+    if (!open) return;
+    bar.classList.remove('is-hidden');
+    pops.forEach(function (p) { if (p[1] !== pop) setOpen(p[0], p[1], false); });
+    var cur = pop.querySelector('[aria-current="true"]');
+    if (cur) cur.scrollIntoView({ block: 'nearest' });
+  };
+  var anyOpen = function () { return pops.some(function (p) { return !p[1].hidden; }); };
+  pops.forEach(function (p) { p[0].addEventListener('click', function () { setOpen(p[0], p[1], p[1].hidden); }); });
+  navPop.addEventListener('click', function (e) { if (e.target.closest('a')) setOpen(navBtn, navPop, false); });
+  var pdfDlg = document.querySelector('.pdf-dialog'), pdfSkip = pdfDlg.querySelector('.pdf-skip');
+  var printNow = function () { setTimeout(function () { window.print(); }, 50); };
+  bar.querySelector('.pdf-btn').addEventListener('click', function () {
+    pops.forEach(function (p) { setOpen(p[0], p[1], false); });
+    var skip = false;
+    try { skip = localStorage.getItem('doc-pdf-help') === 'off'; } catch (e) {}
+    if (skip || !pdfDlg.showModal) printNow(); else pdfDlg.showModal();
+  });
+  pdfDlg.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    var r = pdfDlg.getBoundingClientRect();
+    if (e.target === pdfDlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) pdfDlg.close();
+    if (!b) return;
+    pdfDlg.close();
+    if (b.value !== 'print') return;
+    if (pdfSkip.checked) save('doc-pdf-help', 'off');
+    printNow();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    pops.forEach(function (p) { if (!p[1].hidden) { setOpen(p[0], p[1], false); p[0].focus(); } });
+  });
+  document.addEventListener('click', function (e) {
+    if (!bar.contains(e.target)) pops.forEach(function (p) { setOpen(p[0], p[1], false); });
+  });
+
+  var progress = bar.querySelector('.bar-progress'), lastY = window.scrollY, current, ticking = false;
+  var update = function () {
+    ticking = false;
+    var y = window.scrollY, max = d.scrollHeight - window.innerHeight;
+    progress.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, y / max) : 0) + ')';
+    if (Math.abs(y - lastY) >= 6) {
+      if (anyOpen() || y < 80 || y < lastY) bar.classList.remove('is-hidden');
+      else bar.classList.add('is-hidden');
+      lastY = y;
+    }
+    where.classList.toggle('is-past-title', !h1 || h1.getBoundingClientRect().bottom < 56);
+    var vh = window.innerHeight, left = Math.max(0, max - y), line = vh * 0.3, cur = null;
+    if (left < vh) line += (vh - line) * (1 - left / vh);
+    sections.forEach(function (s) { if (s.getBoundingClientRect().top <= line) cur = s; });
+    if (cur === current) return;
+    current = cur;
+    whereSection.textContent = cur ? titles[sections.indexOf(cur)] : '';
+    links.forEach(function (a) { a.setAttribute('aria-current', String(!!cur && a.hash === '#' + cur.id)); });
+    var mark = side.querySelector('[aria-current="true"]');
+    if (mark && getComputedStyle(side).display !== 'none') {
+      var r = mark.getBoundingClientRect(), box = side.getBoundingClientRect();
+      if (r.top < box.top || r.bottom > box.bottom) side.scrollTop += r.top - box.top - box.height / 2;
+    }
+  };
+  window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+  window.addEventListener('resize', update);
+  update();
+})();
+</script>
+</body>
+</html>
