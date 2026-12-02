@@ -18,6 +18,9 @@ async def test_gitlab_client_pagination_retry_and_missing_stats_fallback() -> No
         path = request.url.path
         page = request.url.params.get("page")
 
+        if path.endswith("/repository/branches"):
+            return httpx.Response(200, json=[{"name": "main"}])
+
         if path.endswith("/repository/commits") and not page:
             calls["page1"] += 1
             if calls["page1"] == 1:
@@ -99,6 +102,8 @@ async def test_gitlab_client_raises_when_stats_remain_missing() -> None:
     """Missing commit statistics must never be silently stored as zero."""
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/repository/branches"):
+            return httpx.Response(200, json=[{"name": "main"}])
         if request.url.path.endswith("/repository/commits"):
             return httpx.Response(
                 200,
@@ -138,6 +143,88 @@ async def test_gitlab_client_raises_when_stats_remain_missing() -> None:
     with pytest.raises(UpstreamError) as exc_info:
         await client.list_commits(101)
     assert exc_info.value.code == "gitlab_missing_commit_stats"
+
+
+def _commit_payload(sha: str) -> dict[str, object]:
+    """Build a minimal GitLab commit list entry with valid stats."""
+    return {
+        "id": sha,
+        "title": f"Commit {sha[:7]}",
+        "message": f"Commit {sha[:7]}",
+        "author_name": "Dennis",
+        "author_email": "dennis@acme.com",
+        "authored_date": "2026-11-26T06:00:00Z",
+        "committed_date": "2026-11-26T06:00:00Z",
+        "parent_ids": [],
+        "stats": {"additions": 1, "deletions": 0},
+    }
+
+
+async def test_gitlab_client_all_refs_pages_each_branch_and_deduplicates() -> None:
+    """All-refs sync must page per branch, never send all=true, and drop shared commits."""
+    commit_requests: list[tuple[str | None, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        params = request.url.params
+        page = params.get("page")
+
+        if path.endswith("/repository/branches"):
+            if page == "2":
+                return httpx.Response(200, json=[{"name": "feature/x"}])
+            return httpx.Response(200, headers={"x-next-page": "2"}, json=[{"name": "main"}])
+
+        if path.endswith("/repository/commits"):
+            assert "all" not in params
+            ref = params.get("ref_name")
+            commit_requests.append((ref, page))
+            if ref == "main" and not page:
+                return httpx.Response(
+                    200,
+                    headers={"x-next-page": "2"},
+                    json=[_commit_payload("a" * 40), _commit_payload("b" * 40)],
+                )
+            if ref == "main" and page == "2":
+                return httpx.Response(200, json=[_commit_payload("c" * 40)])
+            if ref == "feature/x":
+                # "b" is reachable from both branches and must be returned once.
+                return httpx.Response(
+                    200, json=[_commit_payload("d" * 40), _commit_payload("b" * 40)]
+                )
+
+        return httpx.Response(404)
+
+    client = GitLabClient(
+        base_url="https://gitlab.example.com",
+        access_token="glpat-test-token",
+        transport=httpx.MockTransport(handler),
+    )
+    commits = await client.list_commits(101, all_refs=True)
+
+    assert [c.sha[0] for c in commits] == ["a", "b", "c", "d"]
+    assert commit_requests == [("main", None), ("main", "2"), ("feature/x", None)]
+
+
+async def test_gitlab_client_single_ref_skips_branch_listing() -> None:
+    """With all_refs disabled the client fetches only the given ref."""
+    requested_paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested_paths.append(request.url.path)
+        if request.url.path.endswith("/repository/commits"):
+            assert request.url.params.get("ref_name") == "develop"
+            return httpx.Response(200, json=[_commit_payload("e" * 40)])
+        return httpx.Response(404)
+
+    client = GitLabClient(
+        base_url="https://gitlab.example.com",
+        access_token="glpat-test-token",
+        transport=httpx.MockTransport(handler),
+    )
+    commits = await client.list_commits(101, all_refs=False, ref_name="develop")
+
+    assert len(commits) == 1
+    assert requested_paths == ["/api/v4/projects/101/repository/commits"]
 
 
 async def test_integrations_crud_blank_token_preservation_and_discovery(

@@ -235,87 +235,182 @@ class GitLabClient:
     ) -> list[GitLabCommitData]:
         """Fetch commits with statistics across all pages for a GitLab project.
 
+        With ``all_refs`` the commits of every branch are fetched one branch at a
+        time and de-duplicated by SHA. Otherwise only ``ref_name`` is fetched, or
+        the project's default branch when ``ref_name`` is None.
+
         Missing statistics on list entries trigger a single-commit fallback fetch.
-        Raises UpstreamError if statistics remain unavailable so missing stats are
-        never silently recorded as zero.
+
+        Args:
+            gitlab_project_id: Numeric GitLab project ID.
+            since: Only return commits committed at or after this time.
+            until: Only return commits committed at or before this time.
+            all_refs: Fetch the commits of all branches instead of one ref.
+            ref_name: Branch or tag to fetch when ``all_refs`` is False.
+
+        Returns:
+            Unique commits with line statistics.
+
+        Raises:
+            UpstreamError: GitLab fails, returns an unexpected payload, or a commit
+                still has no statistics after the fallback fetch. Missing stats are
+                never silently recorded as zero.
+        """
+        commits: list[GitLabCommitData] = []
+        seen_shas: set[str] = set()
+
+        async with self._build_client() as client:
+            # GitLab's `all=true` commit listing ignores `page` and repeats the first
+            # page, so all-refs sync walks each branch, where pagination works.
+            refs: list[str | None] = (
+                list(await self._list_branch_names(client, gitlab_project_id))
+                if all_refs
+                else [ref_name]
+            )
+            for ref in refs:
+                await self._collect_ref_commits(
+                    client,
+                    gitlab_project_id,
+                    ref=ref,
+                    since=since,
+                    until=until,
+                    seen_shas=seen_shas,
+                    commits=commits,
+                )
+
+        return commits
+
+    async def _list_branch_names(
+        self,
+        client: httpx.AsyncClient,
+        gitlab_project_id: int,
+    ) -> list[str]:
+        """List every branch name of a GitLab project across all pages.
+
+        Args:
+            client: Open HTTP client for this GitLab host.
+            gitlab_project_id: Numeric GitLab project ID.
+
+        Returns:
+            Branch names in GitLab order. Empty for a repository without branches.
+
+        Raises:
+            UpstreamError: GitLab fails or returns an unexpected payload.
+        """
+        base_path = f"/api/v4/projects/{gitlab_project_id}/repository/branches"
+        params: dict[str, Any] = {"per_page": 100}
+        names: list[str] = []
+
+        next_url: str | None = base_path
+        next_params: dict[str, Any] | None = params
+        while next_url:
+            response = await self._request(client, "GET", next_url, params=next_params)
+            payload = response.json()
+            if not isinstance(payload, list):
+                raise UpstreamError("Unexpected GitLab branches response format")
+            names.extend(
+                str(item["name"]) for item in payload if isinstance(item, dict) and item.get("name")
+            )
+            next_url, next_params = self._advance_page(
+                response=response,
+                base_path=base_path,
+                base_params=params,
+            )
+        return names
+
+    async def _collect_ref_commits(
+        self,
+        client: httpx.AsyncClient,
+        gitlab_project_id: int,
+        *,
+        ref: str | None,
+        since: datetime | None,
+        until: datetime | None,
+        seen_shas: set[str],
+        commits: list[GitLabCommitData],
+    ) -> None:
+        """Append the not-yet-seen commits of one ref to ``commits``.
+
+        Args:
+            client: Open HTTP client for this GitLab host.
+            gitlab_project_id: Numeric GitLab project ID.
+            ref: Branch or tag name, or None for the default branch.
+            since: Only return commits committed at or after this time.
+            until: Only return commits committed at or before this time.
+            seen_shas: SHAs already collected. Updated in place.
+            commits: Collected commits. Updated in place.
+
+        Raises:
+            UpstreamError: GitLab fails, returns an unexpected payload, or a commit
+                still has no statistics after the fallback fetch.
         """
         base_path = f"/api/v4/projects/{gitlab_project_id}/repository/commits"
         params: dict[str, Any] = {
             "with_stats": "true",
             "per_page": 100,
         }
-        if all_refs:
-            params["all"] = "true"
-        elif ref_name:
-            params["ref_name"] = ref_name
+        if ref:
+            params["ref_name"] = ref
         if since is not None:
             params["since"] = ensure_utc(since).isoformat()
         if until is not None:
             params["until"] = ensure_utc(until).isoformat()
 
-        commits: list[GitLabCommitData] = []
-        seen_shas: set[str] = set()
+        next_url: str | None = base_path
+        next_params: dict[str, Any] | None = params
 
-        async with self._build_client() as client:
-            next_url: str | None = base_path
-            next_params: dict[str, Any] | None = params
+        while next_url:
+            response = await self._request(client, "GET", next_url, params=next_params)
+            payload = response.json()
+            if not isinstance(payload, list):
+                raise UpstreamError("Unexpected GitLab commits response format")
 
-            while next_url:
-                response = await self._request(client, "GET", next_url, params=next_params)
-                payload = response.json()
-                if not isinstance(payload, list):
-                    raise UpstreamError("Unexpected GitLab commits response format")
+            for raw in payload:
+                if not isinstance(raw, dict) or not raw.get("id"):
+                    continue
+                sha = str(raw["id"])
+                if sha in seen_shas:
+                    continue
+                seen_shas.add(sha)
 
-                for raw in payload:
-                    if not isinstance(raw, dict) or not raw.get("id"):
-                        continue
-                    sha = str(raw["id"])
-                    if sha in seen_shas:
-                        continue
-                    seen_shas.add(sha)
-
-                    record = raw
+                record = raw
+                stats = record.get("stats")
+                if not self._has_valid_stats(stats):
+                    record = await self._fetch_single_commit(client, gitlab_project_id, sha)
                     stats = record.get("stats")
                     if not self._has_valid_stats(stats):
-                        record = await self._fetch_single_commit(client, gitlab_project_id, sha)
-                        stats = record.get("stats")
-                        if not self._has_valid_stats(stats):
-                            raise UpstreamError(
-                                f"GitLab commit {sha[:12]} is missing line statistics",
-                                code="gitlab_missing_commit_stats",
-                            )
-
-                    assert isinstance(stats, dict)
-                    parent_ids = record.get("parent_ids")
-                    parent_count = len(parent_ids) if isinstance(parent_ids, list) else 0
-                    committed_raw = str(
-                        record.get("committed_date") or record.get("created_at") or ""
-                    )
-                    authored_raw = str(record.get("authored_date") or committed_raw)
-
-                    commits.append(
-                        GitLabCommitData(
-                            sha=sha,
-                            author_name=str(record.get("author_name") or "Unknown"),
-                            author_email=str(record.get("author_email") or ""),
-                            authored_at=_parse_iso_datetime(authored_raw),
-                            committed_at=_parse_iso_datetime(committed_raw),
-                            title=str(record.get("title") or "").strip() or sha[:7],
-                            message=str(record.get("message") or record.get("title") or ""),
-                            parent_count=parent_count,
-                            additions=int(stats["additions"]),
-                            deletions=int(stats["deletions"]),
-                            web_url=str(record.get("web_url") or ""),
+                        raise UpstreamError(
+                            f"GitLab commit {sha[:12]} is missing line statistics",
+                            code="gitlab_missing_commit_stats",
                         )
-                    )
 
-                next_url, next_params = self._advance_page(
-                    response=response,
-                    base_path=base_path,
-                    base_params=params,
+                assert isinstance(stats, dict)
+                parent_ids = record.get("parent_ids")
+                parent_count = len(parent_ids) if isinstance(parent_ids, list) else 0
+                committed_raw = str(record.get("committed_date") or record.get("created_at") or "")
+                authored_raw = str(record.get("authored_date") or committed_raw)
+
+                commits.append(
+                    GitLabCommitData(
+                        sha=sha,
+                        author_name=str(record.get("author_name") or "Unknown"),
+                        author_email=str(record.get("author_email") or ""),
+                        authored_at=_parse_iso_datetime(authored_raw),
+                        committed_at=_parse_iso_datetime(committed_raw),
+                        title=str(record.get("title") or "").strip() or sha[:7],
+                        message=str(record.get("message") or record.get("title") or ""),
+                        parent_count=parent_count,
+                        additions=int(stats["additions"]),
+                        deletions=int(stats["deletions"]),
+                        web_url=str(record.get("web_url") or ""),
+                    )
                 )
 
-        return commits
+            next_url, next_params = self._advance_page(
+                response=response,
+                base_path=base_path,
+                base_params=params,
+            )
 
     async def list_commit_branches(self, gitlab_project_id: int, sha: str) -> list[str]:
         """Fetch observed branch refs containing the given commit SHA."""

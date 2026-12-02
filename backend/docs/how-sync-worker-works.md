@@ -102,12 +102,18 @@ sequenceDiagram
 
     W->>DB: Claim queued SyncRun (queued -> running)
     W->>DB: Load Project, IntegrationConnection & Developer email map
-    W->>GL: GET /projects/{id}/repository/commits?with_stats=true&all=true&since=...&until=...
-    loop Until no Link rel="next" or x-next-page
-        GL-->>W: Commit page (up to 100 commits)
-        opt Commit missing stats
-            W->>GL: GET /projects/{id}/repository/commits/{sha}
-            GL-->>W: Single commit with stats
+    opt GITLAB_SYNC_ALL_REFS=true
+        W->>GL: GET /projects/{id}/repository/branches (all pages)
+        GL-->>W: Branch names
+    end
+    loop Each branch (or the default branch only)
+        W->>GL: GET /projects/{id}/repository/commits?with_stats=true&ref_name=...&since=...&until=...
+        loop Until no Link rel="next" or x-next-page
+            GL-->>W: Commit page (up to 100 commits)
+            opt Commit missing stats
+                W->>GL: GET /projects/{id}/repository/commits/{sha}
+                GL-->>W: Single commit with stats
+            end
         end
     end
     loop Batches of 50 commits
@@ -126,9 +132,12 @@ sequenceDiagram
 
 1. **Credential decryption:** Decrypts `integration_connections.encrypted_credential` in memory using Fernet (`CREDENTIAL_ENCRYPTION_KEY`) and passes it in the `PRIVATE-TOKEN` header. Tokens are never logged or returned by the API.
 2. **Commit listing & pagination:**
-   - Queries `GET /api/v4/projects/{gitlab_project_id}/repository/commits` with `with_stats=true`, `per_page=100`, `since`, `until`, and either `all=true` (`GITLAB_SYNC_ALL_REFS=true`) or `ref_name=<default_branch>` (`GITLAB_SYNC_ALL_REFS=false`).
+   - With `GITLAB_SYNC_ALL_REFS=true`, lists every branch with `GET /api/v4/projects/{gitlab_project_id}/repository/branches?per_page=100`, then fetches the commits of each branch one by one. With `GITLAB_SYNC_ALL_REFS=false`, fetches only `ref_name=<default_branch>`.
+   - Each fetch queries `GET /api/v4/projects/{gitlab_project_id}/repository/commits` with `with_stats=true`, `per_page=100`, `since`, `until` and `ref_name`.
+   - The worker does not use `all=true`. On gitlab.com, `all=true` ignores `page` and returns the same first page every time, so a run would store only the newest 100 commits.
    - Follows `Link` (`rel="next"`) or `x-next-page` headers until exhausted. Never relies on `x-total` or `x-total-pages`.
-   - Deduplicates SHAs returned across pages within the same run.
+   - Deduplicates SHAs within the same run. A commit that is on several branches is stored once.
+   - Commits that only a tag can reach (on no branch) are not fetched.
 3. **Missing statistics protection:**
    - If a commit entry lacks valid non-negative integer `stats.additions` and `stats.deletions`, `GitLabClient` fetches `GET /api/v4/projects/{gitlab_project_id}/repository/commits/{sha}`.
    - If statistics are still absent, the client raises `UpstreamError(code="gitlab_missing_commit_stats")` and fails the run. Missing statistics are **never** silently stored as `0`.
@@ -193,10 +202,10 @@ All settings are loaded from `backend/.env` via `app/core/config.py`:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `DATABASE_URL` | `sqlite+aiosqlite:///./data/developer_activity.db` | Async SQLite or PostgreSQL connection string |
+| `DATABASE_URL` | `sqlite+aiosqlite:///./data/app.db` | Async SQLite or PostgreSQL connection string |
 | `CREDENTIAL_ENCRYPTION_KEY` | *(dev fallback)* | Fernet key used to decrypt GitLab tokens (required in production) |
 | `REPORTING_TIMEZONE` | `Asia/Kuala_Lumpur` | IANA timezone used to compute `commits.report_date` |
-| `GITLAB_SYNC_ALL_REFS` | `true` | `true` fetches all refs (`all=true`); `false` fetches only `project.default_branch` |
+| `GITLAB_SYNC_ALL_REFS` | `true` | `true` fetches the commits of every branch, one branch at a time; `false` fetches only `project.default_branch` |
 | `GITLAB_COLLECT_BRANCH_REFS` | `true` | Fetch observed branch names per commit via `/commits/{sha}/refs?type=branch` |
 | `GITLAB_REQUEST_TIMEOUT_SECONDS` | `30.0` | Per-request HTTP timeout to GitLab |
 | `GITLAB_MAX_CONCURRENCY_PER_HOST` | `4` | Max concurrent requests per GitLab client instance |

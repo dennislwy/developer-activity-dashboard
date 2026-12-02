@@ -72,6 +72,8 @@ async def test_sync_idempotency_alias_resolution_and_unmapped_remapping(
         _, project, dev = await _setup_project_and_developers(session, test_settings)
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/repository/branches"):
+            return httpx.Response(200, json=[{"name": "develop"}])
         if request.url.path.endswith("/repository/commits"):
             return httpx.Response(
                 200,
