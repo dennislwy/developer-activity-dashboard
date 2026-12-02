@@ -80,6 +80,25 @@ body.collapsed{--sidebar:80px}.collapsed .sb-brand{justify-content:center;paddin
 .status-line{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--on-surface-variant);font-size:12px;flex-wrap:wrap}.error{color:var(--on-error-container);font-weight:500}
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}.kpi{gap:8px;padding:20px 24px}.kpi .k{display:flex;align-items:center;gap:8px;color:var(--on-surface-variant);font-weight:500}.kpi .k .icon{color:var(--on-primary-fixed-variant)}.kpi b{font-size:32px;line-height:40px;font-weight:600;letter-spacing:-.025em}.kpi .metric-note{color:var(--on-surface-variant);font-size:12px;line-height:16px}.added{color:var(--on-success-container)}.removed{color:var(--on-error-container)}
 .grid-2{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:24px}.grid-equal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}.developer-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+/* Integration catalog and connection editor */
+.integration-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),360px));gap:24px}
+.integration-card{gap:16px;min-height:238px}
+.integration-heading{display:flex;align-items:flex-start;gap:12px}
+.integration-logo{width:42px;height:42px;display:grid;place-items:center;border:1px solid var(--border-subtle);border-radius:10px;background:white;color:#e66b28;flex:none}
+.integration-logo .icon{width:28px;height:28px;stroke-width:2}
+.integration-heading h2{line-height:24px}
+.integration-category{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;background:var(--low);color:var(--on-surface-variant);font-size:12px;line-height:16px;font-weight:500}
+.integration-status{color:var(--on-success-container);margin-left:auto}
+.integration-card p{margin:0;color:var(--on-surface-variant);line-height:22px}
+.connection-count{display:flex;align-items:center;gap:6px;color:var(--on-success-container);font-size:13px}
+.integration-actions{display:flex;gap:8px;margin-top:auto}.integration-actions .configure{flex:1;border:1px solid var(--border-subtle);background:white;color:var(--on-surface)}.integration-actions .configure:hover{background:var(--control-surface)}
+.integration-actions .add{min-width:40px;width:40px;padding:0}
+.integration-list{display:flex;flex-direction:column;gap:10px}
+.connection-row{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--border-subtle);border-radius:10px}
+.connection-row .connection-copy{flex:1;min-width:0}.connection-row .cap{overflow-wrap:anywhere}
+.connection-form{display:flex;flex-direction:column;gap:14px}.connection-form label{display:flex;flex-direction:column;gap:6px;font-weight:500}
+.connection-form input{width:100%;height:40px;padding:0 12px;background:var(--control-surface);border:1px solid var(--control-border);border-radius:8px}
+.connection-form .cap{font-weight:400}
 .chart-scroll{overflow-x:auto;min-width:0}.chart{display:block;min-width:450px;width:100%;height:auto}#developer-project-chart{min-width:640px}.chart rect.segment{cursor:help}.chart rect.segment:hover,.chart rect.segment:focus{filter:brightness(.93);outline:none;stroke:var(--on-primary-fixed);stroke-width:1.5}
 .legend{display:flex;justify-content:center;align-items:center;gap:20px;flex-wrap:wrap;color:var(--on-surface-variant);font-size:13px}.legend span{display:flex;align-items:center;gap:7px}.swatch{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}.legend i{font-style:normal}
 .barlist{display:flex;flex-direction:column;gap:22px}.person{display:flex;align-items:center;gap:10px;min-width:0}.person .name{font-weight:500}.person .name button{text-align:left;font-weight:500}.person .name button:hover{color:var(--primary)}.face{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:12px;font-weight:600}.face.lg{width:48px;height:48px;font-size:16px}.mini-bar{height:8px;border-radius:999px;background:var(--container);overflow:hidden;display:flex}.mini-bar span{height:100%;display:block}.rank-row{display:flex;flex-direction:column;gap:8px}.rank-top{display:flex;align-items:center;gap:12px;justify-content:space-between}.rank-top b{font-weight:600}
@@ -151,6 +170,9 @@ const paths={
   export:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',
   activity:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  plug:'<path d="M12 22v-5M7 2v5m10-5v5M5 7h14v4a7 7 0 0 1-14 0z"/>',
+  settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/>',
+  check:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
   gitlab:'<path d="m3 9 2-6 4 7h6l4-7 2 6 1 5-10 8L2 14l1-5Z"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
   x:'<path d="m6 6 12 12M18 6 6 18"/>',
@@ -336,12 +358,15 @@ function developersPage(rows){
 }
 const recentCard=(rows)=>'<section class="card"><div class="card-title"><h2>Recent commits</h2><button class="btn ghost sm" data-go="commits" data-keep-scope>View all commits</button></div>'+commitTable(rows.slice(0,5))+'</section>';
 const dashboardNav=['overview','dashboard','Dashboard'];
+const systemNav=[['integrations','plug','Integrations']];
+const connections=[{id:'gitlab-1',name:'GitLab server',url:'https://gitlab.example.com'}];
+let nextConnection=2;
 const analyticsNav=[['projects','folder','Projects'],['developers','users','Developers'],['commits','commit','Commit activity']];
 function navItem([id,ico,label]){
  return '<button class="row '+(state.page===id?'active':'')+'" data-go="'+id+'" title="'+label+'" '+(state.page===id?'aria-current="page"':'')+'>'+icon(ico)+'<span class="lbl">'+label+'</span>'+(id==='projects'?'<span class="cnt">'+projects.length+'</span>':id==='developers'?'<span class="cnt">'+people.length+'</span>':'')+'</button>';
 }
 function renderNav(){
- el('sidebar').innerHTML='<button id="collapse" class="rail-toggle" aria-label="Collapse sidebar">'+icon('left','s16')+'</button><div class="sb-brand"><div class="header-title"><span class="mod-icon">'+icon('code')+'</span><div class="header-label"><b>Developer Activity</b></div></div></div><div class="sb-scroll">'+navItem(dashboardNav)+'<div class="grp">Analytics</div>'+analyticsNav.map(navItem).join('')+'</div><div class="sb-bottom"><div class="person">'+icon('info','s16')+'<b>Concept preview</b></div><div class="cap">Illustrative repository activity</div></div>';
+ el('sidebar').innerHTML='<button id="collapse" class="rail-toggle" aria-label="Collapse sidebar">'+icon('left','s16')+'</button><div class="sb-brand"><div class="header-title"><span class="mod-icon">'+icon('code')+'</span><div class="header-label"><b>Developer Activity</b></div></div></div><div class="sb-scroll">'+navItem(dashboardNav)+'<div class="grp">Analytics</div>'+analyticsNav.map(navItem).join('')+'<div class="grp">System</div>'+systemNav.map(navItem).join('')+'</div><div class="sb-bottom"><div class="person">'+icon('info','s16')+'<b>Concept preview</b></div><div class="cap">Illustrative repository activity</div></div>';
 }
 function pageHead(){
  const back=(id,label)=>'<button class="detail-back" data-go="'+id+'">'+icon('left','s16')+label+'</button>';
@@ -350,15 +375,45 @@ function pageHead(){
  switch(state.page){
  case 'projects':return heading('Projects','Compare code changes and contributions across repositories.',exportButton());
  case 'developers':return heading('Developers','Explore individual activity across all projects.',exportButton());
+ case 'integrations':return heading('Integrations','Connect and manage sources of developer activity.');
  case 'commits':return heading('Commit activity','Browse additions, deletions and commits by developer and repository.',exportButton());
  default:return heading('Dashboard','Monitor code activity across your development team.',exportButton());
  }
+}
+function integrationsPage(){
+ const count=connections.length;
+ return '<div class="integration-grid"><section class="card integration-card"><div class="integration-heading"><span class="integration-logo">'+icon('gitlab')+'</span><div><h2>GitLab</h2><span class="integration-category">Developer Tools</span></div>'+(count?'<span class="integration-status" title="Configured">'+icon('check')+'</span>':'')+'</div><p>Connect GitLab repositories to collect commits and developer activity.</p>'+(count?'<div class="connection-count">'+icon('check','s16')+count+' connected</div><div class="integration-actions"><button class="btn configure" id="configure-gitlab">'+icon('settings','s16')+'Configure</button><button class="btn primary add" id="add-gitlab" aria-label="Add GitLab integration" title="Add integration">'+icon('plus')+'</button></div>':'<button class="btn primary" id="add-gitlab">'+icon('plus','s16')+'Add Integration</button>')+'</section></div>';
+}
+function bindIntegrations(){
+ el('configure-gitlab')?.addEventListener('click',configureGitLab);
+ el('add-gitlab')?.addEventListener('click',()=>editGitLab());
+}
+function configureGitLab(){
+ openModal('<div class="card-title"><h2>GitLab integrations</h2><button class="icon-btn" data-close aria-label="Close">'+icon('x')+'</button></div><div class="cap">Manage configured GitLab instances.</div><div class="integration-list">'+connections.map(c=>'<div class="connection-row"><span class="integration-logo">'+icon('gitlab','s16')+'</span><div class="connection-copy"><b>'+escape(c.name)+'</b><div class="cap">'+escape(c.url)+'</div></div><button class="btn sm" data-edit-connection="'+c.id+'">Edit</button></div>').join('')+'</div><button class="btn primary" id="add-connection">'+icon('plus','s16')+'Add integration</button>');
+ el('add-connection').addEventListener('click',()=>editGitLab());
+ el('modal-content').querySelectorAll('[data-edit-connection]').forEach(button=>button.addEventListener('click',()=>editGitLab(button.dataset.editConnection)));
+}
+function editGitLab(id=null){
+ const connection=connections.find(c=>c.id===id);
+ openModal('<div class="card-title"><h2>'+(connection?'Edit GitLab integration':'Add GitLab integration')+'</h2><button class="icon-btn" data-close aria-label="Close">'+icon('x')+'</button></div><form class="connection-form" id="gitlab-form"><label>Connection name<input id="connection-name" required value="'+escape(connection?.name||'')+'" placeholder="GitLab server"></label><label>GitLab base URL<input id="connection-url" type="url" required value="'+escape(connection?.url||'https://gitlab.com')+'" placeholder="https://gitlab.example.com"></label><label>Access token<input type="password" id="connection-token" placeholder="'+(connection?'Leave blank to keep existing token':'Enter access token in production')+'" autocomplete="off"><span class="cap">Use a read-only access token. This preview does not retain or verify tokens.</span></label><div class="cap">Demo configuration. No live connection is made.</div><div class="ph-actions" style="justify-content:flex-end"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn primary">'+(connection?'Save changes':'Add integration')+'</button></div></form>');
+ el('gitlab-form').addEventListener('submit',e=>{
+  e.preventDefault();
+  const name=el('connection-name').value.trim(),url=el('connection-url').value.trim().replace(/\/+$/,'');
+  if(!name||!url||!/^https?:\/\//i.test(url))return;
+  if(connection){connection.name=name;connection.url=url}
+  else connections.push({id:'gitlab-'+nextConnection++,name,url});
+  closeModal();render();
+ });
 }
 function relevant(rows=filtered()){
  return state.page==='projects'&&state.detail?rows.filter(r=>r.project===state.detail):state.page==='developers'&&state.detail?rows.filter(r=>r.developer===state.detail):rows;
 }
 function render(){
  renderNav();
+ if(state.page==='integrations'){
+  el('page').innerHTML=pageHead()+integrationsPage();
+  bindIntegrations();return;
+ }
  el('page').innerHTML=pageHead()+filters()+'<div id="content" style="display:contents"></div>';
  bindFilters();updateContent();
 }
