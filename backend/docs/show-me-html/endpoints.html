@@ -1,0 +1,971 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Backend API Endpoints Reference</title>
+<script>
+  // Applies the saved theme and text size before the first paint, so the page does not flash.
+  (function () {
+    var d = document.documentElement;
+    try {
+      var t = localStorage.getItem('doc-theme');
+      if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t);
+      var s = Number(localStorage.getItem('doc-scale'));
+      if (s >= 0.875 && s <= 1.5) d.style.setProperty('--scale', s);
+    } catch (e) { /* storage blocked: defaults apply */ }
+  })();
+</script>
+<style>
+/* ---------- Tokens: light, then dark for "auto" and for an explicit choice ---------- */
+:root {
+  --scale: 1;
+  --bg: #fbf8ff; --surface: #ffffff; --surface-2: #f3eefc; --line: #e4ddf2;
+  --text: #1c1a22; --muted: #5d5868; --primary: #6750a4; --primary-soft: #e9ddff;
+  --on-primary-soft: #4f378b; --warn: #8a5300; --warn-soft: #ffe2bd; --err: #b3261e;
+  --err-soft: #f9dedc; --ok: #1f6b3a; --ok-soft: #d4f1dc; --code-bg: #f1ecf9;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+          "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141218; --surface: #1d1b22; --surface-2: #26232d; --line: #38343f;
+    --text: #e8e3ee; --muted: #b0a9bb; --primary: #cfbcff; --primary-soft: #3b2f5c;
+    --on-primary-soft: #e9ddff; --warn: #ffb95c; --warn-soft: #4a3214; --err: #f2b8b5;
+    --err-soft: #5a1d19; --ok: #8fd9a6; --ok-soft: #1b3d26; --code-bg: #2a2632;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141218; --surface: #1d1b22; --surface-2: #26232d; --line: #38343f;
+  --text: #e8e3ee; --muted: #b0a9bb; --primary: #cfbcff; --primary-soft: #3b2f5c;
+  --on-primary-soft: #e9ddff; --warn: #ffb95c; --warn-soft: #4a3214; --err: #f2b8b5;
+  --err-soft: #5a1d19; --ok: #8fd9a6; --ok-soft: #1b3d26; --code-bg: #2a2632;
+  color-scheme: dark;
+}
+
+/* ---------- Text size ---------- */
+html { font-size: calc(100% * var(--scale)); -webkit-text-size-adjust: 100%; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.5 var(--font); font-synthesis: none; overflow-wrap: anywhere; }
+main { max-width: 57.5rem; margin: 0 auto; padding: 1.5rem 1rem 6rem; display: flex; flex-direction: column; gap: 3rem; }
+main > *, main section > *, .card > * { min-width: 0; }
+h1 { font-size: 2rem; line-height: 1.25; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.5rem; line-height: 1.33; margin: 0; font-weight: 700; }
+h3 { font-size: 1.125rem; line-height: 1.55; margin: 0; font-weight: 700; }
+p { margin: 0; }
+main :where(p, li) { max-width: 72ch; }
+.h-anchor { display: inline-block; min-width: 1.5rem; margin-left: 0.25rem; border-radius: 0.25rem; text-align: center;
+  color: var(--muted); font-weight: 400; text-decoration: none; opacity: 0; transition: opacity .15s cubic-bezier(0,0,.2,1); }
+h2:hover .h-anchor, .h-anchor:focus-visible { opacity: 1; }
+.h-anchor:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (hover: none) { .h-anchor { opacity: .5; } }
+.h-anchor.is-copied { opacity: 1; color: var(--ok); font-size: 0.875rem; font-weight: 700; }
+.small { font-size: 0.875rem; line-height: 1.43; }
+
+/* ---------- Page bar and contents ---------- */
+.doc-bar { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line);
+  transition: transform .2s cubic-bezier(.4,0,.2,1); }
+.doc-bar.is-hidden:not(:focus-within) { transform: translateY(-100%); }
+@media (hover: hover) and (pointer: fine) { .doc-bar.is-hidden:not(:focus-within) { transform: none; } }
+.bar-inner { position: relative; max-width: 1200px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 4px 16px; }
+.bar-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--primary);
+  transform-origin: 0 50%; transform: scaleX(0); }
+.doc-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font: 500 14px/20px var(--font); min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px;
+  background: none; color: var(--text); cursor: pointer; transition: background-color .15s cubic-bezier(0,0,.2,1); }
+.doc-bar button[aria-expanded="true"] { background: var(--primary-soft); color: var(--on-primary-soft); }
+.doc-bar button:focus-visible, .toc a:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.doc-bar button:disabled { opacity: .4; cursor: not-allowed; }
+.ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bar-where { flex: 1; min-width: 0; margin: 0; display: flex; align-items: baseline; gap: 8px; font: 14px/20px var(--font); white-space: nowrap; }
+.bar-title, .bar-section { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bar-title { flex: 0 1 auto; font-weight: 700; color: var(--text); opacity: 0; transition: opacity .2s cubic-bezier(0,0,.2,1); }
+.bar-where.is-past-title .bar-title { opacity: 1; }
+.bar-where:not(.is-past-title) .bar-sep { visibility: hidden; }
+.bar-section { flex: 0 10 auto; color: var(--muted); }
+.bar-sep { color: var(--muted); }
+.bar-section:empty, .bar-where:has(.bar-section:empty) .bar-sep { display: none; }
+.pop { position: absolute; top: calc(100% + 8px); z-index: 11; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 12px; box-shadow: 0 12px 32px rgb(0 0 0 / .16); max-height: calc(100vh - 80px); overflow-y: auto;
+  animation: pop-in .25s cubic-bezier(0,0,.2,1); }
+.pop[hidden] { display: none; }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px); } }
+.pop-contents { left: 16px; width: min(360px, calc(100vw - 32px)); padding: 8px; }
+.pop-settings { right: 16px; width: min(296px, calc(100vw - 32px)); padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.pop-label { font: 700 12px/16px var(--font); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 8px; }
+.seg { display: flex; align-items: center; padding: 4px; gap: 4px; border-radius: 12px; background: var(--surface-2); }
+.seg button { flex: 1; }
+.doc-bar .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 700;
+  box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.size-value { flex: 1; text-align: center; font: 700 14px/20px var(--font); font-variant-numeric: tabular-nums; }
+.toc { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.toc a { display: flex; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: 8px;
+  color: var(--text); text-decoration: none; font: 14px/20px var(--font); transition: background-color .15s cubic-bezier(0,0,.2,1); }
+.toc a[aria-current="true"] { background: var(--primary-soft); color: var(--on-primary-soft); font-weight: 700; }
+@media (hover: hover) {
+  .doc-bar button:hover:not([aria-expanded="true"]):not([aria-pressed="true"]):not(:disabled),
+  .toc a:hover:not([aria-current="true"]) { background: var(--surface-2); }
+}
+.toc-side { display: none; }
+@media (min-width: 1200px) {
+  .layout { display: grid; grid-template-columns: 224px minmax(0, 57.5rem); justify-content: center; gap: 48px; padding: 0 16px; }
+  .layout > main { margin: 0; padding-left: 0; padding-right: 0; }
+  .toc-side { display: block; position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 64px);
+    overflow-y: auto; padding: 24px 0; }
+  .toc-side .pop-label { padding-left: 16px; }
+  .toc-side .toc { gap: 0; border-left: 1px solid var(--line); }
+  .toc-side .toc a { min-height: 36px; padding: 8px 12px 8px 16px; margin-left: -1px; border-radius: 0 8px 8px 0;
+    border-left: 2px solid transparent; color: var(--muted); }
+  .toc-side .toc a[aria-current="true"] { background: none; color: var(--primary); border-left-color: var(--primary); }
+  .doc-bar .nav-btn { display: none; }
+}
+.pdf-dialog { width: min(400px, calc(100vw - 32px)); padding: 24px; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--surface); color: var(--text); box-shadow: 0 12px 32px rgb(0 0 0 / .24); font: 14px/20px var(--font); }
+.pdf-dialog::backdrop { background: rgb(0 0 0 / .4); }
+.pdf-dialog[open] { display: flex; flex-direction: column; gap: 16px; animation: pop-in .25s cubic-bezier(0,0,.2,1); }
+.pdf-dialog h2 { font: 700 18px/28px var(--font); margin: 0; }
+.pdf-dialog ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.pdf-dialog .note { color: var(--muted); margin: 0; }
+.pdf-dialog label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.pdf-dialog input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
+.pdf-dialog .actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.pdf-dialog button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 80px;
+  padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text);
+  font: 500 14px/20px var(--font); cursor: pointer; }
+.pdf-dialog button.primary { background: var(--primary); border-color: var(--primary); color: var(--surface); }
+.pdf-dialog button:focus-visible, .pdf-dialog input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (hover: hover) { .pdf-dialog button:not(.primary):hover { background: var(--surface-2); } }
+main [id] { scroll-margin-top: 72px; }
+@media (max-width: 40rem) {
+  .bar-title, .bar-sep, .pdf-btn span { display: none; }
+  .bar-section { color: var(--text); font-weight: 700; }
+}
+
+/* ---------- Phone width ---------- */
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.scroll-hint { display: none; }
+@media (max-width: 40rem) {
+  main { gap: 2rem; }
+  h1 { font-size: 1.625rem; }
+  h2 { font-size: 1.25rem; }
+  .scroll-hint { display: block; font-size: 0.75rem; color: var(--muted); }
+}
+
+/* ---------- Document components ---------- */
+main > header { display: flex; flex-direction: column; gap: 0.75rem; }
+.lead { color: var(--muted); max-width: 70ch; }
+section { display: flex; flex-direction: column; gap: 1rem; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1rem; }
+code { font-family: var(--mono); font-size: 0.875rem; background: var(--code-bg); padding: 0 0.25rem; border-radius: 0.25rem; overflow-wrap: anywhere; }
+pre { margin: 0; padding: 0.75rem 1rem; border-radius: 0.5rem; background: var(--code-bg); font: 0.875rem/1.43 var(--mono); overflow-x: auto; }
+.muted { color: var(--muted); }
+.tabular { font-variant-numeric: tabular-nums; }
+.pill { align-self: flex-start; display: inline-block; font-size: 0.75rem; line-height: 1rem; font-weight: 700; padding: 0.25rem 0.5rem; border-radius: 9999px; background: var(--primary-soft); color: var(--on-primary-soft); white-space: nowrap; }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.err { background: var(--err-soft); color: var(--err); }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.neutral { background: var(--surface-2); color: var(--muted); }
+ul, ol { margin: 0; padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.5rem; }
+table { width: 100%; border-collapse: collapse; font-size: 0.875rem; line-height: 1.25rem; }
+th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 700; }
+th, td, td code { overflow-wrap: break-word; }
+.callout { border-radius: 0.75rem; padding: 1rem; background: var(--primary-soft); color: var(--on-primary-soft); display: flex; flex-direction: column; gap: 0.5rem; }
+.callout.warn { background: var(--warn-soft); color: var(--warn); }
+.callout.neutral { background: var(--surface-2); color: var(--text); }
+.callout .label { font-size: 0.75rem; line-height: 1rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.based-on { margin-top: 0.25rem; padding-left: 1rem; border-left: 2px solid var(--line); display: flex; flex-direction: column;
+  gap: 0.25rem; color: var(--muted); font-size: 0.875rem; line-height: 1.25rem; }
+.based-on .label { font-size: 0.75rem; line-height: 1rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.based-on ul { gap: 0.25rem; }
+button { font: 700 0.875rem/1.25rem var(--font); min-height: 2.75rem; padding: 0 1rem; border-radius: 0.5rem; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
+@media (hover: hover) { button:hover { background: var(--surface-2); } }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.toggle-row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.toggle-row button[aria-pressed="true"] { background: var(--primary-soft); color: var(--on-primary-soft); border-color: var(--primary); }
+.search-input { width: min(22rem, 100%); min-height: 2.75rem; padding: 0 0.75rem; border-radius: 0.5rem; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: 0.875rem/1.25rem var(--font); }
+.endpoint-group { display: flex; flex-direction: column; gap: 0.75rem; }
+.endpoint-group[hidden] { display: none; }
+tr[hidden] { display: none; }
+@media (max-width: 40rem) { .card { padding: 1rem; } }
+
+/* Numbered flow diagram */
+svg text { font-family: var(--font); fill: var(--text); }
+.dg .node rect { fill: var(--surface-2); stroke: var(--line); }
+.dg .node.store rect { fill: var(--surface); }
+.dg .node.opt rect { stroke-dasharray: 6 4; stroke: var(--muted); }
+.dg .node .t { font-size: 15px; font-weight: 700; }
+.dg .node .s { font-size: 12px; fill: var(--muted); }
+.dg .wlabel { font-size: 12px; fill: var(--muted); }
+.dg .edge path { stroke: var(--muted); stroke-width: 1.5; fill: none; transition: stroke .15s; }
+.dg .edge.opt path { stroke-dasharray: 6 4; }
+.dg .edge .badge circle { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+.dg .edge .badge text { font-size: 11px; font-weight: 700; fill: var(--text); }
+.dg .edge.cur path { stroke: var(--primary); stroke-width: 2.5; }
+.dg .edge.cur.opt path { stroke: var(--warn); }
+.dg .edge.cur .badge circle { fill: var(--primary); stroke: var(--primary); }
+.dg .edge.cur.opt .badge circle { fill: var(--warn); stroke: var(--warn); }
+.dg .edge.cur .badge text { fill: var(--surface); }
+.dg .edge.cur .wlabel { fill: var(--text); font-weight: 700; }
+.dg .dot { fill: var(--primary); }
+.dg .dot.opt { fill: var(--warn); }
+.order { list-style: none; padding: 0; }
+.order li { position: relative; padding-left: 2.25rem; }
+.order .num { position: absolute; left: 0; top: -1px; width: 1.625rem; height: 1.375rem; border-radius: 9999px; background: var(--primary-soft); color: var(--on-primary-soft); font-size: 0.75rem; line-height: 1.375rem; font-weight: 700; text-align: center; }
+.order .num.opt { background: var(--warn-soft); color: var(--warn); }
+
+/* Demo result */
+.result { border-radius: 0.75rem; padding: 1rem; display: flex; gap: 0.75rem; align-items: flex-start; }
+.result .icon { width: 2rem; height: 2rem; border-radius: 9999px; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--surface); }
+.result.ok { background: var(--ok-soft); color: var(--ok); } .result.ok .icon { background: var(--ok); }
+.result.warn { background: var(--warn-soft); color: var(--warn); } .result.warn .icon { background: var(--warn); }
+
+/* ---------- Scrolling and reduced motion ---------- */
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* ---------- Print and PDF ---------- */
+.print-only { display: none; }
+@media print {
+  :root:root:root { --bg: #ffffff; --surface: #ffffff; --surface-2: #f3eefc; --line: #e4ddf2;
+    --text: #1c1a22; --muted: #5d5868; --primary: #6750a4; --primary-soft: #e9ddff;
+    --on-primary-soft: #4f378b; --warn: #8a5300; --warn-soft: #ffe2bd; --err: #b3261e;
+    --err-soft: #f9dedc; --ok: #1f6b3a; --ok-soft: #d4f1dc; --code-bg: #f1ecf9;
+    color-scheme: light; }
+  @page { margin: 16mm 14mm; }
+  html { font-size: 87.5% !important; }
+  body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .doc-bar, .toc-side, .scroll-hint, .h-anchor, .no-print { display: none !important; }
+  .print-only { display: block; }
+  .layout { display: block; padding: 0; }
+  main { max-width: none; margin: 0; padding: 0; gap: 2rem; }
+  .scroll { overflow: visible; }
+  .scroll > svg { min-width: 0 !important; }
+  .endpoint-group[hidden], tr[hidden] { display: revert !important; }
+  h2, h3 { break-after: avoid; }
+  .card, .callout, .based-on, tr, svg, li { break-inside: avoid; }
+  main a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.75rem; color: var(--muted); }
+  .dg .dot { display: none; }
+  .dg .edge.cur path, .dg .edge.cur.opt path { stroke: var(--muted); stroke-width: 1.5; }
+  .dg .edge.cur .badge circle, .dg .edge.cur.opt .badge circle { fill: var(--surface); stroke: var(--muted); }
+  .dg .edge.cur .badge text { fill: var(--text); }
+  .dg .edge.cur .wlabel { fill: var(--muted); font-weight: 400; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+.print-meta { max-width: none; font-size: 0.75rem; line-height: 1rem; color: var(--muted); padding-bottom: 0.5rem; border-bottom: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<header class="doc-bar">
+  <div class="bar-inner">
+    <button type="button" class="nav-btn" aria-expanded="false" aria-controls="docNav">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Contents</span></button>
+    <p class="bar-where" aria-hidden="true"><span class="bar-title"></span><span class="bar-sep">/</span><span class="bar-section"></span></p>
+    <button type="button" class="pdf-btn" aria-label="Save as PDF" title="Save as PDF: in the print window, choose Save as PDF">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>PDF</span></button>
+    <button type="button" class="set-btn" aria-expanded="false" aria-controls="docSettings" aria-label="Display settings" title="Display settings">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19 7.5 5h1L14 19M4.2 14h7.6M15 19l3.5-9h.5l3.5 9M16 16.5h5.5"/></svg></button>
+    <nav class="pop pop-contents" id="docNav" aria-label="Contents" hidden><ol class="toc"></ol></nav>
+    <div class="pop pop-settings" id="docSettings" role="group" aria-label="Display settings" hidden>
+      <div><p class="pop-label" id="themeLabel">Theme</p>
+        <div class="seg" role="group" aria-labelledby="themeLabel">
+          <button type="button" data-theme-btn="auto" aria-pressed="true" title="Follow the system">Auto</button>
+          <button type="button" data-theme-btn="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-btn="dark" aria-pressed="false">Dark</button>
+        </div></div>
+      <div><p class="pop-label" id="sizeLabel">Text size</p>
+        <div class="seg" role="group" aria-labelledby="sizeLabel">
+          <button type="button" data-scale-btn="-1" aria-label="Smaller text">A−</button>
+          <span class="size-value" aria-live="polite">100 %</span>
+          <button type="button" data-scale-btn="1" aria-label="Larger text">A+</button>
+        </div></div>
+    </div>
+  </div>
+  <div class="bar-progress" aria-hidden="true"></div>
+</header>
+<dialog class="pdf-dialog" aria-labelledby="pdfTitle">
+  <h2 id="pdfTitle">Save this page as a PDF</h2>
+  <ol>
+    <li>Click <b>Open print window</b>.</li>
+    <li>In <b>Printer</b> or <b>Destination</b>, select <b>Save as PDF</b>.</li>
+    <li>Click <b>Save</b>.</li>
+  </ol>
+  <p class="note">In Safari, click <b>PDF</b> at the bottom left, then <b>Save as PDF</b>.</p>
+  <label><input type="checkbox" class="pdf-skip"> Do not show this again</label>
+  <div class="actions">
+    <button type="button" value="cancel">Cancel</button>
+    <button type="button" class="primary" value="print">Open print window</button>
+  </div>
+</dialog>
+<div class="layout">
+<aside class="toc-side"><nav aria-label="Contents"><p class="pop-label">On this page</p><ol class="toc"></ol></nav></aside>
+<main>
+
+<header>
+  <span class="pill">Backend · REST API</span>
+  <h1>Backend API endpoints reference</h1>
+  <p class="lead">This page lists every HTTP endpoint exposed by the Developer Activity Dashboard backend. It also explains authentication, shared reporting filters, and error responses.</p>
+  <div class="based-on">
+    <span class="label">Based on</span>
+    <ul>
+      <li><code>backend/docs/endpoints.md</code> and routers in <code>backend/app/api/v1/</code> at commit <code>9be9026</code> on branch <code>develop</code> (2 December 2026).</li>
+      <li>This page does not cover background sync worker internals (see <code>how-sync-worker-works.html</code>) or React frontend state.</li>
+      <li>Automated tests verified all endpoint groups against SQLite (16 passing tests in <code>pytest</code>).</li>
+    </ul>
+  </div>
+</header>
+
+<section id="key-points">
+  <h2>1. Key points</h2>
+  <ul>
+    <li>All versioned REST endpoints live under the base prefix <code>/api/v1</code>.</li>
+    <li>Interactive OpenAPI docs live at <code>GET /scalar</code> (Scalar UI), <code>GET /docs</code> (Swagger UI), and <code>GET /openapi.json</code>.</li>
+    <li>All endpoints require a JWT bearer token or <code>access_token</code> cookie, except <code>GET /api/v1/healthz</code>, <code>POST /api/v1/auth/login</code>, and documentation routes.</li>
+    <li>Endpoints marked <b>Admin</b> require the <code>admin</code> role. A viewer receives HTTP <code>403</code>.</li>
+    <li>Analytics and commit endpoints read only from the local database. They never call GitLab on page load.</li>
+  </ul>
+</section>
+
+<section id="terms">
+  <h2>2. Terms</h2>
+  <p>This page uses each term below with one meaning only.</p>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Term</th><th>Meaning</th><th>In the code</th></tr></thead>
+      <tbody>
+        <tr><td><b>Client</b></td><td>The React frontend, script, or Scalar UI that sends HTTP requests.</td><td><code>Authorization: Bearer</code></td></tr>
+        <tr><td><b>API</b></td><td>The FastAPI application that validates requests and serves JSON or CSV responses.</td><td><code>app/main.py</code></td></tr>
+        <tr><td><b>Database</b></td><td>The configured SQLite or PostgreSQL store that holds users, projects, commits, and sync state.</td><td><code>DATABASE_URL</code></td></tr>
+        <tr><td><b>User</b></td><td>Any authenticated caller with an active account (<code>viewer</code> or <code>admin</code> role).</td><td><code>CurrentUser</code></td></tr>
+        <tr><td><b>Admin</b></td><td>An authenticated caller whose account holds the <code>admin</code> role.</td><td><code>CurrentAdmin</code></td></tr>
+        <tr><td><b>Filter scope</b></td><td>The validated date range, developer list, and project list shared by all report and commit endpoints.</td><td><code>ReportFilterScope</code></td></tr>
+        <tr><td><b>Write-only credential</b></td><td>A GitLab access token accepted on create or update, encrypted at rest, and never returned in responses.</td><td><code>CredentialCipher</code></td></tr>
+        <tr><td><b>Error envelope</b></td><td>The standard JSON object returned on every domain or validation failure.</td><td><code>error.code</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+<section id="flow">
+  <h2>3. Request flow</h2>
+  <p>The API handles report queries directly against the database. Only admin connection tests and repository discovery contact GitLab.</p>
+  <div class="card">
+    <div class="scroll">
+      <svg class="dg" id="flowSvg" viewBox="0 0 920 340" width="100%" style="min-width:42rem" role="img"
+        aria-label="API request flow. Arrow 1: the client sends an HTTP request with a bearer token to the API. Arrow 2: the API authenticates the caller and queries or updates the database. Optional arrow 2b: for admin test or project discovery endpoints only, the API calls GitLab. Arrow 3: the database returns rows or SQL aggregates to the API. Arrow 4: the API returns JSON or CSV to the client."></svg>
+    </div>
+    <p class="scroll-hint">Swipe sideways to see all of it.</p>
+    <div class="grid2 small">
+      <div><span class="pill">The order of the calls</span>
+        <ol class="order" style="margin-top:0.5rem">
+          <li><span class="num">1</span>The client sends an HTTP request with a bearer token or <code>access_token</code> cookie to the API.</li>
+          <li><span class="num">2</span>The API validates permissions and runs SQL queries or writes against the database.</li>
+          <li><span class="num">3</span>The database returns catalog rows, commit records, or SQL aggregates.</li>
+          <li><span class="num">4</span>The API returns a JSON payload, a CSV download, or a structured error envelope.</li>
+        </ol>
+      </div>
+      <div><span class="pill warn">Only sometimes (dashed)</span>
+        <ol class="order" style="margin-top:0.5rem">
+          <li><span class="num opt">2b</span>The API calls GitLab only for <code>POST /api/v1/integrations/gitlab/{connection_id}/test</code> and <code>GET /api/v1/integrations/gitlab/{connection_id}/projects</code>.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="procedures">
+  <h2>4. Authentication and quick procedures</h2>
+  <div class="callout">
+    <span class="label">Before you start</span>
+    <ul class="small">
+      <li>Start the API server with <code>uv --directory backend run uvicorn app.main:app --reload --port 8000</code>.</li>
+      <li>Ensure database migrations and seed data exist so an admin account is present.</li>
+    </ul>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>To sign in and call a protected endpoint</h3>
+      <ol class="small">
+        <li>Send <code>POST /api/v1/auth/login</code> with <code>email</code> and <code>password</code>.</li>
+        <li>Copy the <code>access_token</code> field from the JSON response.</li>
+        <li>Send <code>Authorization: Bearer &lt;access_token&gt;</code> on subsequent requests.</li>
+        <li>Call <code>GET /api/v1/me</code> to confirm the active user and role.</li>
+      </ol>
+      <p class="small muted">The <code>email</code> field accepts either the account email address or the username.</p>
+    </div>
+    <div class="card">
+      <h3>To explore endpoints in Scalar UI</h3>
+      <ol class="small">
+        <li>Open <code>http://localhost:8000/scalar</code> in a browser.</li>
+        <li>Open <code>POST /api/v1/auth/login</code> and submit your credentials.</li>
+        <li>Paste the returned token into the Scalar Bearer authentication box.</li>
+        <li>Run any endpoint directly from the browser.</li>
+      </ol>
+      <p class="small muted">Scalar persists your bearer token across reloads. Set <code>ENABLE_SCALAR_DOCS=false</code> to disable <code>GET /scalar</code>.</p>
+    </div>
+  </div>
+  <div class="callout warn">
+    <span class="label">Cautions</span>
+    <ul class="small">
+      <li>GitLab access tokens are write-only. A blank or omitted <code>access_token</code> on <code>PATCH</code> keeps the existing credential.</li>
+      <li>Deleting a tracked project cascades to all commits, branches, sync state, and sync runs for that project.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="filters">
+  <h2>5. Common reporting query parameters</h2>
+  <p>Five endpoints share one filter parser: <code>/analytics/summary</code>, <code>/analytics/breakdown</code>, <code>/analytics/daily</code>, <code>/commits</code>, and <code>/commits/export.csv</code>.</p>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Parameter</th><th>Type</th><th>Rule</th></tr></thead>
+      <tbody>
+        <tr><td><code>from</code></td><td><code>YYYY-MM-DD</code></td><td>Inclusive local start date in <code>REPORTING_TIMEZONE</code>. Defaults to <code>to - 6 days</code>.</td></tr>
+        <tr><td><code>to</code></td><td><code>YYYY-MM-DD</code></td><td>Inclusive local end date in <code>REPORTING_TIMEZONE</code>. Defaults to today.</td></tr>
+        <tr><td><code>developer_ids</code></td><td>Comma-separated UUIDs</td><td>Omitted selects all active developers. An empty string (<code>developer_ids=</code>) selects zero developers and yields zero totals.</td></tr>
+        <tr><td><code>project_ids</code></td><td>Comma-separated UUIDs</td><td>Omitted selects all active projects. An empty string (<code>project_ids=</code>) selects zero projects and yields zero totals.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+  <div class="callout">
+    <span class="label">Rule</span>
+    <ul>
+      <li>Omitting <code>developer_ids</code> or <code>project_ids</code> includes all active records.</li>
+      <li>Passing an explicit empty value (<code>developer_ids=</code> or <code>project_ids=</code>) returns zero totals and empty lists, never unrestricted data.</li>
+      <li>Dates convert to a half-open UTC interval from local midnight on <code>from</code> to local midnight on <code>to + 1 day</code>.</li>
+    </ul>
+  </div>
+  <div class="card no-print">
+    <h3>Try it: test omitted vs empty filter parameters</h3>
+    <div class="grid2">
+      <div>
+        <p class="small muted" style="margin-bottom:0.5rem"><code>developer_ids</code> query parameter</p>
+        <div class="toggle-row" role="group" aria-label="developer_ids mode">
+          <button type="button" data-dev="omitted" aria-pressed="true">Omitted</button>
+          <button type="button" data-dev="empty" aria-pressed="false">Empty (<code>""</code>)</button>
+          <button type="button" data-dev="subset" aria-pressed="false">2 UUIDs</button>
+        </div>
+      </div>
+      <div>
+        <p class="small muted" style="margin-bottom:0.5rem"><code>project_ids</code> query parameter</p>
+        <div class="toggle-row" role="group" aria-label="project_ids mode">
+          <button type="button" data-proj="omitted" aria-pressed="true">Omitted</button>
+          <button type="button" data-proj="empty" aria-pressed="false">Empty (<code>""</code>)</button>
+          <button type="button" data-proj="subset" aria-pressed="false">1 UUID</button>
+        </div>
+      </div>
+    </div>
+    <pre id="filterUrl" class="tabular"></pre>
+    <div class="result" id="filterResult" aria-live="polite">
+      <span class="icon" id="filterIcon"></span>
+      <div>
+        <div style="font-weight:700" id="filterHead"></div>
+        <div class="small" id="filterBody"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="catalog">
+  <h2>6. Endpoint catalog</h2>
+  <p>Every endpoint implemented under <code>backend/app/api/v1/</code> and <code>backend/app/main.py</code> appears below.</p>
+  <div class="card no-print" style="gap:0.75rem">
+    <div class="toggle-row" role="group" aria-label="Filter endpoints by access level">
+      <button type="button" data-auth-filter="all" aria-pressed="true">All (34)</button>
+      <button type="button" data-auth-filter="Public" aria-pressed="false">Public</button>
+      <button type="button" data-auth-filter="User" aria-pressed="false">User</button>
+      <button type="button" data-auth-filter="Admin" aria-pressed="false">Admin</button>
+      <input type="search" id="endpointSearch" class="search-input" placeholder="Filter by path, method, or keyword..." aria-label="Filter endpoints">
+    </div>
+    <p class="small muted tabular" id="endpointCount" aria-live="polite">Showing 34 of 34 endpoints.</p>
+  </div>
+
+  <div class="endpoint-group" data-group="docs">
+    <h3>Documentation and health</h3>
+    <div class="scroll card">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Behavior</th></tr></thead>
+        <tbody>
+          <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/scalar</code></td><td><span class="pill neutral">Public</span></td><td>Serve Scalar interactive OpenAPI reference when <code>ENABLE_SCALAR_DOCS=true</code>.</td></tr>
+          <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/docs</code></td><td><span class="pill neutral">Public</span></td><td>Serve FastAPI Swagger UI documentation.</td></tr>
+          <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/openapi.json</code></td><td><span class="pill neutral">Public</span></td><td>Return the generated OpenAPI 3 JSON schema.</td></tr>
+          <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/api/v1/healthz</code></td><td><span class="pill neutral">Public</span></td><td>Verify service liveness, database connectivity, and reporting timezone.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="endpoint-group" data-group="auth">
+    <h3>Authentication</h3>
+    <div class="scroll card">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Behavior</th></tr></thead>
+        <tbody>
+          <tr data-auth="Public"><td><span class="pill">POST</span></td><td><code>/api/v1/auth/login</code></td><td><span class="pill neutral">Public</span></td><td>Sign in with <code>email</code> (email or username), <code>password</code>, and optional <code>remember_me</code> to obtain a JWT bearer token and user profile.</td></tr>
+          <tr data-auth="User"><td><span class="pill">POST</span></td><td><code>/api/v1/auth/logout</code></td><td><span class="pill ok">User</span></td><td>Sign out and clear any <code>access_token</code> cookie.</td></tr>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/me</code></td><td><span class="pill ok">User</span></td><td>Return the authenticated user's profile (<code>id</code>, <code>email</code>, <code>username</code>, <code>display_name</code>, <code>role</code>, <code>is_active</code>).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="endpoint-group" data-group="integrations">
+    <h3>Integrations (System → Integrations)</h3>
+    <div class="scroll card">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Behavior</th></tr></thead>
+        <tbody>
+          <tr data-auth="Admin"><td><span class="pill ok">GET</span></td><td><code>/api/v1/integrations/providers</code></td><td><span class="pill warn">Admin</span></td><td>Return supported provider cards (starting with GitLab) with <code>configured_count</code>, <code>connected_count</code>, and status.</td></tr>
+          <tr data-auth="Admin"><td><span class="pill ok">GET</span></td><td><code>/api/v1/integrations/gitlab</code></td><td><span class="pill warn">Admin</span></td><td>List configured GitLab connections with status, last verification timestamp, and sanitized last error.</td></tr>
+          <tr data-auth="Admin"><td><span class="pill">POST</span></td><td><code>/api/v1/integrations/gitlab</code></td><td><span class="pill warn">Admin</span></td><td>Create a GitLab connection (<code>name</code>, <code>base_url</code>, write-only <code>access_token</code>, <code>is_active</code>). Returns <code>201</code>.</td></tr>
+          <tr data-auth="Admin"><td><span class="pill warn">PATCH</span></td><td><code>/api/v1/integrations/gitlab/{connection_id}</code></td><td><span class="pill warn">Admin</span></td><td>Update GitLab connection metadata. A blank or omitted <code>access_token</code> keeps the stored credential.</td></tr>
+          <tr data-auth="Admin"><td><span class="pill err">DELETE</span></td><td><code>/api/v1/integrations/gitlab/{connection_id}</code></td><td><span class="pill warn">Admin</span></td><td>Delete a GitLab connection when no tracked projects reference it (<code>409</code> if linked). Returns <code>204</code>.</td></tr>
+          <tr data-auth="Admin"><td><span class="pill">POST</span></td><td><code>/api/v1/integrations/gitlab/{connection_id}/test</code></td><td><span class="pill warn">Admin</span></td><td>Test live GitLab connectivity and read access. Updates stored connection status and <code>last_verified_at</code>.</td></tr>
+          <tr data-auth="Admin"><td><span class="pill ok">GET</span></td><td><code>/api/v1/integrations/gitlab/{connection_id}/projects</code></td><td><span class="pill warn">Admin</span></td><td>Discover accessible GitLab repositories (optional <code>?search=</code>) and flag repositories already tracked in <code>projects</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="endpoint-group" data-group="developers">
+    <h3>Developers and identities</h3>
+    <div class="scroll card">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Behavior</th></tr></thead>
+        <tbody>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/developers</code></td><td><span class="pill ok">User</span></td><td>List active developers (<code>?include_inactive=true</code> for all) with <code>initials</code>, <code>role</code>, <code>color</code>, <code>avatar_color</code>, and <code>identities</code>.</td></tr>
+          <tr data-auth="Admin"><td><span class="pill ok">GET</span></td><td><code>/api/v1/developers/unmapped-authors</code></td><td><span class="pill warn">Admin</span></td><td>List distinct unmapped Git commit authors (<code>developer_id IS NULL</code>) with commit counts and latest timestamp.</td></tr>
+          <tr data-auth="Admin"><td><span class="pill">POST</span></td><td><code>/api/v1/developers</code></td><td><span class="pill warn">Admin</span></td><td>Create a developer with optional initial <code>emails</code> aliases and backfill attribution on matching commits. Returns <code>201</code>.</td></tr>
+          <tr data-auth="Admin"><td><span class="pill warn">PATCH</span></td><td><code>/api/v1/developers/{developer_id}</code></td><td><span class="pill warn">Admin</span></td><td>Update developer metadata (<code>display_name</code>, <code>role</code>, <code>color</code>, <code>avatar_color</code>, <code>is_active</code>).</td></tr>
+          <tr data-auth="Admin"><td><span class="pill err">DELETE</span></td><td><code>/api/v1/developers/{developer_id}</code></td><td><span class="pill warn">Admin</span></td><td>Delete a developer and its identities. Returns <code>409</code> if commits are linked unless <code>?force=true</code> is passed. Returns <code>204</code>.</td></tr>
+          <tr data-auth="Admin"><td><span class="pill">POST</span></td><td><code>/api/v1/developers/{developer_id}/identities</code></td><td><span class="pill warn">Admin</span></td><td>Add a normalized email alias (and optional <code>gitlab_user_id</code>) and retroactively attribute matching commits. Returns <code>201</code>.</td></tr>
+          <tr data-auth="Admin"><td><span class="pill err">DELETE</span></td><td><code>/api/v1/developers/{developer_id}/identities/{identity_id}</code></td><td><span class="pill warn">Admin</span></td><td>Delete an identity alias and clear attribution on commits with that email. Returns <code>204</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="endpoint-group" data-group="projects">
+    <h3>Projects</h3>
+    <div class="scroll card">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Behavior</th></tr></thead>
+        <tbody>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/projects</code></td><td><span class="pill ok">User</span></td><td>List active tracked projects (<code>?include_inactive=true</code> for all) with repository path, <code>web_url</code>, and chart colour.</td></tr>
+          <tr data-auth="Admin"><td><span class="pill">POST</span></td><td><code>/api/v1/projects</code></td><td><span class="pill warn">Admin</span></td><td>Register a GitLab repository under an existing connection and create its initial sync state. Returns <code>201</code>.</td></tr>
+          <tr data-auth="Admin"><td><span class="pill warn">PATCH</span></td><td><code>/api/v1/projects/{project_id}</code></td><td><span class="pill warn">Admin</span></td><td>Update tracked project metadata (<code>name</code>, <code>description</code>, <code>default_branch</code>, <code>color</code>, <code>is_active</code>).</td></tr>
+          <tr data-auth="Admin"><td><span class="pill err">DELETE</span></td><td><code>/api/v1/projects/{project_id}</code></td><td><span class="pill warn">Admin</span></td><td>Delete a tracked project and cascade-delete its ingested commits and sync history. Returns <code>204</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="endpoint-group" data-group="analytics">
+    <h3>Analytics</h3>
+    <div class="scroll card">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Behavior</th></tr></thead>
+        <tbody>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/summary</code></td><td><span class="pill ok">User</span></td><td>Return overall KPI totals (<code>added</code>, <code>removed</code>, <code>total_lines</code>, <code>commits</code>, <code>active_projects</code>, <code>active_developers</code>), per-developer rollups with <code>contribution_percent</code>, per-project rollups, and <code>data_as_of</code>.</td></tr>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/breakdown</code></td><td><span class="pill ok">User</span></td><td>Return the canonical <code>(project_id, developer_id)</code> matrix for stacked bar charts.</td></tr>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/daily</code></td><td><span class="pill ok">User</span></td><td>Return daily stacked buckets (<code>?stack_by=developer|project</code>) with every date in <code>[from, to]</code> zero-filled and weekday labels (<code>Mon</code>–<code>Sun</code>).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="endpoint-group" data-group="commits">
+    <h3>Commits and CSV export</h3>
+    <div class="scroll card">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Behavior</th></tr></thead>
+        <tbody>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/commits</code></td><td><span class="pill ok">User</span></td><td>Return a filtered, searchable (<code>?q=</code>), paginated (<code>?page=1&amp;page_size=12</code>, max 100) commit list sorted by <code>committed_at DESC, sha ASC</code>.</td></tr>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/projects/{project_id}/commits/{sha}</code></td><td><span class="pill ok">User</span></td><td>Return full metadata for one commit, including full message, author fields, branch list, and line statistics.</td></tr>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/commits/export.csv</code></td><td><span class="pill ok">User</span></td><td>Export all matching commits as UTF-8 CSV with spreadsheet formula sanitization (<code>Date,Time,Project,Repository,Developer,Commit,Message,Branches,Lines added,Lines removed,Total lines</code>).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="endpoint-group" data-group="sync">
+    <h3>Sync management</h3>
+    <div class="scroll card">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Behavior</th></tr></thead>
+        <tbody>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/sync/status</code></td><td><span class="pill ok">User</span></td><td>Return per-project sync health, <code>last_success_at</code>, <code>watermark_at</code>, and latest run status or error.</td></tr>
+          <tr data-auth="Admin"><td><span class="pill">POST</span></td><td><code>/api/v1/sync/runs</code></td><td><span class="pill warn">Admin</span></td><td>Queue manual or backfill sync runs (<code>project_ids</code>, optional <code>window_from</code>/<code>window_to</code>, <code>trigger</code>) for the worker. Returns <code>202</code>.</td></tr>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/sync/runs/{run_id}</code></td><td><span class="pill ok">User</span></td><td>Poll execution status, commit counters, and sanitized error details for one sync run.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+<section id="errors">
+  <h2>7. Error envelope and status codes</h2>
+  <p>Every domain error and validation error returns this JSON envelope.</p>
+  <div class="card">
+<pre>{
+  "error": {
+    "code": "validation_error",
+    "message": "Human-readable description",
+    "details": {}
+  }
+}</pre>
+  </div>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Condition</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>Read or update succeeds.</td><td><span class="pill ok">200 OK</span> Returns the JSON payload or CSV file.</td></tr>
+        <tr><td>Create resource succeeds (connection, developer, identity, project).</td><td><span class="pill ok">201 Created</span> Returns the created resource.</td></tr>
+        <tr><td>Manual sync run queued.</td><td><span class="pill ok">202 Accepted</span> Returns queued <code>SyncRun</code> records for polling.</td></tr>
+        <tr><td>Delete succeeds.</td><td><span class="pill ok">204 No Content</span> Returns an empty body.</td></tr>
+        <tr><td>Token is missing, invalid, or expired.</td><td><span class="pill err">401 Unauthorized</span> Error code <code>unauthorized</code> or <code>invalid_credentials</code>.</td></tr>
+        <tr><td>A non-admin user calls an Admin endpoint.</td><td><span class="pill err">403 Forbidden</span> Error code <code>forbidden</code>.</td></tr>
+        <tr><td>Requested resource does not exist.</td><td><span class="pill err">404 Not Found</span> Error code <code>not_found</code>.</td></tr>
+        <tr><td>Duplicate alias/URL, deleting a developer with commits (no <code>force=true</code>), or deleting a connection with linked projects.</td><td><span class="pill warn">409 Conflict</span> Error code <code>conflict</code>, <code>duplicate_connection</code>, <code>developer_has_commits</code>, or <code>connection_in_use</code>.</td></tr>
+        <tr><td>Invalid UUID, <code>from &gt; to</code>, range above <code>MAX_REPORT_DAYS</code>, or schema mismatch.</td><td><span class="pill warn">422 Unprocessable</span> Error code <code>validation_error</code>, <code>invalid_uuid</code>, or <code>invalid_date_range</code>.</td></tr>
+        <tr><td>GitLab returns an upstream HTTP or transport failure during test or discovery.</td><td><span class="pill err">502 Bad Gateway</span> Error code <code>gitlab_auth_error</code>, <code>gitlab_http_error</code>, or <code>gitlab_transport_error</code>.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+<section id="sources">
+  <h2>8. Sources</h2>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Content</th><th>Source</th></tr></thead>
+      <tbody>
+        <tr><td>Markdown source of truth for this page</td><td><code>backend/docs/endpoints.md</code></td></tr>
+        <tr><td>FastAPI app factory and Scalar route registration</td><td><code>backend/app/main.py</code></td></tr>
+        <tr><td>API v1 router aggregation and shared dependencies</td><td><code>backend/app/api/router.py</code>, <code>backend/app/api/deps.py</code></td></tr>
+        <tr><td>Resource route handlers</td><td><code>backend/app/api/v1/{health,auth,integrations,developers,projects,analytics,commits,sync}.py</code></td></tr>
+        <tr><td>Shared report filter parser</td><td><code>backend/app/domains/analytics/filters.py</code></td></tr>
+        <tr><td>Structured error envelope and exception handlers</td><td><code>backend/app/core/exceptions.py</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+</main>
+</div>
+<script>
+(() => {
+  // ---------- Overview flow diagram ----------
+  const NS = 'http://www.w3.org/2000/svg';
+  const NODES = {
+    client: { x: 20,  y: 110, w: 175, h: 110, t: 'Client',   s: 'React / Scalar / CLI' },
+    api:    { x: 345, y: 110, w: 190, h: 110, t: 'API',      s: 'FastAPI (/api/v1)' },
+    db:     { x: 690, y: 30,  w: 205, h: 110, t: 'Database', store: true },
+    gitlab: { x: 690, y: 200, w: 205, h: 110, t: 'GitLab',   s: 'Admin test & discovery', opt: true },
+  };
+  const EDGES = [
+    { id: '1',  d: 'M195 142 H342', b: [268, 142], l: ['HTTP + Bearer token', 268, 124, 'middle'] },
+    { id: '2',  d: 'M535 135 L687 78', b: [611, 106], l: ['query / write', 606, 86, 'middle'] },
+    { id: '2b', d: 'M535 190 L687 248', b: [611, 219], l: ['test / discover', 606, 250, 'middle'], opt: true },
+    { id: '3',  d: 'M690 112 L538 164', b: [614, 138], l: ['rows / aggregates', 622, 160, 'middle'] },
+    { id: '4',  d: 'M345 188 H198', b: [272, 188], l: ['JSON / CSV', 272, 214, 'middle'] },
+  ];
+
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const el = (tag, attrs, parent) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (parent) parent.append(n);
+    return n;
+  };
+  const txt = (parent, cls, x, y, s, anchor = 'middle') => {
+    const t = el('text', { class: cls, x, y, 'text-anchor': anchor }, parent); t.textContent = s; return t;
+  };
+  const draw = (svg, uid) => {
+    const defs = el('defs', {}, svg);
+    for (const [name, color] of [['m', 'var(--muted)'], ['p', 'var(--primary)'], ['w', 'var(--warn)']]) {
+      const mk = el('marker', { id: `${uid}-${name}`, viewBox: '0 0 8 8', refX: 8, refY: 4, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto' }, defs);
+      el('path', { d: 'M0 0 L8 4 L0 8 z', style: `fill:${color}` }, mk);
+    }
+    const m = { uid, nodes: {}, edges: {}, raf: 0 };
+    for (const [id, n] of Object.entries(NODES)) {
+      const g = el('g', { class: `node${n.store ? ' store' : ''}${n.opt ? ' opt' : ''}` }, svg);
+      el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: n.store ? 10 : 12 }, g);
+      const cx = n.x + n.w / 2;
+      txt(g, 't', cx, n.y + n.h / 2 - 2, n.t);
+      txt(g, 's', cx, n.y + n.h / 2 + 18, n.store ? 'SQLite or PostgreSQL' : n.s);
+      m.nodes[id] = g;
+    }
+    m.dot = el('circle', { class: 'dot', r: 6, cx: -20, cy: -20 }, svg);
+    for (const e of EDGES) {
+      const g = el('g', { class: `edge${e.opt ? ' opt' : ''}` }, svg);
+      const path = el('path', { d: e.d, 'marker-end': `url(#${uid}-m)` }, g);
+      txt(g, 'wlabel', e.l[1], e.l[2], e.l[0], e.l[3]);
+      const b = el('g', { class: 'badge' }, g);
+      el('circle', { cx: e.b[0], cy: e.b[1], r: 11 }, b);
+      txt(b, '', e.b[0], e.b[1] + 4, e.id);
+      m.edges[e.id] = { g, path, opt: !!e.opt };
+    }
+    return m;
+  };
+  const setCur = (m, id, on) => {
+    const e = m.edges[id];
+    e.g.classList.toggle('cur', on);
+    e.path.setAttribute('marker-end', `url(#${m.uid}-${on ? (e.opt ? 'w' : 'p') : 'm'})`);
+  };
+  const run = (m, ids) => {
+    cancelAnimationFrame(m.raf);
+    m.dot.style.opacity = 0;
+    if (reduceMotion) { ids.forEach((id) => setCur(m, id, true)); return; }
+    const DUR = 900, GAP = 250, PAUSE = 900;
+    let i = 0, start = null;
+    const frame = (ts) => {
+      if (start === null) { start = ts; Object.keys(m.edges).forEach((id) => setCur(m, id, id === ids[i])); }
+      const e = m.edges[ids[i]], t = (ts - start) / DUR;
+      if (t <= 1) {
+        const k = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        const p = e.path.getPointAtLength(e.path.getTotalLength() * k);
+        m.dot.setAttribute('cx', p.x); m.dot.setAttribute('cy', p.y);
+        m.dot.classList.toggle('opt', e.opt);
+        m.dot.style.opacity = 1;
+      } else {
+        m.dot.style.opacity = 0;
+        if (ts - start > DUR + (i === ids.length - 1 ? PAUSE : GAP)) { i = (i + 1) % ids.length; start = null; }
+      }
+      m.raf = requestAnimationFrame(frame);
+    };
+    m.raf = requestAnimationFrame(frame);
+  };
+  run(draw(document.getElementById('flowSvg'), 'f'), EDGES.map((e) => e.id));
+
+  // ---------- Interactive filter scope demo (mirrors app/domains/analytics/filters.py) ----------
+  let devMode = 'omitted', projMode = 'omitted';
+  const devBtns = document.querySelectorAll('[data-dev]');
+  const projBtns = document.querySelectorAll('[data-proj]');
+  const updateFilterDemo = () => {
+    devBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.dev === devMode)));
+    projBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.proj === projMode)));
+    const params = ['from=2026-11-26', 'to=2026-12-02'];
+    if (devMode === 'empty') params.push('developer_ids=');
+    if (devMode === 'subset') params.push('developer_ids=11111111-...-1111,22222222-...-2222');
+    if (projMode === 'empty') params.push('project_ids=');
+    if (projMode === 'subset') params.push('project_ids=3bf10972-...-c20a');
+    document.getElementById('filterUrl').textContent = 'GET /api/v1/analytics/summary?' + params.join('&');
+
+    const empty = devMode === 'empty' || projMode === 'empty';
+    const cls = empty ? 'warn' : 'ok';
+    const icon = empty ? '0' : '✓';
+    const head = empty
+      ? 'Explicit empty selection: API returns zero totals and empty lists'
+      : 'Active filter scope: API aggregates matching commits in SQL';
+    const devText = devMode === 'omitted' ? 'all active developers' : devMode === 'empty' ? 'zero developers' : '2 selected developers';
+    const projText = projMode === 'omitted' ? 'all active projects' : projMode === 'empty' ? 'zero projects' : '1 selected project';
+    const body = empty
+      ? `Scope resolves to ${devText} and ${projText}. The API does not treat an empty parameter as All.`
+      : `Scope resolves to ${devText} across ${projText} for 2026-11-26 through 2026-12-02 in REPORTING_TIMEZONE.`;
+
+    document.getElementById('filterResult').className = 'result ' + cls;
+    document.getElementById('filterIcon').textContent = icon;
+    document.getElementById('filterHead').textContent = head;
+    document.getElementById('filterBody').textContent = body;
+  };
+  devBtns.forEach((b) => b.addEventListener('click', () => { devMode = b.dataset.dev; updateFilterDemo(); }));
+  projBtns.forEach((b) => b.addEventListener('click', () => { projMode = b.dataset.proj; updateFilterDemo(); }));
+  updateFilterDemo();
+
+  // ---------- Endpoint catalog filter & search ----------
+  let authFilter = 'all';
+  const authBtns = document.querySelectorAll('[data-auth-filter]');
+  const searchInput = document.getElementById('endpointSearch');
+  const groups = document.querySelectorAll('.endpoint-group');
+  const rows = document.querySelectorAll('.endpoint-group tbody tr');
+  const countEl = document.getElementById('endpointCount');
+  const filterCatalog = () => {
+    const q = searchInput.value.trim().toLowerCase();
+    authBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.authFilter === authFilter)));
+    let shown = 0;
+    groups.forEach((g) => {
+      let groupShown = 0;
+      g.querySelectorAll('tbody tr').forEach((tr) => {
+        const matchAuth = authFilter === 'all' || tr.dataset.auth === authFilter;
+        const matchQuery = !q || tr.textContent.toLowerCase().includes(q);
+        const visible = matchAuth && matchQuery;
+        tr.hidden = !visible;
+        if (visible) { groupShown++; shown++; }
+      });
+      g.hidden = groupShown === 0;
+    });
+    countEl.textContent = `Showing ${shown} of ${rows.length} endpoints.`;
+  };
+  authBtns.forEach((b) => b.addEventListener('click', () => { authFilter = b.dataset.authFilter; filterCatalog(); }));
+  searchInput.addEventListener('input', filterCatalog);
+  filterCatalog();
+})();
+</script>
+<script>
+(function () {
+  var d = document.documentElement;
+  var save = function (k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+
+  var themeBtns = document.querySelectorAll('[data-theme-btn]');
+  var showTheme = function () {
+    var cur = d.getAttribute('data-theme') || 'auto';
+    themeBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeBtn === cur)); });
+  };
+  themeBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = b.dataset.themeBtn;
+      if (t === 'auto') d.removeAttribute('data-theme'); else d.setAttribute('data-theme', t);
+      save('doc-theme', t === 'auto' ? null : t);
+      showTheme();
+    });
+  });
+  showTheme();
+
+  var STEPS = [0.875, 1, 1.125, 1.25, 1.5];
+  var sizeBtns = document.querySelectorAll('[data-scale-btn]'), sizeOut = document.querySelector('.size-value');
+  var scale = function () { return Number(getComputedStyle(d).getPropertyValue('--scale')) || 1; };
+  var showSize = function () {
+    var s = scale(), i = STEPS.indexOf(s);
+    sizeOut.textContent = Math.round(s * 1000) / 10 + ' %';
+    sizeBtns.forEach(function (b) {
+      b.disabled = (b.dataset.scaleBtn === '-1' && i === 0) || (b.dataset.scaleBtn === '1' && i === STEPS.length - 1);
+    });
+  };
+  sizeBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      var i = STEPS.indexOf(scale());
+      if (i < 0) i = 1;
+      var next = STEPS[Math.min(STEPS.length - 1, Math.max(0, i + Number(b.dataset.scaleBtn)))];
+      d.style.setProperty('--scale', next);
+      save('doc-scale', next === 1 ? null : next);
+      showSize();
+    });
+  });
+  showSize();
+
+  var bar = document.querySelector('.doc-bar'), side = document.querySelector('.toc-side');
+  var navBtn = bar.querySelector('.nav-btn'), setBtn = bar.querySelector('.set-btn');
+  var navPop = document.getElementById('docNav'), setPop = document.getElementById('docSettings');
+  var where = bar.querySelector('.bar-where'), whereSection = bar.querySelector('.bar-section');
+  var h1 = document.querySelector('main h1');
+  if (h1) bar.querySelector('.bar-title').textContent = h1.textContent;
+  var sections = Array.prototype.filter.call(document.querySelectorAll('main section[id]'),
+    function (s) { return s.querySelector('h2'); });
+  var titles = sections.map(function (s) { return s.querySelector('h2').textContent.trim(); });
+  var links = [];
+  document.querySelectorAll('.toc').forEach(function (list) {
+    sections.forEach(function (s, i) {
+      var li = document.createElement('li'), a = document.createElement('a');
+      a.href = '#' + s.id; a.textContent = titles[i];
+      li.append(a); list.append(li); links.push(a);
+    });
+  });
+
+  sections.forEach(function (s, i) {
+    var a = document.createElement('a');
+    a.className = 'h-anchor'; a.href = '#' + s.id; a.textContent = '#';
+    a.setAttribute('aria-label', 'Copy the link to ' + titles[i]);
+    a.addEventListener('click', function () {
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(location.href.split('#')[0] + '#' + s.id).then(function () {
+        a.textContent = 'Link copied'; a.classList.add('is-copied');
+        setTimeout(function () { a.textContent = '#'; a.classList.remove('is-copied'); }, 1500);
+      }, function () {});
+    });
+    s.querySelector('h2').append(a);
+  });
+
+  var meta = document.createElement('p');
+  meta.className = 'print-only print-meta';
+  document.querySelector('main').prepend(meta);
+  window.addEventListener('beforeprint', function () {
+    var t = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+    meta.textContent = 'Exported on ' + t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()) +
+      (/^https?:/.test(location.protocol) ? ' from ' + location.href.split('#')[0] : '') + '.';
+  });
+  if (!sections.length) { navBtn.hidden = true; side.hidden = true; }
+
+  var pops = [[navBtn, navPop], [setBtn, setPop]];
+  var setOpen = function (btn, pop, open) {
+    btn.setAttribute('aria-expanded', String(open));
+    pop.hidden = !open;
+    if (!open) return;
+    bar.classList.remove('is-hidden');
+    pops.forEach(function (p) { if (p[1] !== pop) setOpen(p[0], p[1], false); });
+    var cur = pop.querySelector('[aria-current="true"]');
+    if (cur) cur.scrollIntoView({ block: 'nearest' });
+  };
+  var anyOpen = function () { return pops.some(function (p) { return !p[1].hidden; }); };
+  pops.forEach(function (p) { p[0].addEventListener('click', function () { setOpen(p[0], p[1], p[1].hidden); }); });
+  navPop.addEventListener('click', function (e) { if (e.target.closest('a')) setOpen(navBtn, navPop, false); });
+  var pdfDlg = document.querySelector('.pdf-dialog'), pdfSkip = pdfDlg.querySelector('.pdf-skip');
+  var printNow = function () { setTimeout(function () { window.print(); }, 50); };
+  bar.querySelector('.pdf-btn').addEventListener('click', function () {
+    pops.forEach(function (p) { setOpen(p[0], p[1], false); });
+    var skip = false;
+    try { skip = localStorage.getItem('doc-pdf-help') === 'off'; } catch (e) {}
+    if (skip || !pdfDlg.showModal) printNow(); else pdfDlg.showModal();
+  });
+  pdfDlg.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    var r = pdfDlg.getBoundingClientRect();
+    if (e.target === pdfDlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) pdfDlg.close();
+    if (!b) return;
+    pdfDlg.close();
+    if (b.value !== 'print') return;
+    if (pdfSkip.checked) save('doc-pdf-help', 'off');
+    printNow();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    pops.forEach(function (p) { if (!p[1].hidden) { setOpen(p[0], p[1], false); p[0].focus(); } });
+  });
+  document.addEventListener('click', function (e) {
+    if (!bar.contains(e.target)) pops.forEach(function (p) { setOpen(p[0], p[1], false); });
+  });
+
+  var progress = bar.querySelector('.bar-progress'), lastY = window.scrollY, current, ticking = false;
+  var update = function () {
+    ticking = false;
+    var y = window.scrollY, max = d.scrollHeight - window.innerHeight;
+    progress.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, y / max) : 0) + ')';
+    if (Math.abs(y - lastY) >= 6) {
+      if (anyOpen() || y < 80 || y < lastY) bar.classList.remove('is-hidden');
+      else bar.classList.add('is-hidden');
+      lastY = y;
+    }
+    where.classList.toggle('is-past-title', !h1 || h1.getBoundingClientRect().bottom < 56);
+    var vh = window.innerHeight, left = Math.max(0, max - y), line = vh * 0.3, cur = null;
+    if (left < vh) line += (vh - line) * (1 - left / vh);
+    sections.forEach(function (s) { if (s.getBoundingClientRect().top <= line) cur = s; });
+    if (cur === current) return;
+    current = cur;
+    whereSection.textContent = cur ? titles[sections.indexOf(cur)] : '';
+    links.forEach(function (a) { a.setAttribute('aria-current', String(!!cur && a.hash === '#' + cur.id)); });
+    var mark = side.querySelector('[aria-current="true"]');
+    if (mark && getComputedStyle(side).display !== 'none') {
+      var r = mark.getBoundingClientRect(), box = side.getBoundingClientRect();
+      if (r.top < box.top || r.bottom > box.bottom) side.scrollTop += r.top - box.top - box.height / 2;
+    }
+  };
+  window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+  window.addEventListener('resize', update);
+  update();
+})();
+</script>
+</body>
+</html>
