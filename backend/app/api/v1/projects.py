@@ -3,7 +3,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Response, status
 
 from app.api.deps import CurrentAdmin, CurrentUser, DbSession
 from app.domains.projects.schemas import (
@@ -49,3 +49,15 @@ async def update_project(
     """Update tracked project metadata or active state."""
     service = ProjectService(session)
     return await service.update_project(project_id, payload)
+
+
+@router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_project(
+    project_id: uuid.UUID,
+    session: DbSession,
+    _admin: CurrentAdmin,
+) -> Response:
+    """Delete a tracked project along with its ingested commits and sync history."""
+    service = ProjectService(session)
+    await service.delete_project(project_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

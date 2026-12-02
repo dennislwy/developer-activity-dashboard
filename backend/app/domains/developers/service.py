@@ -115,6 +115,25 @@ class DeveloperService:
         assert refreshed is not None
         return to_developer_response(refreshed)
 
+    async def delete_developer(self, developer_id: uuid.UUID, *, force: bool = False) -> None:
+        """Delete a developer, guarding against accidental loss of commit attribution."""
+        developer = await self._repo.get_by_id(developer_id)
+        if developer is None:
+            raise NotFoundError(f"Developer {developer_id} not found")
+
+        linked_commits = await self._repo.count_commits(developer_id)
+        if linked_commits > 0 and not force:
+            raise ConflictError(
+                f"Developer has {linked_commits} linked commit(s); "
+                "pass force=true to unlink commits and delete",
+                code="developer_has_commits",
+            )
+
+        if linked_commits > 0:
+            await self._repo.unlink_commits(developer_id)
+        await self._repo.delete_developer(developer)
+        await self._session.commit()
+
     async def add_identity(
         self,
         developer_id: uuid.UUID,

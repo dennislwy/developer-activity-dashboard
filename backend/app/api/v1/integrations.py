@@ -3,7 +3,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Response, status
 
 from app.api.deps import AppSettings, CurrentAdmin, DbSession, GitLabFactoryDep
 from app.domains.integrations.schemas import (
@@ -73,6 +73,20 @@ async def update_gitlab_connection(
     """Edit a GitLab connection or optionally replace its stored access token."""
     service = IntegrationService(session, settings, client_factory=client_factory)
     return await service.update_gitlab_connection(connection_id, payload)
+
+
+@router.delete("/gitlab/{connection_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_gitlab_connection(
+    connection_id: uuid.UUID,
+    session: DbSession,
+    settings: AppSettings,
+    _admin: CurrentAdmin,
+    client_factory: GitLabFactoryDep,
+) -> Response:
+    """Delete a GitLab connection when no tracked projects are still linked to it."""
+    service = IntegrationService(session, settings, client_factory=client_factory)
+    await service.delete_gitlab_connection(connection_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/gitlab/{connection_id}/test", response_model=GitLabConnectionTestResponse)

@@ -72,3 +72,8 @@ class ProjectRepository:
         self._session.add(ProjectSyncState(project_id=project.id))
         await self._session.flush()
         return project
+
+    async def delete(self, project: Project) -> None:
+        """Delete a tracked project and cascade-delete its commits and sync records."""
+        await self._session.delete(project)
+        await self._session.flush()

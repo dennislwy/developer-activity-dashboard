@@ -64,6 +64,7 @@ GitLab access tokens are **write-only**, encrypted at rest with Fernet, and neve
 | `GET` | `/api/v1/integrations/gitlab` | Admin | List configured GitLab connections with status, last verification timestamp, and sanitized last error. |
 | `POST` | `/api/v1/integrations/gitlab` | Admin | Create a GitLab connection (`name`, `base_url`, write-only `access_token`, `is_active`). Returns `201`. |
 | `PATCH` | `/api/v1/integrations/gitlab/{connection_id}` | Admin | Update GitLab connection metadata; a blank or omitted `access_token` preserves the existing credential. |
+| `DELETE` | `/api/v1/integrations/gitlab/{connection_id}` | Admin | Delete a GitLab connection when no tracked projects reference it (`409` if projects are still linked). Returns `204`. |
 | `POST` | `/api/v1/integrations/gitlab/{connection_id}/test` | Admin | Test live GitLab connectivity and authorized read access; updates stored connection status and `last_verified_at`. |
 | `GET` | `/api/v1/integrations/gitlab/{connection_id}/projects` | Admin | Discover accessible GitLab repositories (optional `?search=`) and flag repositories already tracked in `projects`. |
 
@@ -77,6 +78,7 @@ GitLab access tokens are **write-only**, encrypted at rest with Fernet, and neve
 | `GET` | `/api/v1/developers/unmapped-authors` | Admin | List distinct unmapped Git commit authors (`developer_id IS NULL`) with commit counts and latest commit timestamp. |
 | `POST` | `/api/v1/developers` | Admin | Create a developer with optional initial `emails` aliases and backfill attribution on matching commits. Returns `201`. |
 | `PATCH` | `/api/v1/developers/{developer_id}` | Admin | Update developer metadata (`display_name`, `role`, `color`, `avatar_color`, `is_active`). |
+| `DELETE` | `/api/v1/developers/{developer_id}` | Admin | Delete a developer and its identities (`409` if commits are linked unless `?force=true` is passed to unlink commits). Returns `204`. |
 | `POST` | `/api/v1/developers/{developer_id}/identities` | Admin | Add a normalized email alias (and optional `gitlab_user_id`) and retroactively attribute matching commits. Returns `201`. |
 | `DELETE` | `/api/v1/developers/{developer_id}/identities/{identity_id}` | Admin | Delete an identity alias and clear attribution on commits with that email. Returns `204`. |
 
@@ -89,6 +91,7 @@ GitLab access tokens are **write-only**, encrypted at rest with Fernet, and neve
 | `GET` | `/api/v1/projects` | User | List active tracked projects (`?include_inactive=true` for all) with repository path, `web_url`, and chart colour. |
 | `POST` | `/api/v1/projects` | Admin | Register a GitLab repository under an existing integration connection and initialize its sync state. Returns `201`. |
 | `PATCH` | `/api/v1/projects/{project_id}` | Admin | Update tracked project metadata (`name`, `description`, `default_branch`, `color`, `is_active`). |
+| `DELETE` | `/api/v1/projects/{project_id}` | Admin | Delete a tracked project and cascade-delete its ingested commits and sync history. Returns `204`. |
 
 ---
 

@@ -64,6 +64,19 @@ async def update_developer(
     return await service.update_developer(developer_id, payload)
 
 
+@router.delete("/{developer_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_developer(
+    developer_id: uuid.UUID,
+    session: DbSession,
+    _admin: CurrentAdmin,
+    force: Annotated[bool, Query()] = False,
+) -> Response:
+    """Delete a developer and its email aliases; requires force=true if commits exist."""
+    service = DeveloperService(session)
+    await service.delete_developer(developer_id, force=force)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.post(
     "/{developer_id}/identities",
     response_model=DeveloperIdentityResponse,

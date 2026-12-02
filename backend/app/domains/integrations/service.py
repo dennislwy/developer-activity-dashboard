@@ -172,6 +172,19 @@ class IntegrationService:
         await self._session.refresh(connection)
         return _to_connection_response(connection)
 
+    async def delete_gitlab_connection(self, connection_id: uuid.UUID) -> None:
+        """Delete a GitLab connection when no tracked projects still reference it."""
+        connection = await self._get_gitlab_connection(connection_id)
+        linked_projects = await self._repo.count_linked_projects(connection.id)
+        if linked_projects > 0:
+            raise ConflictError(
+                f"Cannot delete GitLab connection while {linked_projects} project(s) "
+                "still reference it; delete those projects first",
+                code="connection_in_use",
+            )
+        await self._repo.delete(connection)
+        await self._session.commit()
+
     async def test_gitlab_connection(
         self, connection_id: uuid.UUID
     ) -> GitLabConnectionTestResponse:

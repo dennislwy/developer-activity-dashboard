@@ -2,10 +2,11 @@
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domains.integrations.models import IntegrationConnection
+from app.domains.projects.models import Project
 
 
 class IntegrationRepository:
@@ -63,3 +64,13 @@ class IntegrationRepository:
         self._session.add(connection)
         await self._session.flush()
         return connection
+
+    async def count_linked_projects(self, connection_id: uuid.UUID) -> int:
+        """Return the number of tracked projects referencing this connection."""
+        stmt = select(func.count(Project.id)).where(Project.connection_id == connection_id)
+        return int((await self._session.execute(stmt)).scalar_one())
+
+    async def delete(self, connection: IntegrationConnection) -> None:
+        """Delete an integration connection record."""
+        await self._session.delete(connection)
+        await self._session.flush()

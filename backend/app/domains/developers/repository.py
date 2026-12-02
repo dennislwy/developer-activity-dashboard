@@ -106,6 +106,22 @@ class DeveloperRepository:
         await self._session.delete(identity)
         await self._session.flush()
 
+    async def count_commits(self, developer_id: uuid.UUID) -> int:
+        """Return the number of commits currently attributed to a developer."""
+        stmt = select(func.count(Commit.id)).where(Commit.developer_id == developer_id)
+        return int((await self._session.execute(stmt)).scalar_one())
+
+    async def unlink_commits(self, developer_id: uuid.UUID) -> int:
+        """Clear developer attribution on all commits linked to a developer."""
+        stmt = update(Commit).where(Commit.developer_id == developer_id).values(developer_id=None)
+        result = cast(CursorResult[Any], await self._session.execute(stmt))
+        return int(result.rowcount or 0)
+
+    async def delete_developer(self, developer: Developer) -> None:
+        """Delete a developer record (identities cascade automatically)."""
+        await self._session.delete(developer)
+        await self._session.flush()
+
     async def assign_commits_for_email(
         self,
         *,

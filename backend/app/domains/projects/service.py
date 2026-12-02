@@ -84,3 +84,11 @@ class ProjectService:
         await self._session.commit()
         await self._session.refresh(project)
         return ProjectResponse.model_validate(project)
+
+    async def delete_project(self, project_id: uuid.UUID) -> None:
+        """Delete a tracked project and its associated commits and sync history."""
+        project = await self._repo.get_by_id(project_id)
+        if project is None:
+            raise NotFoundError(f"Project {project_id} not found")
+        await self._repo.delete(project)
+        await self._session.commit()
