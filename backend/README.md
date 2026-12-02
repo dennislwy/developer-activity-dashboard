@@ -1,0 +1,76 @@
+# Developer Activity Dashboard — Backend
+
+Async FastAPI REST API and standalone GitLab sync worker supporting both **SQLite (`aiosqlite`)** and **PostgreSQL (`asyncpg`)** through one SQLAlchemy codebase and one Alembic migration history.
+
+## Requirements
+
+- Python `3.14` (see `.python-version`)
+- [uv](https://docs.astral.sh/uv/) package manager
+- Optional: Docker & Docker Compose (for PostgreSQL or containerized deployment)
+
+## Quick Start (SQLite Default)
+
+```powershell
+cd backend
+Copy-Item .env.example .env
+uv sync
+uv run alembic upgrade head
+uv run python -m app.db.seed
+```
+
+Start the API server:
+
+```powershell
+uv run uvicorn app.main:app --reload --port 8000
+```
+
+Start the GitLab sync worker in a separate terminal:
+
+```powershell
+uv run python -m app.worker_main
+```
+
+Interactive API documentation is available at:
+
+- Scalar API Reference: `http://localhost:8000/scalar`
+- Swagger UI: `http://localhost:8000/docs`
+
+See [docs/endpoints.md](docs/endpoints.md) for the full endpoint reference.
+
+## PostgreSQL Setup
+
+Set `DATABASE_URL` in `.env`:
+
+```dotenv
+DATABASE_URL=postgresql+asyncpg://app_user:app_password@localhost:5432/developer_activity
+```
+
+Start a local PostgreSQL container using the optional Compose profile:
+
+```powershell
+docker compose --profile postgres up -d postgres
+uv run alembic upgrade head
+```
+
+## Running Tests & Quality Checks
+
+Run the full test suite against SQLite (`aiosqlite`):
+
+```powershell
+uv run pytest
+```
+
+Run the exact same suite against PostgreSQL (`asyncpg`) as well:
+
+```powershell
+$env:TEST_POSTGRES_URL="postgresql+asyncpg://app_user:app_password@localhost:5432/developer_activity"
+uv run pytest
+```
+
+Run linting, formatting checks, and static type checks:
+
+```powershell
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy app
+```

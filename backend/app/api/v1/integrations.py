@@ -1,0 +1,105 @@
+"""Integration provider catalog and GitLab connection management endpoints."""
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Query, status
+
+from app.api.deps import AppSettings, CurrentAdmin, DbSession, GitLabFactoryDep
+from app.domains.integrations.schemas import (
+    GitLabConnectionCreateRequest,
+    GitLabConnectionListResponse,
+    GitLabConnectionResponse,
+    GitLabConnectionTestResponse,
+    GitLabConnectionUpdateRequest,
+    GitLabDiscoveredProjectListResponse,
+    ProviderListResponse,
+)
+from app.domains.integrations.service import IntegrationService
+
+router = APIRouter(prefix="/integrations", tags=["integrations"])
+
+
+@router.get("/providers", response_model=ProviderListResponse)
+async def list_providers(
+    session: DbSession,
+    settings: AppSettings,
+    _admin: CurrentAdmin,
+    client_factory: GitLabFactoryDep,
+) -> ProviderListResponse:
+    """List supported integration providers and connection counts."""
+    service = IntegrationService(session, settings, client_factory=client_factory)
+    return await service.list_providers()
+
+
+@router.get("/gitlab", response_model=GitLabConnectionListResponse)
+async def list_gitlab_connections(
+    session: DbSession,
+    settings: AppSettings,
+    _admin: CurrentAdmin,
+    client_factory: GitLabFactoryDep,
+) -> GitLabConnectionListResponse:
+    """List configured GitLab connections without returning access tokens."""
+    service = IntegrationService(session, settings, client_factory=client_factory)
+    return await service.list_gitlab_connections()
+
+
+@router.post(
+    "/gitlab",
+    response_model=GitLabConnectionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_gitlab_connection(
+    payload: GitLabConnectionCreateRequest,
+    session: DbSession,
+    settings: AppSettings,
+    _admin: CurrentAdmin,
+    client_factory: GitLabFactoryDep,
+) -> GitLabConnectionResponse:
+    """Create a GitLab connection with an encrypted write-only access token."""
+    service = IntegrationService(session, settings, client_factory=client_factory)
+    return await service.create_gitlab_connection(payload)
+
+
+@router.patch("/gitlab/{connection_id}", response_model=GitLabConnectionResponse)
+async def update_gitlab_connection(
+    connection_id: uuid.UUID,
+    payload: GitLabConnectionUpdateRequest,
+    session: DbSession,
+    settings: AppSettings,
+    _admin: CurrentAdmin,
+    client_factory: GitLabFactoryDep,
+) -> GitLabConnectionResponse:
+    """Edit a GitLab connection or optionally replace its stored access token."""
+    service = IntegrationService(session, settings, client_factory=client_factory)
+    return await service.update_gitlab_connection(connection_id, payload)
+
+
+@router.post("/gitlab/{connection_id}/test", response_model=GitLabConnectionTestResponse)
+async def test_gitlab_connection(
+    connection_id: uuid.UUID,
+    session: DbSession,
+    settings: AppSettings,
+    _admin: CurrentAdmin,
+    client_factory: GitLabFactoryDep,
+) -> GitLabConnectionTestResponse:
+    """Verify GitLab reachability and read permissions for a connection."""
+    service = IntegrationService(session, settings, client_factory=client_factory)
+    return await service.test_gitlab_connection(connection_id)
+
+
+@router.get(
+    "/gitlab/{connection_id}/projects",
+    response_model=GitLabDiscoveredProjectListResponse,
+)
+async def discover_gitlab_projects(
+    connection_id: uuid.UUID,
+    session: DbSession,
+    settings: AppSettings,
+    _admin: CurrentAdmin,
+    client_factory: GitLabFactoryDep,
+    search: Annotated[str | None, Query(max_length=200)] = None,
+) -> GitLabDiscoveredProjectListResponse:
+    """Discover accessible GitLab repositories for tracking selection."""
+    service = IntegrationService(session, settings, client_factory=client_factory)
+    return await service.discover_gitlab_projects(connection_id, search=search)

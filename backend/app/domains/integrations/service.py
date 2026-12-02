@@ -1,0 +1,243 @@
+"""Business logic for provider catalog and GitLab integration management."""
+
+import uuid
+from collections.abc import Callable
+
+import httpx
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.core.exceptions import ConflictError, NotFoundError
+from app.core.logging import redact_secrets
+from app.core.security import CredentialCipher
+from app.db.base import utc_now
+from app.domains.integrations.gitlab.client import GitLabClient
+from app.domains.integrations.models import IntegrationConnection
+from app.domains.integrations.repository import IntegrationRepository
+from app.domains.integrations.schemas import (
+    GitLabConnectionCreateRequest,
+    GitLabConnectionListResponse,
+    GitLabConnectionResponse,
+    GitLabConnectionTestResponse,
+    GitLabConnectionUpdateRequest,
+    GitLabDiscoveredProject,
+    GitLabDiscoveredProjectListResponse,
+    ProviderCardResponse,
+    ProviderListResponse,
+)
+from app.domains.projects.models import Project
+
+GitLabClientFactory = Callable[[IntegrationConnection, str, Settings], GitLabClient]
+
+
+def default_gitlab_client_factory(
+    connection: IntegrationConnection,
+    access_token: str,
+    settings: Settings,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> GitLabClient:
+    """Create a GitLabClient configured from application settings."""
+    return GitLabClient(
+        base_url=connection.base_url,
+        access_token=access_token,
+        timeout_seconds=settings.gitlab_request_timeout_seconds,
+        max_retries=settings.gitlab_max_retries,
+        max_concurrency=settings.gitlab_max_concurrency_per_host,
+        transport=transport,
+    )
+
+
+def _to_connection_response(connection: IntegrationConnection) -> GitLabConnectionResponse:
+    """Serialize an IntegrationConnection without exposing stored credentials."""
+    return GitLabConnectionResponse(
+        id=connection.id,
+        provider=connection.provider,
+        name=connection.name,
+        base_url=connection.base_url,
+        status=connection.status,
+        is_active=connection.is_active,
+        last_verified_at=connection.last_verified_at,
+        last_error=connection.last_error,
+        has_credential=bool(connection.encrypted_credential),
+        created_at=connection.created_at,
+        updated_at=connection.updated_at,
+    )
+
+
+class IntegrationService:
+    """Manages integration providers, encrypted GitLab credentials, and project discovery."""
+
+    def __init__(
+        self,
+        session: AsyncSession,
+        settings: Settings,
+        client_factory: GitLabClientFactory | None = None,
+    ) -> None:
+        self._session = session
+        self._settings = settings
+        self._repo = IntegrationRepository(session)
+        self._cipher = CredentialCipher(settings)
+        self._client_factory = client_factory or default_gitlab_client_factory
+
+    async def list_providers(self) -> ProviderListResponse:
+        """Return supported provider cards with configured and connected counts."""
+        gitlab_connections = await self._repo.list_by_provider("gitlab")
+        configured = len(gitlab_connections)
+        connected = sum(
+            1 for conn in gitlab_connections if conn.is_active and conn.status == "connected"
+        )
+        if configured == 0:
+            status_label = "unconfigured"
+        elif connected > 0:
+            status_label = "connected"
+        else:
+            status_label = "configured"
+
+        return ProviderListResponse(
+            items=[
+                ProviderCardResponse(
+                    provider="gitlab",
+                    name="GitLab",
+                    category="Developer Tools",
+                    description=(
+                        "Connect GitLab repositories to collect commits and developer activity."
+                    ),
+                    configured_count=configured,
+                    connected_count=connected,
+                    status=status_label,
+                )
+            ]
+        )
+
+    async def list_gitlab_connections(self) -> GitLabConnectionListResponse:
+        """List all configured GitLab connections excluding credentials."""
+        connections = await self._repo.list_by_provider("gitlab")
+        return GitLabConnectionListResponse(
+            items=[_to_connection_response(conn) for conn in connections]
+        )
+
+    async def create_gitlab_connection(
+        self, payload: GitLabConnectionCreateRequest
+    ) -> GitLabConnectionResponse:
+        """Create a new GitLab connection with an encrypted write-only access token."""
+        existing = await self._repo.get_by_provider_and_url("gitlab", payload.base_url)
+        if existing is not None:
+            raise ConflictError(
+                f"A GitLab connection for '{payload.base_url}' already exists",
+                code="duplicate_connection",
+            )
+
+        encrypted = self._cipher.encrypt(payload.access_token.strip())
+        connection = await self._repo.create(
+            provider="gitlab",
+            name=payload.name,
+            base_url=payload.base_url,
+            encrypted_credential=encrypted,
+            is_active=payload.is_active,
+        )
+        await self._session.commit()
+        await self._session.refresh(connection)
+        return _to_connection_response(connection)
+
+    async def update_gitlab_connection(
+        self,
+        connection_id: uuid.UUID,
+        payload: GitLabConnectionUpdateRequest,
+    ) -> GitLabConnectionResponse:
+        """Update connection metadata and replace token only when non-blank."""
+        connection = await self._get_gitlab_connection(connection_id)
+
+        if payload.base_url is not None and payload.base_url != connection.base_url:
+            conflict = await self._repo.get_by_provider_and_url("gitlab", payload.base_url)
+            if conflict is not None and conflict.id != connection.id:
+                raise ConflictError(
+                    f"A GitLab connection for '{payload.base_url}' already exists",
+                    code="duplicate_connection",
+                )
+            connection.base_url = payload.base_url
+
+        if payload.name is not None:
+            connection.name = payload.name.strip()
+        if payload.is_active is not None:
+            connection.is_active = payload.is_active
+
+        # Blank or omitted access_token preserves existing stored credentials.
+        if payload.access_token is not None and payload.access_token.strip():
+            connection.encrypted_credential = self._cipher.encrypt(payload.access_token.strip())
+            connection.status = "pending"
+            connection.last_error = None
+
+        await self._session.commit()
+        await self._session.refresh(connection)
+        return _to_connection_response(connection)
+
+    async def test_gitlab_connection(
+        self, connection_id: uuid.UUID
+    ) -> GitLabConnectionTestResponse:
+        """Test connectivity and read access for a configured GitLab connection."""
+        connection = await self._get_gitlab_connection(connection_id)
+        client = self.build_client_for_connection(connection)
+        checked_at = utc_now()
+        outcome = await client.test_connection()
+
+        if outcome.ok:
+            connection.status = "connected"
+            connection.last_verified_at = checked_at
+            connection.last_error = None
+        else:
+            connection.status = "error"
+            connection.last_error = redact_secrets(outcome.error or "Connection test failed")
+
+        await self._session.commit()
+        return GitLabConnectionTestResponse(
+            connection_id=connection.id,
+            ok=outcome.ok,
+            status=connection.status,
+            gitlab_version=outcome.gitlab_version,
+            checked_at=checked_at,
+            error=connection.last_error,
+        )
+
+    async def discover_gitlab_projects(
+        self,
+        connection_id: uuid.UUID,
+        *,
+        search: str | None = None,
+    ) -> GitLabDiscoveredProjectListResponse:
+        """List accessible repositories from GitLab and mark already-tracked entries."""
+        connection = await self._get_gitlab_connection(connection_id)
+        client = self.build_client_for_connection(connection)
+        remote_projects = await client.list_projects(search=search)
+
+        tracked_stmt = select(Project.gitlab_project_id).where(
+            Project.connection_id == connection.id
+        )
+        tracked_ids = {int(row[0]) for row in (await self._session.execute(tracked_stmt)).all()}
+
+        return GitLabDiscoveredProjectListResponse(
+            items=[
+                GitLabDiscoveredProject(
+                    gitlab_project_id=item.gitlab_project_id,
+                    name=item.name,
+                    repository_path=item.repository_path,
+                    description=item.description,
+                    web_url=item.web_url,
+                    default_branch=item.default_branch,
+                    already_tracked=item.gitlab_project_id in tracked_ids,
+                )
+                for item in remote_projects
+            ]
+        )
+
+    def build_client_for_connection(self, connection: IntegrationConnection) -> GitLabClient:
+        """Decrypt the stored token and construct a GitLabClient for the connection."""
+        token = self._cipher.decrypt(connection.encrypted_credential)
+        return self._client_factory(connection, token, self._settings)
+
+    async def _get_gitlab_connection(self, connection_id: uuid.UUID) -> IntegrationConnection:
+        """Fetch a GitLab connection or raise NotFoundError."""
+        connection = await self._repo.get_by_id(connection_id)
+        if connection is None or connection.provider != "gitlab":
+            raise NotFoundError(f"GitLab connection {connection_id} not found")
+        return connection

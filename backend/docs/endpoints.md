@@ -1,0 +1,123 @@
+# Backend API Endpoints Reference
+
+Base prefix: `/api/v1`
+
+Interactive OpenAPI docs:
+- Scalar UI: `GET /scalar` (controlled by `ENABLE_SCALAR_DOCS`, enabled by default)
+- Swagger UI: `GET /docs`
+- OpenAPI JSON: `GET /openapi.json`
+
+All endpoints except `GET /api/v1/healthz`, `POST /api/v1/auth/login`, and documentation routes require an authenticated session (`Authorization: Bearer <jwt>` header or `access_token` cookie). Endpoints marked **Admin** require the `admin` role.
+
+Error responses use a consistent JSON envelope:
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "Human-readable description",
+    "details": {}
+  }
+}
+```
+
+---
+
+## Common Reporting Query Parameters
+
+Used by `/analytics/summary`, `/analytics/breakdown`, `/analytics/daily`, `/commits`, and `/commits/export.csv`:
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `from` | `YYYY-MM-DD` | Inclusive local start date in `REPORTING_TIMEZONE` (defaults to `to - 6 days`) |
+| `to` | `YYYY-MM-DD` | Inclusive local end date in `REPORTING_TIMEZONE` (defaults to today) |
+| `developer_ids` | Comma-separated UUIDs | Omitted = all active developers. Empty (`developer_ids=`) = zero developers (zero totals) |
+| `project_ids` | Comma-separated UUIDs | Omitted = all active projects. Empty (`project_ids=`) = zero projects (zero totals) |
+
+---
+
+## Health
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/healthz` | Public | Verify service liveness, database connectivity, and reporting timezone. |
+
+---
+
+## Authentication
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/auth/login` | Public | Sign in with `email` (email or username), `password`, and optional `remember_me` to obtain a JWT access token and user profile. |
+| `POST` | `/api/v1/auth/logout` | User | Sign out and clear any `access_token` cookie. |
+| `GET` | `/api/v1/me` | User | Return the authenticated user's profile (`id`, `email`, `username`, `display_name`, `role`, `is_active`). |
+
+---
+
+## Integrations (System -> Integrations)
+
+GitLab access tokens are **write-only**, encrypted at rest with Fernet, and never returned in read responses.
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/integrations/providers` | Admin | Return supported provider cards (starting with GitLab) with `configured_count`, `connected_count`, and status. |
+| `GET` | `/api/v1/integrations/gitlab` | Admin | List configured GitLab connections with status, last verification timestamp, and sanitized last error. |
+| `POST` | `/api/v1/integrations/gitlab` | Admin | Create a GitLab connection (`name`, `base_url`, write-only `access_token`, `is_active`). Returns `201`. |
+| `PATCH` | `/api/v1/integrations/gitlab/{connection_id}` | Admin | Update GitLab connection metadata; a blank or omitted `access_token` preserves the existing credential. |
+| `POST` | `/api/v1/integrations/gitlab/{connection_id}/test` | Admin | Test live GitLab connectivity and authorized read access; updates stored connection status and `last_verified_at`. |
+| `GET` | `/api/v1/integrations/gitlab/{connection_id}/projects` | Admin | Discover accessible GitLab repositories (optional `?search=`) and flag repositories already tracked in `projects`. |
+
+---
+
+## Developers & Identities
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/developers` | User | List active developers (`?include_inactive=true` for all) with `initials`, `role`, `color`, `avatar_color`, and `identities`. |
+| `GET` | `/api/v1/developers/unmapped-authors` | Admin | List distinct unmapped Git commit authors (`developer_id IS NULL`) with commit counts and latest commit timestamp. |
+| `POST` | `/api/v1/developers` | Admin | Create a developer with optional initial `emails` aliases and backfill attribution on matching commits. Returns `201`. |
+| `PATCH` | `/api/v1/developers/{developer_id}` | Admin | Update developer metadata (`display_name`, `role`, `color`, `avatar_color`, `is_active`). |
+| `POST` | `/api/v1/developers/{developer_id}/identities` | Admin | Add a normalized email alias (and optional `gitlab_user_id`) and retroactively attribute matching commits. Returns `201`. |
+| `DELETE` | `/api/v1/developers/{developer_id}/identities/{identity_id}` | Admin | Delete an identity alias and clear attribution on commits with that email. Returns `204`. |
+
+---
+
+## Projects
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/projects` | User | List active tracked projects (`?include_inactive=true` for all) with repository path, `web_url`, and chart colour. |
+| `POST` | `/api/v1/projects` | Admin | Register a GitLab repository under an existing integration connection and initialize its sync state. Returns `201`. |
+| `PATCH` | `/api/v1/projects/{project_id}` | Admin | Update tracked project metadata (`name`, `description`, `default_branch`, `color`, `is_active`). |
+
+---
+
+## Analytics
+
+All analytics endpoints aggregate stored commits in SQL using the shared filter and qualification rules (never calling GitLab on page load).
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/analytics/summary` | User | Overall KPI totals (`added`, `removed`, `total_lines`, `commits`, `active_projects`, `active_developers`), per-developer rollups with `contribution_percent`, per-project rollups, and `data_as_of`. |
+| `GET` | `/api/v1/analytics/breakdown` | User | Canonical `(project_id, developer_id)` matrix for categorical stacked bar charts. |
+| `GET` | `/api/v1/analytics/daily` | User | Daily stacked buckets (`?stack_by=developer\|project`) with every calendar date in `[from, to]` zero-filled and weekday labels (`Mon`–`Sun`). |
+
+---
+
+## Commits & CSV Export
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/commits` | User | Filtered, searchable (`?q=`), stably paginated (`?page=1&page_size=12`, max 100) commit listing sorted by `committed_at DESC, sha ASC`. |
+| `GET` | `/api/v1/projects/{project_id}/commits/{sha}` | User | Full details for a single commit including full message, author metadata, branch list, and statistics. |
+| `GET` | `/api/v1/commits/export.csv` | User | Export **all** commits matching the active filters and `?q=` search as UTF-8 CSV with spreadsheet formula sanitization (`Date,Time,Project,Repository,Developer,Commit,Message,Branches,Lines added,Lines removed,Total lines`). |
+
+---
+
+## Sync Management
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/sync/status` | User | Per-project sync health, `last_success_at`, `watermark_at`, and latest run status/error. |
+| `POST` | `/api/v1/sync/runs` | Admin | Queue manual or backfill sync runs (`project_ids`, optional `window_from`/`window_to`, `trigger`) for the background worker. Returns `202`. |
+| `GET` | `/api/v1/sync/runs/{run_id}` | User | Poll execution status, commit counters, and sanitized error details for a sync run. |

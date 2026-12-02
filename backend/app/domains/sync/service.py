@@ -1,0 +1,302 @@
+"""Sync orchestration service shared by manual API triggers and the background worker."""
+
+import logging
+import uuid
+from datetime import timedelta
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.core.exceptions import NotFoundError, ValidationAppError
+from app.core.logging import redact_secrets
+from app.db.base import ensure_utc, utc_now
+from app.domains.developers.repository import DeveloperRepository, normalize_email
+from app.domains.integrations.models import IntegrationConnection
+from app.domains.integrations.service import GitLabClientFactory, IntegrationService
+from app.domains.projects.models import Project
+from app.domains.sync.models import SyncRun
+from app.domains.sync.repository import SyncRepository
+from app.domains.sync.schemas import (
+    ProjectSyncStatusItem,
+    SyncRunBatchResponse,
+    SyncRunCreateRequest,
+    SyncRunResponse,
+    SyncStatusResponse,
+)
+
+logger = logging.getLogger(__name__)
+
+_COMMIT_BATCH_SIZE = 50
+
+
+class SyncService:
+    """Coordinates queueing, claiming, fetching, and idempotently ingesting GitLab commits."""
+
+    def __init__(
+        self,
+        session: AsyncSession,
+        settings: Settings,
+        client_factory: GitLabClientFactory | None = None,
+    ) -> None:
+        self._session = session
+        self._settings = settings
+        self._repo = SyncRepository(session)
+        self._dev_repo = DeveloperRepository(session)
+        self._integration_service = IntegrationService(
+            session=session,
+            settings=settings,
+            client_factory=client_factory,
+        )
+
+    async def get_status(self) -> SyncStatusResponse:
+        """Return sync health and latest run details for every active project."""
+        rows = await self._repo.list_sync_status()
+        return SyncStatusResponse(
+            items=[
+                ProjectSyncStatusItem(
+                    project_id=project.id,
+                    project_name=project.name,
+                    repository_path=project.repository_path,
+                    last_success_at=state.last_success_at if state else None,
+                    watermark_at=state.watermark_at if state else None,
+                    latest_run_id=latest_run.id if latest_run else None,
+                    latest_run_status=latest_run.status if latest_run else None,
+                    latest_run_finished_at=latest_run.finished_at if latest_run else None,
+                    latest_error=latest_run.error_message if latest_run else None,
+                )
+                for project, state, latest_run in rows
+            ]
+        )
+
+    async def get_run(self, run_id: uuid.UUID) -> SyncRunResponse:
+        """Fetch a single SyncRun status record."""
+        run = await self._repo.get_run(run_id)
+        if run is None:
+            raise NotFoundError(f"Sync run {run_id} not found")
+        return SyncRunResponse.model_validate(run)
+
+    async def enqueue_runs(self, payload: SyncRunCreateRequest) -> SyncRunBatchResponse:
+        """Enqueue sync runs for requested projects (or all active projects)."""
+        if (
+            payload.window_from is not None
+            and payload.window_to is not None
+            and ensure_utc(payload.window_from) > ensure_utc(payload.window_to)
+        ):
+            raise ValidationAppError("window_from must be on or before window_to")
+
+        stmt = select(Project).where(Project.is_active.is_(True))
+        if payload.project_ids is not None:
+            if not payload.project_ids:
+                return SyncRunBatchResponse(runs=[])
+            stmt = stmt.where(Project.id.in_(payload.project_ids))
+        projects = list((await self._session.execute(stmt)).scalars().all())
+
+        if payload.project_ids is not None and len(projects) != len(set(payload.project_ids)):
+            found_ids = {p.id for p in projects}
+            missing = [str(pid) for pid in payload.project_ids if pid not in found_ids]
+            raise NotFoundError(f"Active projects not found: {', '.join(missing)}")
+
+        now = utc_now()
+        runs: list[SyncRun] = []
+        for project in projects:
+            state = await self._repo.get_or_create_sync_state(project.id)
+            window_to = ensure_utc(payload.window_to) if payload.window_to else now
+            if payload.window_from is not None:
+                window_from = ensure_utc(payload.window_from)
+            elif payload.trigger == "backfill" or state.watermark_at is None:
+                window_from = window_to - timedelta(days=self._settings.sync_initial_backfill_days)
+            else:
+                window_from = state.watermark_at - timedelta(
+                    seconds=self._settings.sync_overlap_seconds
+                )
+
+            run = await self._repo.create_run(
+                project_id=project.id,
+                trigger=payload.trigger,
+                window_from=window_from,
+                window_to=window_to,
+            )
+            runs.append(run)
+
+        await self._session.commit()
+        return SyncRunBatchResponse(runs=[SyncRunResponse.model_validate(run) for run in runs])
+
+    async def enqueue_due_scheduled_runs(self) -> list[uuid.UUID]:
+        """Enqueue incremental sync runs for active projects past their sync interval."""
+        now = utc_now()
+        cutoff = now - timedelta(seconds=self._settings.sync_interval_seconds)
+        rows = await self._repo.list_sync_status()
+        queued_ids: list[uuid.UUID] = []
+
+        for project, state, _latest_run in rows:
+            if await self._repo.has_open_run(project.id):
+                continue
+            if (
+                state is not None
+                and state.last_success_at is not None
+                and state.last_success_at > cutoff
+            ):
+                continue
+
+            if state is not None and state.watermark_at is not None:
+                window_from = state.watermark_at - timedelta(
+                    seconds=self._settings.sync_overlap_seconds
+                )
+            else:
+                window_from = now - timedelta(days=self._settings.sync_initial_backfill_days)
+
+            run = await self._repo.create_run(
+                project_id=project.id,
+                trigger="scheduled",
+                window_from=window_from,
+                window_to=now,
+            )
+            queued_ids.append(run.id)
+
+        if queued_ids:
+            await self._session.commit()
+        return queued_ids
+
+    async def execute_run(self, run_id: uuid.UUID, *, worker_id: str) -> SyncRunResponse | None:
+        """Claim and execute a queued sync run end-to-end.
+
+        Watermarks advance only when the entire requested window succeeds without error.
+        """
+        claimed = await self._repo.claim_run(run_id, worker_id=worker_id)
+        if not claimed:
+            return None
+
+        run = await self._repo.get_run(run_id)
+        assert run is not None
+
+        try:
+            project = (
+                await self._session.execute(select(Project).where(Project.id == run.project_id))
+            ).scalar_one_or_none()
+            if project is None:
+                raise NotFoundError(f"Project {run.project_id} not found")
+
+            connection = (
+                await self._session.execute(
+                    select(IntegrationConnection).where(
+                        IntegrationConnection.id == project.connection_id
+                    )
+                )
+            ).scalar_one_or_none()
+            if connection is None or not connection.is_active:
+                raise NotFoundError(
+                    f"Active integration connection {project.connection_id} not found"
+                )
+
+            client = self._integration_service.build_client_for_connection(connection)
+            commits = await client.list_commits(
+                project.gitlab_project_id,
+                since=run.window_from,
+                until=run.window_to,
+                all_refs=self._settings.gitlab_sync_all_refs,
+                ref_name=None if self._settings.gitlab_sync_all_refs else project.default_branch,
+            )
+
+            email_map = await self._dev_repo.get_email_map()
+            tz = self._settings.timezone
+            imported = 0
+            updated = 0
+            unmapped = 0
+
+            # Commit short batches so SQLite write locks stay brief during larger backfills.
+            for index, item in enumerate(commits, start=1):
+                normalized_email = normalize_email(item.author_email)
+                developer_id = email_map.get(normalized_email)
+                if developer_id is None:
+                    unmapped += 1
+
+                report_date = ensure_utc(item.committed_at).astimezone(tz).date()
+                commit_id, was_inserted = await self._repo.upsert_commit(
+                    project_id=project.id,
+                    sha=item.sha,
+                    author_name=item.author_name,
+                    author_email=item.author_email,
+                    developer_id=developer_id,
+                    authored_at=item.authored_at,
+                    committed_at=item.committed_at,
+                    report_date=report_date,
+                    title=item.title,
+                    message=item.message,
+                    parent_count=item.parent_count,
+                    additions=item.additions,
+                    deletions=item.deletions,
+                    web_url=item.web_url or f"{project.web_url}/-/commit/{item.sha}",
+                )
+                if was_inserted:
+                    imported += 1
+                else:
+                    updated += 1
+
+                if self._settings.gitlab_collect_branch_refs:
+                    try:
+                        branches = await client.list_commit_branches(
+                            project.gitlab_project_id,
+                            item.sha,
+                        )
+                    except Exception as branch_exc:
+                        logger.warning(
+                            "Branch lookup failed for commit %s: %s",
+                            item.sha[:12],
+                            redact_secrets(str(branch_exc)),
+                        )
+                        branches = []
+                    if branches:
+                        await self._repo.upsert_commit_branches(
+                            commit_id=commit_id,
+                            branch_names=branches,
+                            observed_at=utc_now(),
+                        )
+
+                if index % _COMMIT_BATCH_SIZE == 0:
+                    await self._session.commit()
+
+            finished_at = utc_now()
+            watermark = run.window_to or finished_at
+            await self._repo.update_sync_state_success(
+                project.id,
+                completed_at=finished_at,
+                watermark_at=watermark,
+            )
+
+            refreshed_run = await self._repo.get_run(run_id)
+            assert refreshed_run is not None
+            refreshed_run.status = "succeeded"
+            refreshed_run.finished_at = finished_at
+            refreshed_run.commits_imported = imported
+            refreshed_run.commits_updated = updated
+            refreshed_run.commits_unmapped = unmapped
+            refreshed_run.error_message = None
+            await self._session.commit()
+            return SyncRunResponse.model_validate(refreshed_run)
+
+        except Exception as exc:
+            await self._session.rollback()
+            sanitized_error = redact_secrets(str(exc))
+            logger.exception("Sync run %s failed: %s", run_id, sanitized_error)
+
+            failed_run = await self._repo.get_run(run_id)
+            if failed_run is not None:
+                failed_run.status = "failed"
+                failed_run.finished_at = utc_now()
+                failed_run.error_message = sanitized_error
+                await self._session.commit()
+                return SyncRunResponse.model_validate(failed_run)
+            return None
+
+    async def process_queued_runs(
+        self, *, worker_id: str, limit: int = 20
+    ) -> list[SyncRunResponse]:
+        """Claim and process currently queued sync runs."""
+        run_ids = await self._repo.list_queued_run_ids(limit=limit)
+        completed: list[SyncRunResponse] = []
+        for run_id in run_ids:
+            result = await self.execute_run(run_id, worker_id=worker_id)
+            if result is not None:
+                completed.append(result)
+        return completed

@@ -1,0 +1,73 @@
+"""FastAPI application factory, lifespan management, CORS, and error handlers."""
+
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from scalar_fastapi import add_scalar_reference
+
+from app.api.router import api_v1_router
+from app.core.config import Settings, get_settings
+from app.core.exceptions import register_exception_handlers
+from app.core.logging import configure_logging
+from app.db import models as _models  # noqa: F401
+from app.db.session import create_engine_from_url, create_session_factory
+from app.domains.integrations.service import GitLabClientFactory
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    gitlab_client_factory: GitLabClientFactory | None = None,
+) -> FastAPI:
+    """Create and configure a FastAPI application instance.
+
+    Args:
+        settings: Optional Settings override (primarily for tests).
+        gitlab_client_factory: Optional GitLabClient factory override for mocked tests.
+
+    Returns:
+        Configured FastAPI application.
+    """
+    resolved_settings = settings or get_settings()
+    configure_logging(resolved_settings.log_level)
+
+    engine = create_engine_from_url(
+        resolved_settings.database_url,
+        echo=resolved_settings.db_echo,
+    )
+    session_factory = create_session_factory(engine)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+        try:
+            yield
+        finally:
+            await engine.dispose()
+
+    application = FastAPI(
+        title=resolved_settings.app_name,
+        version="0.1.0",
+        lifespan=lifespan,
+    )
+    application.state.settings = resolved_settings
+    application.state.engine = engine
+    application.state.session_factory = session_factory
+    application.state.gitlab_client_factory = gitlab_client_factory
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=resolved_settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    register_exception_handlers(application)
+    application.include_router(api_v1_router, prefix=resolved_settings.api_v1_prefix)
+    if resolved_settings.enable_scalar_docs:
+        add_scalar_reference(application, persist_auth=True)
+    return application
+
+
+app = create_app()

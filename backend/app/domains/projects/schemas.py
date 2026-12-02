@@ -1,0 +1,55 @@
+"""Pydantic schemas for tracked dashboard projects."""
+
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ProjectResponse(BaseModel):
+    """Tracked project metadata returned to dashboard filters, tables, and legends."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    connection_id: uuid.UUID
+    gitlab_project_id: int
+    name: str
+    repository_path: str
+    description: str | None = None
+    web_url: str
+    default_branch: str
+    color: str
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProjectListResponse(BaseModel):
+    """Collection wrapper for project catalog responses."""
+
+    items: list[ProjectResponse]
+
+
+class ProjectCreateRequest(BaseModel):
+    """Payload to register a GitLab repository as a tracked dashboard project."""
+
+    connection_id: uuid.UUID
+    gitlab_project_id: int = Field(..., gt=0)
+    name: str = Field(..., min_length=1, max_length=150)
+    repository_path: str = Field(..., min_length=1, max_length=300)
+    description: str | None = Field(default=None, max_length=500)
+    web_url: str = Field(..., min_length=1, max_length=500)
+    default_branch: str = Field(default="main", min_length=1, max_length=120)
+    color: str = Field(..., pattern=r"^#[0-9a-fA-F]{6}$")
+    is_active: bool = True
+
+
+class ProjectUpdateRequest(BaseModel):
+    """Partial update payload for tracked project settings."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=150)
+    description: str | None = Field(default=None, max_length=500)
+    default_branch: str | None = Field(default=None, min_length=1, max_length=120)
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    is_active: bool | None = None

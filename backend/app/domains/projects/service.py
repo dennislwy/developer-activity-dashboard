@@ -1,0 +1,86 @@
+"""Business logic for tracked dashboard projects."""
+
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import ConflictError, NotFoundError
+from app.domains.integrations.models import IntegrationConnection
+from app.domains.projects.repository import ProjectRepository
+from app.domains.projects.schemas import (
+    ProjectCreateRequest,
+    ProjectListResponse,
+    ProjectResponse,
+    ProjectUpdateRequest,
+)
+
+
+class ProjectService:
+    """Service managing tracked GitLab repositories."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+        self._repo = ProjectRepository(session)
+
+    async def list_projects(self, *, include_inactive: bool = False) -> ProjectListResponse:
+        """Return all active (or all) tracked projects."""
+        projects = await self._repo.list_projects(include_inactive=include_inactive)
+        return ProjectListResponse(
+            items=[ProjectResponse.model_validate(project) for project in projects]
+        )
+
+    async def create_project(self, payload: ProjectCreateRequest) -> ProjectResponse:
+        """Register a GitLab repository under an existing integration connection."""
+        conn_result = await self._session.execute(
+            select(IntegrationConnection).where(IntegrationConnection.id == payload.connection_id)
+        )
+        if conn_result.scalar_one_or_none() is None:
+            raise NotFoundError(f"Integration connection {payload.connection_id} not found")
+
+        existing = await self._repo.get_by_connection_and_gitlab_id(
+            payload.connection_id, payload.gitlab_project_id
+        )
+        if existing is not None:
+            raise ConflictError(
+                f"GitLab project {payload.gitlab_project_id} is already configured "
+                "for this connection"
+            )
+
+        project = await self._repo.create(
+            connection_id=payload.connection_id,
+            gitlab_project_id=payload.gitlab_project_id,
+            name=payload.name,
+            repository_path=payload.repository_path,
+            description=payload.description,
+            web_url=payload.web_url,
+            default_branch=payload.default_branch,
+            color=payload.color,
+            is_active=payload.is_active,
+        )
+        await self._session.commit()
+        await self._session.refresh(project)
+        return ProjectResponse.model_validate(project)
+
+    async def update_project(
+        self, project_id: uuid.UUID, payload: ProjectUpdateRequest
+    ) -> ProjectResponse:
+        """Update tracked project metadata or active flag."""
+        project = await self._repo.get_by_id(project_id)
+        if project is None:
+            raise NotFoundError(f"Project {project_id} not found")
+
+        if payload.name is not None:
+            project.name = payload.name.strip()
+        if payload.description is not None:
+            project.description = payload.description.strip() or None
+        if payload.default_branch is not None:
+            project.default_branch = payload.default_branch.strip()
+        if payload.color is not None:
+            project.color = payload.color
+        if payload.is_active is not None:
+            project.is_active = payload.is_active
+
+        await self._session.commit()
+        await self._session.refresh(project)
+        return ProjectResponse.model_validate(project)
