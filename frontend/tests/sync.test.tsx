@@ -145,6 +145,14 @@ describe("SyncPage", () => {
     expect(screen.getByText("12")).toBeInTheDocument();
 
     await user.click(screen.getAllByRole("button", { name: /^Close$/i })[0]);
+
+    // Select a calendar preset in the Dashboard-style sync window picker, then clear it.
+    await user.click(screen.getByRole("button", { name: /Select sync window date range/i }));
+    await user.click(screen.getByRole("button", { name: /Last 7 days/i }));
+    expect(screen.getByRole("button", { name: /Clear sync window/i })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Clear sync window/i }));
+    expect(screen.queryByRole("button", { name: /Clear sync window/i })).not.toBeInTheDocument();
+
     await user.click(screen.getByRole("button", { name: /Sync now/i }));
 
     await waitFor(() => {

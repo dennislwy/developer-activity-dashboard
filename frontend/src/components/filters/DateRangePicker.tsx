@@ -18,41 +18,59 @@ const WEEKDAY_HEADERS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] as const;
  * Props accepted by `DateRangePicker`.
  */
 export interface DateRangePickerProps {
-  /** Inclusive start date (`YYYY-MM-DD`). */
-  from: string;
-  /** Inclusive end date (`YYYY-MM-DD`). */
-  to: string;
+  /** Inclusive start date (`YYYY-MM-DD`), or empty/omitted when optional. */
+  from?: string;
+  /** Inclusive end date (`YYYY-MM-DD`), or empty/omitted when optional. */
+  to?: string;
   /** Callback invoked when the user selects a preset or completes a two-click range. */
   onChange: (range: DateRange) => void;
+  /** Optional callback enabling a Clear button when a date range is selected. */
+  onClear?: () => void;
+  /** Placeholder text displayed when `from` or `to` is empty. */
+  placeholder?: string;
+  /** Accessible label for the trigger button (defaults to `Select date range`). */
+  ariaLabel?: string;
 }
 
 /**
  * Monday-start calendar range picker with six presets and `DD-MMM-YYYY – DD-MMM-YYYY` trigger.
  *
- * @param props - Active date range and change callback.
+ * @param props - Active date range, change callback, and optional clearable/placeholder props.
  * @returns Interactive date range popover trigger and calendar grid.
  */
-export function DateRangePicker({ from, to, onChange }: DateRangePickerProps) {
+export function DateRangePicker({
+  from,
+  to,
+  onChange,
+  onClear,
+  placeholder = "Select date range",
+  ariaLabel = "Select date range",
+}: DateRangePickerProps) {
   const todayIso = getTodayIsoDate();
   const presets = useMemo(() => buildDatePresets(todayIso), [todayIso]);
+  const hasRange = Boolean(from && to);
 
   const [open, setOpen] = useState(false);
-  const [viewMonth, setViewMonth] = useState<string>(() => `${to.slice(0, 7)}-01`);
+  const [viewMonth, setViewMonth] = useState<string>(() =>
+    to ? `${to.slice(0, 7)}-01` : `${todayIso.slice(0, 7)}-01`,
+  );
   const [draftStart, setDraftStart] = useState<string | null>(null);
   const [hoverIso, setHoverIso] = useState<string | null>(null);
 
   const gridDays = useMemo(() => buildCalendarGridDays(viewMonth), [viewMonth]);
   const viewMonthPrefix = viewMonth.slice(0, 7);
 
-  const activeStart = draftStart ?? from;
-  const activeEnd = draftStart ? (hoverIso ?? draftStart) : to;
-  const rangeMin = activeStart <= activeEnd ? activeStart : activeEnd;
-  const rangeMax = activeStart <= activeEnd ? activeEnd : activeStart;
+  const activeStart = draftStart ?? (hasRange ? from : null);
+  const activeEnd = draftStart ? (hoverIso ?? draftStart) : hasRange ? to : null;
+  const rangeMin =
+    activeStart && activeEnd ? (activeStart <= activeEnd ? activeStart : activeEnd) : null;
+  const rangeMax =
+    activeStart && activeEnd ? (activeStart <= activeEnd ? activeEnd : activeStart) : null;
 
   function handleOpenChange(nextOpen: boolean) {
     setOpen(nextOpen);
     if (nextOpen) {
-      setViewMonth(`${to.slice(0, 7)}-01`);
+      setViewMonth(to ? `${to.slice(0, 7)}-01` : `${todayIso.slice(0, 7)}-01`);
       setDraftStart(null);
       setHoverIso(null);
     }
@@ -64,7 +82,8 @@ export function DateRangePicker({ from, to, onChange }: DateRangePickerProps) {
       setHoverIso(iso);
       return;
     }
-    const ordered: DateRange = draftStart <= iso ? { from: draftStart, to: iso } : { from: iso, to: draftStart };
+    const ordered: DateRange =
+      draftStart <= iso ? { from: draftStart, to: iso } : { from: iso, to: draftStart };
     onChange(ordered);
     setDraftStart(null);
     setHoverIso(null);
@@ -83,17 +102,28 @@ export function DateRangePicker({ from, to, onChange }: DateRangePickerProps) {
     setViewMonth(`${todayIso.slice(0, 7)}-01`);
   }
 
+  function handleClear() {
+    onClear?.();
+    setDraftStart(null);
+    setHoverIso(null);
+    setOpen(false);
+  }
+
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label="Select date range"
+          aria-label={ariaLabel}
           className="flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-[#d6d7e4] bg-white px-3 text-[13px] font-medium text-[#191c21] transition-colors hover:border-[#b9b2e6] focus:border-[#4d15c9] focus:ring-2 focus:ring-[#4d15c9]/15 focus:outline-none"
         >
           <span className="flex min-w-0 items-center gap-2">
             <Calendar className="h-4 w-4 shrink-0 text-[#4d15c9]" aria-hidden="true" />
-            <span className="truncate tabular-nums">{formatFieldRange(from, to)}</span>
+            {hasRange && from && to ? (
+              <span className="truncate tabular-nums">{formatFieldRange(from, to)}</span>
+            ) : (
+              <span className="truncate font-normal text-[#777886]">{placeholder}</span>
+            )}
           </span>
           <ChevronDown className="h-4 w-4 shrink-0 text-[#777886]" aria-hidden="true" />
         </button>
@@ -102,7 +132,8 @@ export function DateRangePicker({ from, to, onChange }: DateRangePickerProps) {
         <div className="flex flex-col sm:flex-row">
           <div className="flex flex-row flex-wrap gap-1 border-b border-[#eceef7] bg-[#f8f8fd] p-2.5 sm:w-[144px] sm:flex-col sm:border-r sm:border-b-0">
             {presets.map((preset) => {
-              const isSelected = !draftStart && preset.from === from && preset.to === to;
+              const isSelected =
+                !draftStart && hasRange && preset.from === from && preset.to === to;
               return (
                 <button
                   key={preset.id}
@@ -159,9 +190,10 @@ export function DateRangePicker({ from, to, onChange }: DateRangePickerProps) {
               {gridDays.map((iso) => {
                 const inMonth = iso.startsWith(viewMonthPrefix);
                 const isToday = iso === todayIso;
-                const isStart = iso === rangeMin;
-                const isEnd = iso === rangeMax;
-                const inRange = iso > rangeMin && iso < rangeMax;
+                const isStart = rangeMin !== null && iso === rangeMin;
+                const isEnd = rangeMax !== null && iso === rangeMax;
+                const inRange =
+                  rangeMin !== null && rangeMax !== null && iso > rangeMin && iso < rangeMax;
 
                 return (
                   <button
@@ -191,13 +223,24 @@ export function DateRangePicker({ from, to, onChange }: DateRangePickerProps) {
 
             <div className="mt-3 flex items-center justify-between border-t border-[#eceef7] pt-2.5 text-[11px] text-[#777886]">
               <span>{draftStart ? "Select end date" : "Click a start date"}</span>
-              <button
-                type="button"
-                onClick={handleJumpToday}
-                className="font-semibold text-[#4d15c9] hover:underline"
-              >
-                Today
-              </button>
+              <div className="flex items-center gap-3">
+                {onClear && hasRange && (
+                  <button
+                    type="button"
+                    onClick={handleClear}
+                    className="font-semibold text-[#5e5f6a] hover:text-[#93000a] hover:underline"
+                  >
+                    Clear
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleJumpToday}
+                  className="font-semibold text-[#4d15c9] hover:underline"
+                >
+                  Today
+                </button>
+              </div>
             </div>
           </div>
         </div>

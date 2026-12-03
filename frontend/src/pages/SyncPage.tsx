@@ -19,6 +19,7 @@ import { cn, formatNumber, formatTimestampParts } from "@/lib/utils";
 import type { ProjectSyncStatusItem } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DateRangePicker } from "@/components/filters/DateRangePicker";
 import {
   Dialog,
   DialogContent,
@@ -384,7 +385,7 @@ export function SyncPage() {
 
         <form
           onSubmit={handleCustomSubmit}
-          className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[180px_1fr_1fr_auto] lg:items-end"
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[210px_minmax(280px,1fr)_auto] lg:items-end"
         >
           <div className="space-y-1">
             <label
@@ -405,33 +406,42 @@ export function SyncPage() {
           </div>
 
           <div className="space-y-1">
-            <label
-              htmlFor="sync-window-from"
-              className="block text-[11px] font-semibold tracking-[0.06em] text-[#777886] uppercase"
-            >
-              Window from (optional)
-            </label>
-            <Input
-              id="sync-window-from"
-              type="date"
-              value={windowFrom}
-              onChange={(e) => setWindowFrom(e.target.value)}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label
-              htmlFor="sync-window-to"
-              className="block text-[11px] font-semibold tracking-[0.06em] text-[#777886] uppercase"
-            >
-              Window to (optional)
-            </label>
-            <Input
-              id="sync-window-to"
-              type="date"
-              value={windowTo}
-              onChange={(e) => setWindowTo(e.target.value)}
-            />
+            <span className="block text-[11px] font-semibold tracking-[0.06em] text-[#777886] uppercase">
+              Sync window (from – to, optional)
+            </span>
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <DateRangePicker
+                  from={windowFrom || undefined}
+                  to={windowTo || undefined}
+                  placeholder="Incremental from latest watermark (optional)"
+                  ariaLabel="Select sync window date range"
+                  onChange={(range) => {
+                    setWindowFrom(range.from);
+                    setWindowTo(range.to);
+                  }}
+                  onClear={() => {
+                    setWindowFrom("");
+                    setWindowTo("");
+                  }}
+                />
+              </div>
+              {(windowFrom || windowTo) && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  aria-label="Clear sync window"
+                  onClick={() => {
+                    setWindowFrom("");
+                    setWindowTo("");
+                  }}
+                  className="h-10 shrink-0 px-3 text-xs"
+                >
+                  Clear
+                </Button>
+              )}
+            </div>
           </div>
 
           <Button
