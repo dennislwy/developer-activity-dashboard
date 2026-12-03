@@ -1,0 +1,981 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Backend Database Schema</title>
+<script>
+  // Applies the saved theme and text size before the first paint, so the page does not flash.
+  (function () {
+    var d = document.documentElement;
+    try {
+      var t = localStorage.getItem('doc-theme');
+      if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t);
+      var s = Number(localStorage.getItem('doc-scale'));
+      if (s >= 0.875 && s <= 1.5) d.style.setProperty('--scale', s);
+    } catch (e) { /* storage blocked: defaults apply */ }
+  })();
+</script>
+<style>
+/* ---------- Tokens: light, then dark for "auto" and for an explicit choice ---------- */
+:root {
+  --scale: 1;
+  --bg: #f8f8fd; --surface: #ffffff; --surface-2: #f2f3ff; --line: #e4e2f2;
+  --text: #191c21; --muted: #5e5f6a; --primary: #4d15c9; --primary-soft: #dfe0ff;
+  --on-primary-soft: #380d99; --warn: #8a5300; --warn-soft: #ffe2bd; --err: #93000a;
+  --err-soft: #ffdad6; --ok: #0e6746; --ok-soft: #d6f5e6; --code-bg: #f1effb;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+          "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #13121a; --surface: #1c1b24; --surface-2: #252331; --line: #373445;
+    --text: #eae7f3; --muted: #b1adc0; --primary: #c9b8ff; --primary-soft: #342859;
+    --on-primary-soft: #ece6ff; --warn: #ffb95c; --warn-soft: #4a3214; --err: #ffb4ab;
+    --err-soft: #5a1d19; --ok: #7fdcb2; --ok-soft: #173c2d; --code-bg: #292636;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #13121a; --surface: #1c1b24; --surface-2: #252331; --line: #373445;
+  --text: #eae7f3; --muted: #b1adc0; --primary: #c9b8ff; --primary-soft: #342859;
+  --on-primary-soft: #ece6ff; --warn: #ffb95c; --warn-soft: #4a3214; --err: #ffb4ab;
+  --err-soft: #5a1d19; --ok: #7fdcb2; --ok-soft: #173c2d; --code-bg: #292636;
+  color-scheme: dark;
+}
+
+/* ---------- Text size ---------- */
+html { font-size: calc(100% * var(--scale)); -webkit-text-size-adjust: 100%; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.5 var(--font); font-synthesis: none; overflow-wrap: anywhere; }
+main { max-width: 57.5rem; margin: 0 auto; padding: 1.5rem 1rem 6rem; display: flex; flex-direction: column; gap: 3rem; }
+main > *, main section > *, .card > * { min-width: 0; }
+h1 { font-size: 2rem; line-height: 1.25; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.5rem; line-height: 1.33; margin: 0; font-weight: 700; }
+h3 { font-size: 1.125rem; line-height: 1.55; margin: 0; font-weight: 700; }
+p { margin: 0; }
+main :where(p, li) { max-width: 72ch; }
+.h-anchor { display: inline-block; min-width: 1.5rem; margin-left: 0.25rem; border-radius: 0.25rem; text-align: center;
+  color: var(--muted); font-weight: 400; text-decoration: none; opacity: 0; transition: opacity .15s cubic-bezier(0,0,.2,1); }
+h2:hover .h-anchor, .h-anchor:focus-visible { opacity: 1; }
+.h-anchor:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (hover: none) { .h-anchor { opacity: .5; } }
+.h-anchor.is-copied { opacity: 1; color: var(--ok); font-size: 0.875rem; font-weight: 700; }
+.small { font-size: 0.875rem; line-height: 1.43; }
+
+/* ---------- Page bar and contents ---------- */
+.doc-bar { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line);
+  transition: transform .2s cubic-bezier(.4,0,.2,1); }
+.doc-bar.is-hidden:not(:focus-within) { transform: translateY(-100%); }
+@media (hover: hover) and (pointer: fine) { .doc-bar.is-hidden:not(:focus-within) { transform: none; } }
+.bar-inner { position: relative; max-width: 1200px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 4px 16px; }
+.bar-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--primary);
+  transform-origin: 0 50%; transform: scaleX(0); }
+.doc-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font: 500 14px/20px var(--font); min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px;
+  background: none; color: var(--text); cursor: pointer; transition: background-color .15s cubic-bezier(0,0,.2,1); }
+.doc-bar button[aria-expanded="true"] { background: var(--primary-soft); color: var(--on-primary-soft); }
+.doc-bar button:focus-visible, .toc a:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.doc-bar button:disabled { opacity: .4; cursor: not-allowed; }
+.ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bar-where { flex: 1; min-width: 0; margin: 0; display: flex; align-items: baseline; gap: 8px; font: 14px/20px var(--font); white-space: nowrap; }
+.bar-title, .bar-section { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bar-title { flex: 0 1 auto; font-weight: 700; color: var(--text); opacity: 0; transition: opacity .2s cubic-bezier(0,0,.2,1); }
+.bar-where.is-past-title .bar-title { opacity: 1; }
+.bar-where:not(.is-past-title) .bar-sep { visibility: hidden; }
+.bar-section { flex: 0 10 auto; color: var(--muted); }
+.bar-sep { color: var(--muted); }
+.bar-section:empty, .bar-where:has(.bar-section:empty) .bar-sep { display: none; }
+.pop { position: absolute; top: calc(100% + 8px); z-index: 11; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 12px; box-shadow: 0 12px 32px rgb(0 0 0 / .16); max-height: calc(100vh - 80px); overflow-y: auto;
+  animation: pop-in .25s cubic-bezier(0,0,.2,1); }
+.pop[hidden] { display: none; }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px); } }
+.pop-contents { left: 16px; width: min(360px, calc(100vw - 32px)); padding: 8px; }
+.pop-settings { right: 16px; width: min(296px, calc(100vw - 32px)); padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.pop-label { font: 700 12px/16px var(--font); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 8px; }
+.seg { display: flex; align-items: center; padding: 4px; gap: 4px; border-radius: 12px; background: var(--surface-2); }
+.seg button { flex: 1; }
+.doc-bar .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 700; box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.size-value { flex: 1; text-align: center; font: 700 14px/20px var(--font); font-variant-numeric: tabular-nums; }
+.toc { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.toc a { display: flex; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: 8px;
+  color: var(--text); text-decoration: none; font: 14px/20px var(--font); transition: background-color .15s cubic-bezier(0,0,.2,1); }
+.toc a[aria-current="true"] { background: var(--primary-soft); color: var(--on-primary-soft); font-weight: 700; }
+@media (hover: hover) {
+  .doc-bar button:hover:not([aria-expanded="true"]):not([aria-pressed="true"]):not(:disabled),
+  .toc a:hover:not([aria-current="true"]) { background: var(--surface-2); }
+}
+.toc-side { display: none; }
+@media (min-width: 1200px) {
+  .layout { display: grid; grid-template-columns: 224px minmax(0, 57.5rem); justify-content: center; gap: 48px; padding: 0 16px; }
+  .layout > main { margin: 0; padding-left: 0; padding-right: 0; }
+  .toc-side { display: block; position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 64px); overflow-y: auto; padding: 24px 0; }
+  .toc-side .pop-label { padding-left: 16px; }
+  .toc-side .toc { gap: 0; border-left: 1px solid var(--line); }
+  .toc-side .toc a { min-height: 36px; padding: 8px 12px 8px 16px; margin-left: -1px; border-radius: 0 8px 8px 0;
+    border-left: 2px solid transparent; color: var(--muted); }
+  .toc-side .toc a[aria-current="true"] { background: none; color: var(--primary); border-left-color: var(--primary); }
+  .doc-bar .nav-btn { display: none; }
+}
+.pdf-dialog { width: min(400px, calc(100vw - 32px)); padding: 24px; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--surface); color: var(--text); box-shadow: 0 12px 32px rgb(0 0 0 / .24); font: 14px/20px var(--font); }
+.pdf-dialog::backdrop { background: rgb(0 0 0 / .4); }
+.pdf-dialog[open] { display: flex; flex-direction: column; gap: 16px; animation: pop-in .25s cubic-bezier(0,0,.2,1); }
+.pdf-dialog h2 { font: 700 18px/28px var(--font); margin: 0; }
+.pdf-dialog ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.pdf-dialog .note { color: var(--muted); margin: 0; }
+.pdf-dialog label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.pdf-dialog input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
+.pdf-dialog .actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.pdf-dialog button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 80px;
+  padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text);
+  font: 500 14px/20px var(--font); cursor: pointer; }
+.pdf-dialog button.primary { background: var(--primary); border-color: var(--primary); color: var(--surface); }
+.pdf-dialog button:focus-visible, .pdf-dialog input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (hover: hover) { .pdf-dialog button:not(.primary):hover { background: var(--surface-2); } }
+main [id] { scroll-margin-top: 72px; }
+@media (max-width: 40rem) {
+  .bar-title, .bar-sep, .pdf-btn span { display: none; }
+  .bar-section { color: var(--text); font-weight: 700; }
+}
+
+/* ---------- Phone width ---------- */
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.scroll-hint { display: none; }
+@media (max-width: 40rem) {
+  main { gap: 2rem; }
+  h1 { font-size: 1.625rem; }
+  h2 { font-size: 1.25rem; }
+  .scroll-hint { display: block; font-size: 0.75rem; color: var(--muted); }
+}
+
+/* ---------- Document components ---------- */
+main > header { display: flex; flex-direction: column; gap: 0.75rem; }
+.lead { color: var(--muted); max-width: 70ch; }
+section { display: flex; flex-direction: column; gap: 1rem; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1rem; }
+code { font-family: var(--mono); font-size: 0.875rem; background: var(--code-bg); padding: 0 0.25rem; border-radius: 0.25rem; overflow-wrap: anywhere; }
+.muted { color: var(--muted); }
+.tabular { font-variant-numeric: tabular-nums; }
+.pill { align-self: flex-start; display: inline-block; font-size: 0.75rem; line-height: 1rem; font-weight: 700; padding: 0.25rem 0.5rem; border-radius: 9999px; background: var(--primary-soft); color: var(--on-primary-soft); white-space: nowrap; }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.err { background: var(--err-soft); color: var(--err); }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.neutral { background: var(--surface-2); color: var(--muted); }
+ul, ol { margin: 0; padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.5rem; }
+table { width: 100%; border-collapse: collapse; font-size: 0.875rem; line-height: 1.25rem; }
+th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 700; }
+th, td, td code { overflow-wrap: break-word; }
+.callout { border-radius: 0.75rem; padding: 1rem; background: var(--primary-soft); color: var(--on-primary-soft); display: flex; flex-direction: column; gap: 0.5rem; }
+.callout.warn { background: var(--warn-soft); color: var(--warn); }
+.callout .label { font-size: 0.75rem; line-height: 1rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.based-on { margin-top: 0.25rem; padding-left: 1rem; border-left: 2px solid var(--line); display: flex; flex-direction: column;
+  gap: 0.25rem; color: var(--muted); font-size: 0.875rem; line-height: 1.25rem; }
+.based-on .label { font-size: 0.75rem; line-height: 1rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.based-on ul { gap: 0.25rem; }
+button { font: 700 0.875rem/1.25rem var(--font); min-height: 2.75rem; padding: 0 1rem; border-radius: 0.5rem; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
+@media (hover: hover) { button:hover { background: var(--surface-2); } }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+button[aria-pressed="true"] { background: var(--primary-soft); color: var(--on-primary-soft); border-color: var(--primary); }
+.toggle-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.search-input { flex: 1 1 12rem; min-height: 2.75rem; padding: 0.5rem 0.75rem; border-radius: 0.5rem; border: 1px solid var(--line);
+  background: var(--surface); color: var(--text); font: 0.875rem/1.25rem var(--font); }
+.table-group { display: flex; flex-direction: column; gap: 1rem; }
+.table-card { background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.75rem; }
+.table-card[hidden], .table-group[hidden] { display: none; }
+.table-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+@media (max-width: 40rem) { .card, .table-card { padding: 1rem; } }
+
+/* Diagram */
+svg text { font-family: var(--font); fill: var(--text); }
+.dg .node rect { fill: var(--surface-2); stroke: var(--line); stroke-width: 1.5; }
+.dg .node.store rect { fill: var(--surface); }
+.dg .node.warn rect { stroke: var(--warn); stroke-dasharray: 6 4; }
+.dg .node .t { font-size: 13px; font-weight: 700; }
+.dg .node .s { font-size: 11px; fill: var(--muted); }
+.dg .wlabel { font-size: 11px; fill: var(--muted); font-weight: 600; }
+.dg .edge path { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.dg .edge.restrict path { stroke: var(--err); stroke-dasharray: 5 3; }
+.dg .edge.setnull path { stroke: var(--warn); stroke-dasharray: 5 3; }
+.dg .edge.cur path { stroke: var(--primary); stroke-width: 2.5; }
+.dg .edge.cur.restrict path { stroke: var(--err); stroke-width: 2.5; }
+.dg .edge.cur.setnull path { stroke: var(--warn); stroke-width: 2.5; }
+.dg .node.on rect { fill: var(--primary-soft); stroke: var(--primary); }
+.dg .dim { opacity: .25; }
+
+/* Interactive delete-cascade demo */
+.result { border-radius: 0.75rem; padding: 1rem; display: flex; gap: 0.75rem; align-items: flex-start; }
+.result .icon { width: 2rem; height: 2rem; border-radius: 9999px; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--surface); }
+.result.ok { background: var(--ok-soft); color: var(--ok); } .result.ok .icon { background: var(--ok); }
+.result.warn { background: var(--warn-soft); color: var(--warn); } .result.warn .icon { background: var(--warn); }
+.result.err { background: var(--err-soft); color: var(--err); } .result.err .icon { background: var(--err); }
+
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+.print-only { display: none; }
+@media print {
+  :root:root:root { --bg: #ffffff; --surface: #ffffff; --surface-2: #f2f3ff; --line: #e4e2f2;
+    --text: #191c21; --muted: #5e5f6a; --primary: #4d15c9; --primary-soft: #dfe0ff;
+    --on-primary-soft: #380d99; --warn: #8a5300; --warn-soft: #ffe2bd; --err: #93000a;
+    --err-soft: #ffdad6; --ok: #0e6746; --ok-soft: #d6f5e6; --code-bg: #f1effb;
+    color-scheme: light; }
+  @page { margin: 16mm 14mm; }
+  html { font-size: 87.5% !important; }
+  body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .doc-bar, .toc-side, .scroll-hint, .h-anchor, .no-print { display: none !important; }
+  .print-only { display: block; }
+  .layout { display: block; padding: 0; }
+  main { max-width: none; margin: 0; padding: 0; gap: 2rem; }
+  .scroll { overflow: visible; }
+  .scroll > svg { min-width: 0 !important; }
+  h2, h3 { break-after: avoid; }
+  .card, .table-card, .callout, .based-on, tr, svg, li { break-inside: avoid; }
+  main a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.75rem; color: var(--muted); }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+.print-meta { max-width: none; font-size: 0.75rem; line-height: 1rem; color: var(--muted); padding-bottom: 0.5rem; border-bottom: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<header class="doc-bar">
+  <div class="bar-inner">
+    <button type="button" class="nav-btn" aria-expanded="false" aria-controls="docNav">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Contents</span></button>
+    <p class="bar-where" aria-hidden="true"><span class="bar-title"></span><span class="bar-sep">/</span><span class="bar-section"></span></p>
+    <button type="button" class="pdf-btn" aria-label="Save as PDF" title="Save as PDF: in the print window, choose Save as PDF">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>PDF</span></button>
+    <button type="button" class="set-btn" aria-expanded="false" aria-controls="docSettings" aria-label="Display settings" title="Display settings">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19 7.5 5h1L14 19M4.2 14h7.6M15 19l3.5-9h.5l3.5 9M16 16.5h5.5"/></svg></button>
+    <nav class="pop pop-contents" id="docNav" aria-label="Contents" hidden><ol class="toc"></ol></nav>
+    <div class="pop pop-settings" id="docSettings" role="group" aria-label="Display settings" hidden>
+      <div><p class="pop-label" id="themeLabel">Theme</p>
+        <div class="seg" role="group" aria-labelledby="themeLabel">
+          <button type="button" data-theme-btn="auto" aria-pressed="true" title="Follow the system">Auto</button>
+          <button type="button" data-theme-btn="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-btn="dark" aria-pressed="false">Dark</button>
+        </div></div>
+      <div><p class="pop-label" id="sizeLabel">Text size</p>
+        <div class="seg" role="group" aria-labelledby="sizeLabel">
+          <button type="button" data-scale-btn="-1" aria-label="Smaller text">A−</button>
+          <span class="size-value" aria-live="polite">100 %</span>
+          <button type="button" data-scale-btn="1" aria-label="Larger text">A+</button>
+        </div></div>
+    </div>
+  </div>
+  <div class="bar-progress" aria-hidden="true"></div>
+</header>
+<dialog class="pdf-dialog" aria-labelledby="pdfTitle">
+  <h2 id="pdfTitle">Save this page as a PDF</h2>
+  <ol>
+    <li>Click <b>Open print window</b>.</li>
+    <li>In <b>Printer</b> or <b>Destination</b>, select <b>Save as PDF</b>.</li>
+    <li>Click <b>Save</b>.</li>
+  </ol>
+  <p class="note">In Safari, click <b>PDF</b> at the bottom left, then <b>Save as PDF</b>.</p>
+  <label><input type="checkbox" class="pdf-skip"> Do not show this again</label>
+  <div class="actions">
+    <button type="button" value="cancel">Cancel</button>
+    <button type="button" class="primary" value="print">Open print window</button>
+  </div>
+</dialog>
+<div class="layout">
+<aside class="toc-side"><nav aria-label="Contents"><p class="pop-label">On this page</p><ol class="toc"></ol></nav></aside>
+<main>
+
+<header>
+  <span class="pill">Backend · Database</span>
+  <h1>Backend Database Schema</h1>
+  <p class="lead">This page documents all nine relational tables shared by SQLite and PostgreSQL in the Developer Activity Dashboard backend. It also explains table relationships, delete-cascade rules, and portable Alembic conventions.</p>
+  <div class="based-on">
+    <span class="label">Based on</span>
+    <ul>
+      <li>Schema reference <code>backend/docs/database.md</code>, ORM models in <code>backend/app/domains/*/models.py</code>, and Alembic migration <code>0001_initial_schema.py</code> (2026-12-03).</li>
+      <li>This page covers stored database structure only. Read <code>backend/docs/endpoints.md</code> for REST endpoints and <code>backend/docs/how-sync-worker-works.md</code> for worker polling.</li>
+      <li>Verified against the SQLite test suite (<code>22</code> tests passing via <code>pytest</code>).</li>
+    </ul>
+  </div>
+</header>
+
+<section id="key-points">
+  <h2>1. Key points</h2>
+  <ul>
+    <li>One SQLAlchemy 2.0 schema and one Alembic revision (<code>0001_initial_schema</code>) power both SQLite (<code>aiosqlite</code>) and PostgreSQL (<code>asyncpg</code>).</li>
+    <li>The database holds nine tables across five domain groups: users, integrations and projects, developers and identities, commits and branches, and sync state and runs.</li>
+    <li>Every timestamp column uses <code>UTCDateTime</code> so naive SQLite datetimes normalize to timezone-aware UTC on read and write.</li>
+    <li>The <code>commits</code> table deduplicates repository history by <code>UNIQUE (project_id, sha)</code> and records <code>stats_complete</code> so failed diff fetches never count as zero lines.</li>
+    <li>Foreign keys enforce <code>RESTRICT</code> on <code>integration_connections</code>, <code>SET NULL</code> on <code>developers -&gt; commits</code>, and <code>CASCADE</code> on project and commit children.</li>
+  </ul>
+</section>
+
+<section id="terms">
+  <h2>2. Terms</h2>
+  <p>This page uses each term below with one meaning only.</p>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Term</th><th>Meaning</th><th>In the code</th></tr></thead>
+      <tbody>
+        <tr><td><b>Primary key</b></td><td>The unique identifier for each row in a table (UUIDv4, composite key, or 1:1 foreign key).</td><td><code>pk_&lt;table&gt;</code></td></tr>
+        <tr><td><b>Foreign key</b></td><td>A column that references a parent table row and enforces an <code>ON DELETE</code> rule.</td><td><code>fk_&lt;table&gt;_&lt;col&gt;_&lt;ref&gt;</code></td></tr>
+        <tr><td><b>UTCDateTime</b></td><td>The portable SQLAlchemy column type that enforces timezone-aware UTC timestamps.</td><td><code>app/db/base.py</code></td></tr>
+        <tr><td><b>Watermark</b></td><td>The latest synced commit timestamp stored per project for incremental lookback syncs.</td><td><code>project_sync_state.watermark_at</code></td></tr>
+        <tr><td><b>Deduplication key</b></td><td>The unique pair that prevents duplicate commit rows when sync runs overlap.</td><td><code>uq_commits_project_sha</code></td></tr>
+        <tr><td><b>Unmapped commit</b></td><td>A commit whose <code>author_email</code> matches no row in <code>developer_identities</code> (<code>developer_id IS NULL</code>).</td><td><code>commits.developer_id</code></td></tr>
+        <tr><td><b>Delete cascade</b></td><td>The database rule (<code>RESTRICT</code>, <code>CASCADE</code>, or <code>SET NULL</code>) that runs when a parent row is deleted.</td><td><code>ondelete=...</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+<section id="relationships">
+  <h2>3. Table relationships</h2>
+  <p>The diagram below shows all nine tables and the foreign-key delete rule on every link.</p>
+  <div class="card">
+    <div class="scroll">
+      <svg class="dg" id="erSvg" viewBox="0 0 920 420" width="100%" style="min-width:44rem" role="img"
+        aria-label="Entity relationship diagram for all nine database tables. integration_connections links to projects with RESTRICT. projects links to commits, project_sync_state, and sync_runs with CASCADE. commits links to commit_branches with CASCADE. developers links to developer_identities with CASCADE and to commits with SET NULL. users is a standalone authentication table."></svg>
+    </div>
+    <p class="scroll-hint">Swipe sideways to see all of it.</p>
+    <div class="toggle-row small">
+      <span class="pill">Solid purple: ON DELETE CASCADE</span>
+      <span class="pill err">Dashed red: ON DELETE RESTRICT</span>
+      <span class="pill warn">Dashed amber: ON DELETE SET NULL</span>
+    </div>
+  </div>
+</section>
+
+<section id="delete-rules">
+  <h2>4. Delete-cascade rules</h2>
+  <p>Deleting a parent record triggers a deterministic database rule across child tables.</p>
+  <div class="callout">
+    <span class="label">Rule</span>
+    <ul>
+      <li>Deleting an <code>integration_connections</code> row fails with HTTP <code>409 connection_in_use</code> when any <code>projects</code> row references it (<code>RESTRICT</code>).</li>
+      <li>Deleting a <code>projects</code> row deletes all child rows in <code>commits</code>, <code>commit_branches</code>, <code>project_sync_state</code>, and <code>sync_runs</code> (<code>CASCADE</code>).</li>
+      <li>Deleting a <code>developers</code> row deletes all child <code>developer_identities</code> (<code>CASCADE</code>) and sets <code>commits.developer_id</code> to <code>NULL</code> (<code>SET NULL</code>); the API requires <code>?force=true</code> if commits exist.</li>
+      <li>Deleting a <code>users</code> row has no child tables, but <code>UserAdminService</code> blocks self-deletion and deleting the last active admin (<code>409</code>).</li>
+    </ul>
+  </div>
+  <div class="card no-print">
+    <h3>Try it: inspect the impact of deleting a parent row</h3>
+    <div class="toggle-row" role="group" aria-label="Select parent table to delete">
+      <button type="button" data-del="integration_connections" aria-pressed="true">integration_connections</button>
+      <button type="button" data-del="projects" aria-pressed="false">projects</button>
+      <button type="button" data-del="developers" aria-pressed="false">developers</button>
+      <button type="button" data-del="commits" aria-pressed="false">commits</button>
+      <button type="button" data-del="users" aria-pressed="false">users</button>
+    </div>
+    <div class="result err" id="delResult" aria-live="polite">
+      <span class="icon" id="delIcon">!</span>
+      <div>
+        <div style="font-weight:700" id="delHead"></div>
+        <div class="small" id="delBody" style="margin-top:0.25rem"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="tables">
+  <h2>5. Table reference</h2>
+  <p>Filter by domain group or search by table name, column name, or constraint.</p>
+  <div class="card no-print" style="gap:0.75rem">
+    <div class="toggle-row" role="group" aria-label="Filter tables by domain group">
+      <button type="button" data-group-filter="all" aria-pressed="true">All (9)</button>
+      <button type="button" data-group-filter="auth" aria-pressed="false">Auth (1)</button>
+      <button type="button" data-group-filter="integrations" aria-pressed="false">Integrations &amp; Projects (2)</button>
+      <button type="button" data-group-filter="developers" aria-pressed="false">Developers (2)</button>
+      <button type="button" data-group-filter="commits" aria-pressed="false">Commits (2)</button>
+      <button type="button" data-group-filter="sync" aria-pressed="false">Sync (2)</button>
+      <input type="search" id="tableSearch" class="search-input" placeholder="Search tables, columns, indexes…" aria-label="Search tables and columns">
+    </div>
+    <p class="small muted tabular" id="tableCount" aria-live="polite">Showing 9 of 9 tables.</p>
+  </div>
+
+  <div class="table-group" data-group="auth">
+    <h3>Authentication &amp; Users</h3>
+    <div class="table-card" data-table="users">
+      <div class="table-head">
+        <strong><code>users</code></strong>
+        <span class="pill neutral">app/domains/auth/models.py</span>
+      </div>
+      <p class="small muted">Dashboard accounts authenticated via JWT login, CLI commands (<code>app.cli</code>), and admin <code>/api/v1/users</code>.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td><code>UUID</code></td><td>PK (<code>pk_users</code>), UUIDv4</td><td>Unique user identifier.</td></tr>
+            <tr><td><code>email</code></td><td><code>TEXT</code></td><td>NOT NULL, UNIQUE (<code>uq_users_email</code>)</td><td>Normalized lowercase email address.</td></tr>
+            <tr><td><code>username</code></td><td><code>TEXT</code></td><td>NOT NULL, UNIQUE (<code>uq_users_username</code>)</td><td>Normalized lowercase login username.</td></tr>
+            <tr><td><code>display_name</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Human-readable full name.</td></tr>
+            <tr><td><code>role</code></td><td><code>TEXT</code></td><td>NOT NULL, default <code>"viewer"</code></td><td>Access role (<code>"admin"</code> or <code>"viewer"</code>).</td></tr>
+            <tr><td><code>password_hash</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Argon2 password hash (<code>pwdlib</code>).</td></tr>
+            <tr><td><code>is_active</code></td><td><code>BOOLEAN</code></td><td>NOT NULL, default <code>true</code></td><td>Disabled accounts cannot sign in.</td></tr>
+            <tr><td><code>created_at</code>, <code>updated_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL, default <code>utc_now</code></td><td>Audit timestamps in UTC.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="table-group" data-group="integrations">
+    <h3>Integrations &amp; Tracked Projects</h3>
+    <div class="table-card" data-table="integration_connections">
+      <div class="table-head">
+        <strong><code>integration_connections</code></strong>
+        <span class="pill neutral">app/domains/integrations/models.py</span>
+      </div>
+      <p class="small muted">External source-control instances with Fernet-encrypted credentials. Unique on <code>(provider, base_url)</code>.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td><code>UUID</code></td><td>PK (<code>pk_integration_connections</code>)</td><td>Connection identifier.</td></tr>
+            <tr><td><code>provider</code></td><td><code>TEXT</code></td><td>NOT NULL, default <code>"gitlab"</code></td><td>Provider key (part of <code>uq_integration_connections_provider_url</code>).</td></tr>
+            <tr><td><code>name</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Display label in System → Integrations.</td></tr>
+            <tr><td><code>base_url</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Normalized provider base URL.</td></tr>
+            <tr><td><code>encrypted_credential</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Fernet-encrypted token (write-only; never returned by API).</td></tr>
+            <tr><td><code>status</code></td><td><code>TEXT</code></td><td>NOT NULL, default <code>"pending"</code></td><td>Verification state (<code>"pending"</code>, <code>"connected"</code>, <code>"error"</code>).</td></tr>
+            <tr><td><code>is_active</code></td><td><code>BOOLEAN</code></td><td>NOT NULL, default <code>true</code></td><td>Active connection toggle.</td></tr>
+            <tr><td><code>last_verified_at</code></td><td><code>UTCDateTime</code></td><td>Nullable</td><td>Timestamp of latest live connection test.</td></tr>
+            <tr><td><code>last_error</code></td><td><code>TEXT</code></td><td>Nullable</td><td>Sanitized error from latest failed test.</td></tr>
+            <tr><td><code>created_at</code>, <code>updated_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL, default <code>utc_now</code></td><td>Audit timestamps in UTC.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="table-card" data-table="projects">
+      <div class="table-head">
+        <strong><code>projects</code></strong>
+        <span class="pill neutral">app/domains/projects/models.py</span>
+      </div>
+      <p class="small muted">Tracked dashboard projects linked 1:1 to GitLab repositories. Unique on <code>(connection_id, gitlab_project_id)</code>; indexed on <code>connection_id</code>.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td><code>UUID</code></td><td>PK (<code>pk_projects</code>)</td><td>Internal project identifier.</td></tr>
+            <tr><td><code>connection_id</code></td><td><code>UUID</code></td><td>FK → <code>integration_connections.id</code> (<code>RESTRICT</code>), Indexed</td><td>Owning integration connection.</td></tr>
+            <tr><td><code>gitlab_project_id</code></td><td><code>BIGINT</code></td><td>NOT NULL</td><td>Numeric GitLab repository ID.</td></tr>
+            <tr><td><code>name</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Display name in reports and charts.</td></tr>
+            <tr><td><code>repository_path</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Full namespace/path (e.g., <code>acme/core-api</code>).</td></tr>
+            <tr><td><code>description</code></td><td><code>TEXT</code></td><td>Nullable</td><td>Optional repository description.</td></tr>
+            <tr><td><code>web_url</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>GitLab repository browser URL.</td></tr>
+            <tr><td><code>default_branch</code></td><td><code>TEXT</code></td><td>NOT NULL, default <code>"main"</code></td><td>Default Git branch name.</td></tr>
+            <tr><td><code>color</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Fixed hex colour for stacked charts.</td></tr>
+            <tr><td><code>is_active</code></td><td><code>BOOLEAN</code></td><td>NOT NULL, default <code>true</code></td><td>Controls inclusion in default report filters.</td></tr>
+            <tr><td><code>created_at</code>, <code>updated_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL, default <code>utc_now</code></td><td>Audit timestamps in UTC.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="table-group" data-group="developers">
+    <h3>Developers &amp; Identities</h3>
+    <div class="table-card" data-table="developers">
+      <div class="table-head">
+        <strong><code>developers</code></strong>
+        <span class="pill neutral">app/domains/developers/models.py</span>
+      </div>
+      <p class="small muted">Internal engineering team members plotted on charts, cards, and comparison tables.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td><code>UUID</code></td><td>PK (<code>pk_developers</code>)</td><td>Developer identifier.</td></tr>
+            <tr><td><code>display_name</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Display name shown in UI and CSV exports.</td></tr>
+            <tr><td><code>role</code></td><td><code>TEXT</code></td><td>NOT NULL, default <code>"Software Developer"</code></td><td>Role or job title.</td></tr>
+            <tr><td><code>color</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Fixed hex chart colour.</td></tr>
+            <tr><td><code>avatar_color</code></td><td><code>TEXT</code></td><td>Nullable</td><td>Optional custom avatar tint colour.</td></tr>
+            <tr><td><code>is_active</code></td><td><code>BOOLEAN</code></td><td>NOT NULL, default <code>true</code></td><td>Controls inclusion in default report filters.</td></tr>
+            <tr><td><code>created_at</code>, <code>updated_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL, default <code>utc_now</code></td><td>Audit timestamps in UTC.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="table-card" data-table="developer_identities">
+      <div class="table-head">
+        <strong><code>developer_identities</code></strong>
+        <span class="pill neutral">app/domains/developers/models.py</span>
+      </div>
+      <p class="small muted">Normalized Git author email aliases mapping commits to a developer. Indexed on <code>developer_id</code>.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td><code>UUID</code></td><td>PK (<code>pk_developer_identities</code>)</td><td>Identity mapping identifier.</td></tr>
+            <tr><td><code>developer_id</code></td><td><code>UUID</code></td><td>FK → <code>developers.id</code> (<code>CASCADE</code>), Indexed</td><td>Owning developer record.</td></tr>
+            <tr><td><code>email_normalized</code></td><td><code>TEXT</code></td><td>NOT NULL, UNIQUE (<code>uq_developer_identities_email_normalized</code>)</td><td>Trimmed lowercase Git author email.</td></tr>
+            <tr><td><code>gitlab_user_id</code></td><td><code>BIGINT</code></td><td>Nullable</td><td>Optional numeric GitLab user ID.</td></tr>
+            <tr><td><code>created_at</code>, <code>updated_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL, default <code>utc_now</code></td><td>Audit timestamps in UTC.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="table-group" data-group="commits">
+    <h3>Commit History &amp; Branches</h3>
+    <div class="table-card" data-table="commits">
+      <div class="table-head">
+        <strong><code>commits</code></strong>
+        <span class="pill neutral">app/domains/commits/models.py</span>
+      </div>
+      <p class="small muted">Deduplicated Git commits backing all SQL analytics, commit logs, and CSV exports. Unique on <code>(project_id, sha)</code>; indexed on <code>committed_at</code>, <code>(project_id, committed_at)</code>, <code>(developer_id, committed_at)</code>, and <code>report_date</code>.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td><code>UUID</code></td><td>PK (<code>pk_commits</code>)</td><td>Internal commit row identifier.</td></tr>
+            <tr><td><code>project_id</code></td><td><code>UUID</code></td><td>FK → <code>projects.id</code> (<code>CASCADE</code>)</td><td>Tracked project containing this commit.</td></tr>
+            <tr><td><code>sha</code></td><td><code>TEXT</code></td><td>NOT NULL, unique per <code>project_id</code></td><td>Full 40-character Git SHA.</td></tr>
+            <tr><td><code>author_name</code>, <code>author_email</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Raw Git author name and normalized email.</td></tr>
+            <tr><td><code>developer_id</code></td><td><code>UUID</code></td><td>Nullable, FK → <code>developers.id</code> (<code>SET NULL</code>)</td><td>Attributed developer (<code>NULL</code> when unmapped).</td></tr>
+            <tr><td><code>authored_at</code>, <code>committed_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL</td><td>Author and committer timestamps (UTC).</td></tr>
+            <tr><td><code>report_date</code></td><td><code>DATE</code></td><td>NOT NULL, Indexed</td><td>Local date of <code>committed_at</code> in <code>REPORTING_TIMEZONE</code>.</td></tr>
+            <tr><td><code>title</code>, <code>message</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Subject line and full commit message.</td></tr>
+            <tr><td><code>parent_count</code></td><td><code>INTEGER</code></td><td>NOT NULL, default <code>1</code>, <code>&gt;= 0</code></td><td>Parent count (<code>&gt; 1</code> identifies merge commits).</td></tr>
+            <tr><td><code>additions</code>, <code>deletions</code></td><td><code>BIGINT</code></td><td>NOT NULL, default <code>0</code>, <code>&gt;= 0</code></td><td>Added and removed line counts.</td></tr>
+            <tr><td><code>stats_complete</code></td><td><code>BOOLEAN</code></td><td>NOT NULL, default <code>true</code></td><td>Flags failed diff stat fetches so they are retried.</td></tr>
+            <tr><td><code>web_url</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Direct GitLab URL for the commit.</td></tr>
+            <tr><td><code>created_at</code>, <code>updated_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL, default <code>utc_now</code></td><td>Ingestion and reattribution timestamps (UTC).</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="table-card" data-table="commit_branches">
+      <div class="table-head">
+        <strong><code>commit_branches</code></strong>
+        <span class="pill neutral">app/domains/commits/models.py</span>
+      </div>
+      <p class="small muted">Observed branch memberships for each commit. Composite PK <code>(commit_id, branch_name)</code>; indexed on <code>branch_name</code>.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>commit_id</code></td><td><code>UUID</code></td><td>Composite PK, FK → <code>commits.id</code> (<code>CASCADE</code>)</td><td>Target commit row.</td></tr>
+            <tr><td><code>branch_name</code></td><td><code>TEXT</code></td><td>Composite PK, Indexed</td><td>Branch name where the commit appeared.</td></tr>
+            <tr><td><code>observed_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL</td><td>Timestamp when the worker observed the branch link.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="table-group" data-group="sync">
+    <h3>Synchronization State &amp; Run Queue</h3>
+    <div class="table-card" data-table="project_sync_state">
+      <div class="table-head">
+        <strong><code>project_sync_state</code></strong>
+        <span class="pill neutral">app/domains/sync/models.py</span>
+      </div>
+      <p class="small muted">1:1 incremental sync watermark per tracked project.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>project_id</code></td><td><code>UUID</code></td><td>PK, FK → <code>projects.id</code> (<code>CASCADE</code>)</td><td>Tracked project identifier.</td></tr>
+            <tr><td><code>last_success_at</code></td><td><code>UTCDateTime</code></td><td>Nullable</td><td>Latest successful sync completion time (UTC).</td></tr>
+            <tr><td><code>watermark_at</code></td><td><code>UTCDateTime</code></td><td>Nullable</td><td>High-water mark used for incremental lookback syncs.</td></tr>
+            <tr><td><code>updated_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL, default <code>utc_now</code></td><td>Last state modification timestamp (UTC).</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="table-card" data-table="sync_runs">
+      <div class="table-head">
+        <strong><code>sync_runs</code></strong>
+        <span class="pill neutral">app/domains/sync/models.py</span>
+      </div>
+      <p class="small muted">Database-backed job queue and audit log for sync worker executions. Indexed on <code>(project_id, requested_at)</code> and <code>(status, requested_at)</code>.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td><code>UUID</code></td><td>PK (<code>pk_sync_runs</code>)</td><td>Sync run identifier.</td></tr>
+            <tr><td><code>project_id</code></td><td><code>UUID</code></td><td>FK → <code>projects.id</code> (<code>CASCADE</code>)</td><td>Target tracked project.</td></tr>
+            <tr><td><code>status</code></td><td><code>TEXT</code></td><td>NOT NULL, default <code>"queued"</code></td><td>Lifecycle state (<code>queued</code>, <code>running</code>, <code>succeeded</code>, <code>failed</code>).</td></tr>
+            <tr><td><code>trigger</code></td><td><code>TEXT</code></td><td>NOT NULL, default <code>"manual"</code></td><td>Run origin (<code>scheduled</code>, <code>manual</code>, <code>backfill</code>).</td></tr>
+            <tr><td><code>claimed_by</code></td><td><code>TEXT</code></td><td>Nullable</td><td>Worker process identifier that claimed the run.</td></tr>
+            <tr><td><code>requested_at</code>, <code>started_at</code>, <code>finished_at</code></td><td><code>UTCDateTime</code></td><td><code>requested_at</code> NOT NULL</td><td>Queue, start, and completion timestamps (UTC).</td></tr>
+            <tr><td><code>window_from</code>, <code>window_to</code></td><td><code>UTCDateTime</code></td><td>Nullable</td><td>Optional backfill window bounds (UTC).</td></tr>
+            <tr><td><code>commits_imported</code>, <code>commits_updated</code>, <code>commits_unmapped</code></td><td><code>INTEGER</code></td><td>NOT NULL, default <code>0</code></td><td>Per-run ingestion counters.</td></tr>
+            <tr><td><code>error_message</code></td><td><code>TEXT</code></td><td>Nullable</td><td>Sanitized error message if the run failed.</td></tr>
+            <tr><td><code>attempt</code>, <code>max_attempts</code></td><td><code>INTEGER</code></td><td>NOT NULL, default <code>0</code> / <code>3</code></td><td>Retry counter and terminal retry limit.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+<section id="procedures">
+  <h2>6. Migration and verification procedures</h2>
+  <div class="callout">
+    <span class="label">Before you start</span>
+    <ul class="small">
+      <li>Install Python 3.14 and <code>uv</code>.</li>
+      <li>Set <code>DATABASE_URL</code> in <code>backend/.env</code> (defaults to local SQLite at <code>backend/data/app.db</code>).</li>
+    </ul>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>To apply database migrations</h3>
+      <ol class="small">
+        <li>Open a terminal in <code>backend/</code>.</li>
+        <li>Run <code>uv run alembic upgrade head</code>.</li>
+        <li>Run <code>uv run python -m app.db.seed --admin-only</code> for a fresh production database.</li>
+      </ol>
+      <p class="small muted">Alembic creates all nine tables, indexes, and constraints cleanly on SQLite or PostgreSQL.</p>
+    </div>
+    <div class="card">
+      <h3>To test schema changes across both engines</h3>
+      <ol class="small">
+        <li>Update the ORM model and generate a portable Alembic revision.</li>
+        <li>Update <code>backend/docs/database.md</code> to match.</li>
+        <li>Run <code>uv run pytest</code> against SQLite.</li>
+        <li>Set <code>TEST_POSTGRES_URL</code> and re-run <code>uv run pytest</code> for PostgreSQL parity.</li>
+      </ol>
+      <p class="small muted">Keep explicit constraint names so SQLite batch alterations never fail.</p>
+    </div>
+  </div>
+  <div class="callout warn">
+    <span class="label">Cautions</span>
+    <ul class="small">
+      <li>Deleting a tracked project immediately cascades to all of its ingested commits, branches, and sync history.</li>
+      <li>Never edit an applied Alembic migration that has already run in another environment; create a new revision instead.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="sources">
+  <h2>7. Sources</h2>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Content</th><th>Source</th></tr></thead>
+      <tbody>
+        <tr><td>Markdown source of truth</td><td><code>backend/docs/database.md</code></td></tr>
+        <tr><td>Base metadata, naming convention, UTCDateTime, upserts</td><td><code>backend/app/db/base.py</code>, <code>backend/app/db/models.py</code></td></tr>
+        <tr><td>Alembic migration history</td><td><code>backend/alembic/versions/0001_initial_schema.py</code></td></tr>
+        <tr><td>ORM model definitions</td><td><code>backend/app/domains/{auth,integrations,developers,projects,commits,sync}/models.py</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+</main>
+</div>
+
+<script>
+(() => {
+  // ---------- ER relationship diagram ----------
+  const NS = 'http://www.w3.org/2000/svg';
+  const NODES = {
+    users:    { x: 20,  y: 20,  w: 175, h: 66, t: 'users',                   s: 'PK id · UK email, username' },
+    conn:     { x: 20,  y: 135, w: 175, h: 72, t: 'integration_connections', s: 'PK id · encrypted token' },
+    projects: { x: 280, y: 135, w: 175, h: 72, t: 'projects',                s: 'PK id · FK connection_id' },
+    syncst:   { x: 560, y: 20,  w: 185, h: 66, t: 'project_sync_state',      s: 'PK/FK project_id · watermark' },
+    syncrun:  { x: 560, y: 112, w: 185, h: 66, t: 'sync_runs',               s: 'PK id · queue + counters' },
+    commits:  { x: 560, y: 214, w: 185, h: 74, t: 'commits',                 s: 'PK id · UK (project_id, sha)' },
+    branches: { x: 785, y: 218, w: 120, h: 66, t: 'commit_branches',         s: 'PK commit_id, branch' },
+    devs:     { x: 280, y: 318, w: 175, h: 72, t: 'developers',              s: 'PK id · colour + role' },
+    idents:   { x: 20,  y: 318, w: 175, h: 72, t: 'developer_identities',    s: 'PK id · UK email_normalized' },
+  };
+  const EDGES = [
+    { id: 'c-p',   from: 'conn',     to: 'projects', kind: 'restrict', d: 'M195 171 H277',        l: ['RESTRICT', 236, 160, 'middle'] },
+    { id: 'p-st',  from: 'projects', to: 'syncst',   kind: 'cascade',  d: 'M455 150 L557 54',     l: ['CASCADE', 494, 88, 'middle'] },
+    { id: 'p-sr',  from: 'projects', to: 'syncrun',  kind: 'cascade',  d: 'M455 166 L557 146',    l: ['CASCADE', 506, 145, 'middle'] },
+    { id: 'p-cm',  from: 'projects', to: 'commits',  kind: 'cascade',  d: 'M455 186 L557 242',    l: ['CASCADE', 506, 232, 'middle'] },
+    { id: 'cm-br', from: 'commits',  to: 'branches', kind: 'cascade',  d: 'M745 251 H782',        l: ['CASCADE', 764, 239, 'middle'] },
+    { id: 'd-id',  from: 'devs',     to: 'idents',   kind: 'cascade',  d: 'M280 354 H198',        l: ['CASCADE', 238, 342, 'middle'] },
+    { id: 'd-cm',  from: 'devs',     to: 'commits',  kind: 'setnull',  d: 'M455 344 L557 268',    l: ['SET NULL', 515, 322, 'middle'] },
+  ];
+
+  const el = (tag, attrs, parent) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (parent) parent.append(n);
+    return n;
+  };
+  const txt = (parent, cls, x, y, s, anchor = 'middle') => {
+    const t = el('text', { class: cls, x, y, 'text-anchor': anchor }, parent);
+    t.textContent = s;
+    return t;
+  };
+
+  const svg = document.getElementById('erSvg');
+  const defs = el('defs', {}, svg);
+  for (const [name, color] of [['p', 'var(--primary)'], ['e', 'var(--err)'], ['w', 'var(--warn)']]) {
+    const mk = el('marker', {
+      id: `er-${name}`, viewBox: '0 0 8 8', refX: 8, refY: 4,
+      markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto',
+    }, defs);
+    el('path', { d: 'M0 0 L8 4 L0 8 z', style: `fill:${color}` }, mk);
+  }
+  const nodeEls = {}, edgeEls = {};
+  for (const [id, n] of Object.entries(NODES)) {
+    const g = el('g', { class: 'node store' }, svg);
+    el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 10 }, g);
+    const cx = n.x + n.w / 2;
+    txt(g, 't', cx, n.y + n.h / 2 - 4, n.t);
+    txt(g, 's', cx, n.y + n.h / 2 + 14, n.s);
+    nodeEls[id] = g;
+  }
+  for (const e of EDGES) {
+    const marker = e.kind === 'restrict' ? 'er-e' : e.kind === 'setnull' ? 'er-w' : 'er-p';
+    const g = el('g', { class: `edge ${e.kind}` }, svg);
+    el('path', { d: e.d, 'marker-end': `url(#${marker})` }, g);
+    txt(g, 'wlabel', e.l[1], e.l[2], e.l[0], e.l[3]);
+    edgeEls[e.id] = { g, from: e.from, to: e.to };
+  }
+
+  // ---------- Interactive delete-cascade demo ----------
+  const DEL_CASES = {
+    integration_connections: {
+      cls: 'err', icon: '✕',
+      head: 'Blocked by RESTRICT when tracked projects exist (HTTP 409 connection_in_use)',
+      body: 'Remove or reassign all child rows in projects first. Once zero projects reference the connection, DELETE succeeds with 204 No Content.',
+      nodes: ['conn', 'projects'], edges: ['c-p'],
+    },
+    projects: {
+      cls: 'warn', icon: '!',
+      head: 'Cascades across 4 child tables (commits, commit_branches, project_sync_state, sync_runs)',
+      body: 'Deleting a project permanently deletes its entire ingested commit history, branch links, watermark row, and sync run audit records.',
+      nodes: ['projects', 'commits', 'branches', 'syncst', 'syncrun'], edges: ['p-st', 'p-sr', 'p-cm', 'cm-br'],
+    },
+    developers: {
+      cls: 'warn', icon: '!',
+      head: 'Deletes identities (CASCADE) and unmaps commits (SET NULL)',
+      body: 'All child developer_identities rows are deleted. Matching commits stay in the database with developer_id = NULL. The API requires ?force=true if commits exist.',
+      nodes: ['devs', 'idents', 'commits'], edges: ['d-id', 'd-cm'],
+    },
+    commits: {
+      cls: 'ok', icon: '✓',
+      head: 'Deletes observed branch links (CASCADE)',
+      body: 'Removing a commit row automatically deletes its child commit_branches rows without affecting parent projects or developers.',
+      nodes: ['commits', 'branches'], edges: ['cm-br'],
+    },
+    users: {
+      cls: 'ok', icon: '✓',
+      head: 'Standalone account row with service-level lockout guards',
+      body: 'No child tables reference users. UserAdminService rejects self-deletion (409 cannot_delete_self) and deleting the last active admin (409 last_active_admin).',
+      nodes: ['users'], edges: [],
+    },
+  };
+  const delBtns = document.querySelectorAll('[data-del]');
+  const showDel = (key) => {
+    const c = DEL_CASES[key];
+    delBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.del === key)));
+    document.getElementById('delResult').className = 'result ' + c.cls;
+    document.getElementById('delIcon').textContent = c.icon;
+    document.getElementById('delHead').textContent = c.head;
+    document.getElementById('delBody').textContent = c.body;
+    for (const [id, g] of Object.entries(nodeEls)) {
+      g.classList.toggle('on', c.nodes.includes(id));
+      g.classList.toggle('dim', !c.nodes.includes(id));
+    }
+    for (const [id, e] of Object.entries(edgeEls)) {
+      e.g.classList.toggle('cur', c.edges.includes(id));
+      e.g.classList.toggle('dim', !c.edges.includes(id));
+    }
+  };
+  delBtns.forEach((b) => b.addEventListener('click', () => showDel(b.dataset.del)));
+  showDel('integration_connections');
+
+  // ---------- Table catalog filter & search ----------
+  let activeGroup = 'all';
+  const groupBtns = document.querySelectorAll('[data-group-filter]');
+  const searchInput = document.getElementById('tableSearch');
+  const groups = document.querySelectorAll('.table-group');
+  const allCards = document.querySelectorAll('.table-card');
+  const countEl = document.getElementById('tableCount');
+  const filterTables = () => {
+    const q = searchInput.value.trim().toLowerCase();
+    groupBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.groupFilter === activeGroup)));
+    let shown = 0;
+    groups.forEach((g) => {
+      const matchGroup = activeGroup === 'all' || g.dataset.group === activeGroup;
+      let groupShown = 0;
+      g.querySelectorAll('.table-card').forEach((card) => {
+        const visible = matchGroup && (!q || card.textContent.toLowerCase().includes(q));
+        card.hidden = !visible;
+        if (visible) { groupShown++; shown++; }
+      });
+      g.hidden = groupShown === 0;
+    });
+    countEl.textContent = `Showing ${shown} of ${allCards.length} tables.`;
+  };
+  groupBtns.forEach((b) => b.addEventListener('click', () => { activeGroup = b.dataset.groupFilter; filterTables(); }));
+  searchInput.addEventListener('input', filterTables);
+  filterTables();
+})();
+</script>
+<script>
+(function () {
+  var d = document.documentElement;
+  var save = function (k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+
+  var themeBtns = document.querySelectorAll('[data-theme-btn]');
+  var showTheme = function () {
+    var cur = d.getAttribute('data-theme') || 'auto';
+    themeBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeBtn === cur)); });
+  };
+  themeBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = b.dataset.themeBtn;
+      if (t === 'auto') d.removeAttribute('data-theme'); else d.setAttribute('data-theme', t);
+      save('doc-theme', t === 'auto' ? null : t);
+      showTheme();
+    });
+  });
+  showTheme();
+
+  var STEPS = [0.875, 1, 1.125, 1.25, 1.5];
+  var sizeBtns = document.querySelectorAll('[data-scale-btn]'), sizeOut = document.querySelector('.size-value');
+  var scale = function () { return Number(getComputedStyle(d).getPropertyValue('--scale')) || 1; };
+  var showSize = function () {
+    var s = scale(), i = STEPS.indexOf(s);
+    sizeOut.textContent = Math.round(s * 1000) / 10 + ' %';
+    sizeBtns.forEach(function (b) {
+      b.disabled = (b.dataset.scaleBtn === '-1' && i === 0) || (b.dataset.scaleBtn === '1' && i === STEPS.length - 1);
+    });
+  };
+  sizeBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      var i = STEPS.indexOf(scale());
+      if (i < 0) i = 1;
+      var next = STEPS[Math.min(STEPS.length - 1, Math.max(0, i + Number(b.dataset.scaleBtn)))];
+      d.style.setProperty('--scale', next);
+      save('doc-scale', next === 1 ? null : next);
+      showSize();
+    });
+  });
+  showSize();
+
+  var bar = document.querySelector('.doc-bar'), side = document.querySelector('.toc-side');
+  var navBtn = bar.querySelector('.nav-btn'), setBtn = bar.querySelector('.set-btn');
+  var navPop = document.getElementById('docNav'), setPop = document.getElementById('docSettings');
+  var where = bar.querySelector('.bar-where'), whereSection = bar.querySelector('.bar-section');
+  var h1 = document.querySelector('main h1');
+  if (h1) bar.querySelector('.bar-title').textContent = h1.textContent;
+  var sections = Array.prototype.filter.call(document.querySelectorAll('main section[id]'),
+    function (s) { return s.querySelector('h2'); });
+  var titles = sections.map(function (s) { return s.querySelector('h2').textContent.trim(); });
+  var links = [];
+  document.querySelectorAll('.toc').forEach(function (list) {
+    sections.forEach(function (s, i) {
+      var li = document.createElement('li'), a = document.createElement('a');
+      a.href = '#' + s.id; a.textContent = titles[i];
+      li.append(a); list.append(li); links.push(a);
+    });
+  });
+
+  sections.forEach(function (s, i) {
+    var a = document.createElement('a');
+    a.className = 'h-anchor'; a.href = '#' + s.id; a.textContent = '#';
+    a.setAttribute('aria-label', 'Copy the link to ' + titles[i]);
+    a.addEventListener('click', function () {
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(location.href.split('#')[0] + '#' + s.id).then(function () {
+        a.textContent = 'Link copied'; a.classList.add('is-copied');
+        setTimeout(function () { a.textContent = '#'; a.classList.remove('is-copied'); }, 1500);
+      }, function () {});
+    });
+    s.querySelector('h2').append(a);
+  });
+
+  var meta = document.createElement('p');
+  meta.className = 'print-only print-meta';
+  document.querySelector('main').prepend(meta);
+  window.addEventListener('beforeprint', function () {
+    var t = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+    meta.textContent = 'Exported on ' + t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()) +
+      (/^https?:/.test(location.protocol) ? ' from ' + location.href.split('#')[0] : '') + '.';
+  });
+  if (!sections.length) { navBtn.hidden = true; side.hidden = true; }
+
+  var pops = [[navBtn, navPop], [setBtn, setPop]];
+  var setOpen = function (btn, pop, open) {
+    btn.setAttribute('aria-expanded', String(open));
+    pop.hidden = !open;
+    if (!open) return;
+    bar.classList.remove('is-hidden');
+    pops.forEach(function (p) { if (p[1] !== pop) setOpen(p[0], p[1], false); });
+    var cur = pop.querySelector('[aria-current="true"]');
+    if (cur) cur.scrollIntoView({ block: 'nearest' });
+  };
+  var anyOpen = function () { return pops.some(function (p) { return !p[1].hidden; }); };
+  pops.forEach(function (p) { p[0].addEventListener('click', function () { setOpen(p[0], p[1], p[1].hidden); }); });
+  navPop.addEventListener('click', function (e) { if (e.target.closest('a')) setOpen(navBtn, navPop, false); });
+  var pdfDlg = document.querySelector('.pdf-dialog'), pdfSkip = pdfDlg.querySelector('.pdf-skip');
+  var printNow = function () { setTimeout(function () { window.print(); }, 50); };
+  bar.querySelector('.pdf-btn').addEventListener('click', function () {
+    pops.forEach(function (p) { setOpen(p[0], p[1], false); });
+    var skip = false;
+    try { skip = localStorage.getItem('doc-pdf-help') === 'off'; } catch (e) {}
+    if (skip || !pdfDlg.showModal) printNow(); else pdfDlg.showModal();
+  });
+  pdfDlg.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    var r = pdfDlg.getBoundingClientRect();
+    if (e.target === pdfDlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) pdfDlg.close();
+    if (!b) return;
+    pdfDlg.close();
+    if (b.value !== 'print') return;
+    if (pdfSkip.checked) save('doc-pdf-help', 'off');
+    printNow();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    pops.forEach(function (p) { if (!p[1].hidden) { setOpen(p[0], p[1], false); p[0].focus(); } });
+  });
+  document.addEventListener('click', function (e) {
+    if (!bar.contains(e.target)) pops.forEach(function (p) { setOpen(p[0], p[1], false); });
+  });
+
+  var progress = bar.querySelector('.bar-progress'), lastY = window.scrollY, current, ticking = false;
+  var update = function () {
+    ticking = false;
+    var y = window.scrollY, max = d.scrollHeight - window.innerHeight;
+    progress.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, y / max) : 0) + ')';
+    if (Math.abs(y - lastY) >= 6) {
+      if (anyOpen() || y < 80 || y < lastY) bar.classList.remove('is-hidden');
+      else bar.classList.add('is-hidden');
+      lastY = y;
+    }
+    where.classList.toggle('is-past-title', !h1 || h1.getBoundingClientRect().bottom < 56);
+    var vh = window.innerHeight, left = Math.max(0, max - y), line = vh * 0.3, cur = null;
+    if (left < vh) line += (vh - line) * (1 - left / vh);
+    sections.forEach(function (s) { if (s.getBoundingClientRect().top <= line) cur = s; });
+    if (cur === current) return;
+    current = cur;
+    whereSection.textContent = cur ? titles[sections.indexOf(cur)] : '';
+    links.forEach(function (a) { a.setAttribute('aria-current', String(!!cur && a.hash === '#' + cur.id)); });
+    var mark = side.querySelector('[aria-current="true"]');
+    if (mark && getComputedStyle(side).display !== 'none') {
+      var r = mark.getBoundingClientRect(), box = side.getBoundingClientRect();
+      if (r.top < box.top || r.bottom > box.bottom) side.scrollTop += r.top - box.top - box.height / 2;
+    }
+  };
+  window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+  window.addEventListener('resize', update);
+  update();
+})();
+</script>
+</body>
+</html>
