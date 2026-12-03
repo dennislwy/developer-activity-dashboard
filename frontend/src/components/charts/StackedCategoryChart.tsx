@@ -8,7 +8,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatNumber } from "@/lib/utils";
+import { formatNumber, wrapAxisLabel } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
@@ -78,6 +78,39 @@ interface ChartDatum {
   __zeroTop: number;
   __segments: Record<string, StackedSegmentMetrics>;
   [seriesKey: string]: unknown;
+}
+
+interface WrappedCategoryTickProps {
+  x?: number;
+  y?: number;
+  payload?: { value?: string };
+}
+
+function WrappedCategoryTick({ x = 0, y = 0, payload }: WrappedCategoryTickProps) {
+  const label = payload?.value ?? "";
+  if (!label) {
+    return null;
+  }
+  const lines = wrapAxisLabel(label);
+
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <title>{label}</title>
+      {lines.map((line, index) => (
+        <text
+          key={`${line}-${index}`}
+          x={0}
+          y={13 + index * 14}
+          textAnchor="middle"
+          fill="#5e5f6a"
+          fontSize={11}
+          fontWeight={500}
+        >
+          {line}
+        </text>
+      ))}
+    </g>
+  );
 }
 
 interface CustomTooltipProps {
@@ -163,13 +196,28 @@ export function StackedCategoryChart({
     return datum;
   });
 
-  const minChartWidth = Math.max(chartData.length * 96, 480);
+  const maxLineCount = chartData.reduce(
+    (max, row) => Math.max(max, wrapAxisLabel(row.label).length),
+    1,
+  );
+  const xAxisHeight = 16 + maxLineCount * 14;
+  const slotWidth = maxLineCount > 1 ? 132 : 104;
+  const minChartWidth = Math.max(chartData.length * slotWidth, 480);
+  const needsScroll = chartData.length * slotWidth > 540;
+  const chartHeight = 265 + maxLineCount * 14;
 
   return (
     <section className="surface-card flex flex-col p-5">
-      <div className="mb-4">
-        <h2 className="text-[16px] font-bold tracking-[-0.015em] text-[#191c21]">{title}</h2>
-        <p className="mt-0.5 text-xs text-[#5e5f6a]">{subtitle}</p>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-[16px] font-bold tracking-[-0.015em] text-[#191c21]">{title}</h2>
+          <p className="mt-0.5 text-xs text-[#5e5f6a]">{subtitle}</p>
+        </div>
+        {needsScroll && chartData.length > 0 && (
+          <span className="rounded-full bg-[#f2f3ff] px-2.5 py-0.5 text-[11px] font-medium text-[#4d15c9]">
+            Scroll horizontally for all {chartData.length} items
+          </span>
+        )}
       </div>
 
       {isLoading ? (
@@ -188,20 +236,27 @@ export function StackedCategoryChart({
       ) : (
         <>
           <div className="overflow-x-auto pb-1">
-            <div style={{ minWidth: chartData.length > 6 ? minChartWidth : undefined }} className="h-[285px] w-full">
+            <div
+              style={{
+                minWidth: needsScroll ? minChartWidth : undefined,
+                height: chartHeight,
+              }}
+              className="w-full"
+            >
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={chartData}
-                  margin={{ top: 24, right: 12, left: 0, bottom: 8 }}
+                  margin={{ top: 24, right: 16, left: 0, bottom: 8 }}
                   barCategoryGap="24%"
                 >
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eceef7" />
                   <XAxis
                     dataKey="label"
-                    tick={{ fill: "#5e5f6a", fontSize: 12, fontWeight: 500 }}
+                    tick={<WrappedCategoryTick />}
                     tickLine={false}
                     axisLine={{ stroke: "#e6e7f2" }}
                     interval={0}
+                    height={xAxisHeight}
                   />
                   <YAxis
                     tick={{ fill: "#777886", fontSize: 11 }}

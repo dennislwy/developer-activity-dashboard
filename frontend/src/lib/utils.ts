@@ -116,3 +116,76 @@ export function formatTimestampParts(
   }).format(parsed);
   return { date: fullDate, shortDate, fullDate, time };
 }
+
+/**
+ * Splits a long category label (including dotted repository names) into compact lines
+ * so horizontal X-axis ticks do not collide beneath adjacent bars.
+ *
+ * @param label - Full category label (project or developer name).
+ * @param maxCharsPerLine - Maximum character count per rendered line (defaults to `17`).
+ * @param maxLines - Maximum number of stacked lines before truncating with an ellipsis (defaults to `3`).
+ * @returns Array of 1 to `maxLines` lines fitting within the column slot.
+ */
+export function wrapAxisLabel(
+  label: string,
+  maxCharsPerLine = 17,
+  maxLines = 3,
+): string[] {
+  const trimmed = label.trim();
+  if (trimmed.length <= maxCharsPerLine) {
+    return [trimmed];
+  }
+
+  // Split on natural separator boundaries while keeping punctuation attached to its preceding token.
+  const tokens = trimmed.match(/[^.\-_/ ]+[.\-_/ ]*/g) ?? [trimmed];
+  const lines: string[] = [];
+  let current = "";
+  let overflowed = false;
+
+  for (const rawToken of tokens) {
+    const token = rawToken.trimEnd();
+    const joiner = current && !/[.\-_/\s]$/.test(current) ? " " : "";
+    const candidate = `${current}${joiner}${token}`;
+
+    if (candidate.length <= maxCharsPerLine) {
+      current = candidate;
+      continue;
+    }
+
+    if (current) {
+      if (lines.length === maxLines - 1) {
+        overflowed = true;
+        break;
+      }
+      lines.push(current);
+      current = "";
+    }
+
+    if (token.length <= maxCharsPerLine) {
+      current = token;
+    } else if (lines.length === maxLines - 1) {
+      current = `${token.slice(0, Math.max(1, maxCharsPerLine - 1))}…`;
+      overflowed = true;
+      break;
+    } else {
+      lines.push(`${token.slice(0, Math.max(1, maxCharsPerLine - 1))}…`);
+    }
+  }
+
+  if (current) {
+    lines.push(current);
+  }
+
+  if (overflowed && lines.length > 0) {
+    const lastIdx = lines.length - 1;
+    const lastLine = lines[lastIdx];
+    if (!lastLine.endsWith("…")) {
+      lines[lastIdx] =
+        lastLine.length >= maxCharsPerLine
+          ? `${lastLine.slice(0, Math.max(1, maxCharsPerLine - 1))}…`
+          : `${lastLine}…`;
+    }
+  }
+
+  return lines.slice(0, maxLines);
+}
