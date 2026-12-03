@@ -481,13 +481,13 @@ svg text { font-family: var(--font); fill: var(--text); }
   <p>Every endpoint implemented under <code>backend/app/api/v1/</code> and <code>backend/app/main.py</code> appears below.</p>
   <div class="card no-print" style="gap:0.75rem">
     <div class="toggle-row" role="group" aria-label="Filter endpoints by access level">
-      <button type="button" data-auth-filter="all" aria-pressed="true">All (34)</button>
+      <button type="button" data-auth-filter="all" aria-pressed="true">All (38)</button>
       <button type="button" data-auth-filter="Public" aria-pressed="false">Public</button>
       <button type="button" data-auth-filter="User" aria-pressed="false">User</button>
       <button type="button" data-auth-filter="Admin" aria-pressed="false">Admin</button>
       <input type="search" id="endpointSearch" class="search-input" placeholder="Filter by path, method, or keyword..." aria-label="Filter endpoints">
     </div>
-    <p class="small muted tabular" id="endpointCount" aria-live="polite">Showing 34 of 34 endpoints.</p>
+    <p class="small muted tabular" id="endpointCount" aria-live="polite">Showing 38 of 38 endpoints.</p>
   </div>
 
   <div class="endpoint-group" data-group="docs">
@@ -514,6 +514,21 @@ svg text { font-family: var(--font); fill: var(--text); }
           <tr data-auth="Public"><td><span class="pill">POST</span></td><td><code>/api/v1/auth/login</code></td><td><span class="pill neutral">Public</span></td><td>Sign in with <code>email</code> (email or username), <code>password</code>, and optional <code>remember_me</code> to obtain a JWT bearer token and user profile.</td></tr>
           <tr data-auth="User"><td><span class="pill">POST</span></td><td><code>/api/v1/auth/logout</code></td><td><span class="pill ok">User</span></td><td>Sign out and clear any <code>access_token</code> cookie.</td></tr>
           <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/me</code></td><td><span class="pill ok">User</span></td><td>Return the authenticated user's profile (<code>id</code>, <code>email</code>, <code>username</code>, <code>display_name</code>, <code>role</code>, <code>is_active</code>).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="endpoint-group" data-group="users">
+    <h3>Users (System → Users)</h3>
+    <div class="scroll card">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Behavior</th></tr></thead>
+        <tbody>
+          <tr data-auth="Admin"><td><span class="pill ok">GET</span></td><td><code>/api/v1/users</code></td><td><span class="pill warn">Admin</span></td><td>List dashboard user accounts (<code>?include_inactive=true</code> by default) with role, active state, and timestamps.</td></tr>
+          <tr data-auth="Admin"><td><span class="pill">POST</span></td><td><code>/api/v1/users</code></td><td><span class="pill warn">Admin</span></td><td>Create a dashboard user account (<code>email</code>, <code>username</code>, <code>display_name</code>, <code>role</code>, <code>password</code> min 8 chars, <code>is_active</code>). Returns <code>201</code> (<code>409</code> on duplicate email or username).</td></tr>
+          <tr data-auth="Admin"><td><span class="pill warn">PATCH</span></td><td><code>/api/v1/users/{user_id}</code></td><td><span class="pill warn">Admin</span></td><td>Update profile fields, role, active state, or optional new password (blank or omitted keeps the stored hash). Prevents self-lockout and removing the last active admin (<code>409</code>).</td></tr>
+          <tr data-auth="Admin"><td><span class="pill err">DELETE</span></td><td><code>/api/v1/users/{user_id}</code></td><td><span class="pill warn">Admin</span></td><td>Delete a user account. Prevents self-deletion and deleting the last active admin (<code>409</code>). Returns <code>204</code>.</td></tr>
         </tbody>
       </table>
     </div>
@@ -631,13 +646,13 @@ svg text { font-family: var(--font); fill: var(--text); }
       <thead><tr><th>Condition</th><th>Result</th></tr></thead>
       <tbody>
         <tr><td>Read or update succeeds.</td><td><span class="pill ok">200 OK</span> Returns the JSON payload or CSV file.</td></tr>
-        <tr><td>Create resource succeeds (connection, developer, identity, project).</td><td><span class="pill ok">201 Created</span> Returns the created resource.</td></tr>
+        <tr><td>Create resource succeeds (user, connection, developer, identity, project).</td><td><span class="pill ok">201 Created</span> Returns the created resource.</td></tr>
         <tr><td>Manual sync run queued.</td><td><span class="pill ok">202 Accepted</span> Returns queued <code>SyncRun</code> records for polling.</td></tr>
         <tr><td>Delete succeeds.</td><td><span class="pill ok">204 No Content</span> Returns an empty body.</td></tr>
         <tr><td>Token is missing, invalid, or expired.</td><td><span class="pill err">401 Unauthorized</span> Error code <code>unauthorized</code> or <code>invalid_credentials</code>.</td></tr>
         <tr><td>A non-admin user calls an Admin endpoint.</td><td><span class="pill err">403 Forbidden</span> Error code <code>forbidden</code>.</td></tr>
         <tr><td>Requested resource does not exist.</td><td><span class="pill err">404 Not Found</span> Error code <code>not_found</code>.</td></tr>
-        <tr><td>Duplicate alias/URL, deleting a developer with commits (no <code>force=true</code>), or deleting a connection with linked projects.</td><td><span class="pill warn">409 Conflict</span> Error code <code>conflict</code>, <code>duplicate_connection</code>, <code>developer_has_commits</code>, or <code>connection_in_use</code>.</td></tr>
+        <tr><td>Duplicate user/alias/URL, self-lockout, removing the last active admin, deleting a developer with commits (no <code>force=true</code>), or deleting a linked connection.</td><td><span class="pill warn">409 Conflict</span> Error code <code>user_email_exists</code>, <code>user_username_exists</code>, <code>cannot_modify_self_access</code>, <code>cannot_delete_self</code>, <code>last_active_admin</code>, <code>duplicate_connection</code>, <code>developer_has_commits</code>, or <code>connection_in_use</code>.</td></tr>
         <tr><td>Invalid UUID, <code>from &gt; to</code>, range above <code>MAX_REPORT_DAYS</code>, or schema mismatch.</td><td><span class="pill warn">422 Unprocessable</span> Error code <code>validation_error</code>, <code>invalid_uuid</code>, or <code>invalid_date_range</code>.</td></tr>
         <tr><td>GitLab returns an upstream HTTP or transport failure during test or discovery.</td><td><span class="pill err">502 Bad Gateway</span> Error code <code>gitlab_auth_error</code>, <code>gitlab_http_error</code>, or <code>gitlab_transport_error</code>.</td></tr>
       </tbody>
@@ -655,7 +670,7 @@ svg text { font-family: var(--font); fill: var(--text); }
         <tr><td>Markdown source of truth for this page</td><td><code>backend/docs/endpoints.md</code></td></tr>
         <tr><td>FastAPI app factory and Scalar route registration</td><td><code>backend/app/main.py</code></td></tr>
         <tr><td>API v1 router aggregation and shared dependencies</td><td><code>backend/app/api/router.py</code>, <code>backend/app/api/deps.py</code></td></tr>
-        <tr><td>Resource route handlers</td><td><code>backend/app/api/v1/{health,auth,integrations,developers,projects,analytics,commits,sync}.py</code></td></tr>
+        <tr><td>Resource route handlers</td><td><code>backend/app/api/v1/{health,auth,users,integrations,developers,projects,analytics,commits,sync}.py</code></td></tr>
         <tr><td>Shared report filter parser</td><td><code>backend/app/domains/analytics/filters.py</code></td></tr>
         <tr><td>Structured error envelope and exception handlers</td><td><code>backend/app/core/exceptions.py</code></td></tr>
       </tbody>

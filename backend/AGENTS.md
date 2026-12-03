@@ -1,5 +1,6 @@
 - use uv package manager
-- whenever endpoint added/updated/deleted in `app/api`, update `docs/endpoints.md`
+- whenever endpoint changes in `app/api`, update `docs/endpoints.md` (group similiar endpoints by section)
+- whenever database table changes, update `docs/database.md` (group similar tables by section)
 - whenever sync worker behavior changes, update `docs/how-sync-worker-works.md`
 - whenever core behavior changes, update `docs/how-backend-works.md`
     

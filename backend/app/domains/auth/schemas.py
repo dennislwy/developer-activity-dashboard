@@ -1,9 +1,13 @@
-"""Pydantic request and response schemas for authentication."""
+"""Pydantic request and response schemas for authentication and user management."""
 
+import re
 import uuid
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+_USERNAME_RE = re.compile(r"^[a-zA-Z0-9._-]+$")
 
 
 class LoginRequest(BaseModel):
@@ -25,6 +29,81 @@ class UserResponse(BaseModel):
     display_name: str
     role: str
     is_active: bool
+
+
+class UserAdminResponse(UserResponse):
+    """Full user account metadata returned by admin user-management endpoints."""
+
+    created_at: datetime
+    updated_at: datetime
+
+
+class UserListResponse(BaseModel):
+    """Collection wrapper returned by GET /api/v1/users."""
+
+    items: list[UserAdminResponse]
+
+
+class UserCreateRequest(BaseModel):
+    """Payload to create a dashboard user account."""
+
+    email: EmailStr
+    username: str = Field(..., min_length=2, max_length=64)
+    display_name: str = Field(..., min_length=1, max_length=120)
+    role: Literal["admin", "viewer"] = "viewer"
+    password: str = Field(..., min_length=8, max_length=128)
+    is_active: bool = True
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, value: str) -> str:
+        """Ensure usernames contain only URL-safe identifier characters."""
+        trimmed = value.strip()
+        if not _USERNAME_RE.match(trimmed):
+            raise ValueError("Username may only contain letters, digits, '.', '_', or '-'")
+        return trimmed.casefold()
+
+    @field_validator("display_name")
+    @classmethod
+    def validate_display_name(cls, value: str) -> str:
+        """Trim and require a non-empty display name."""
+        trimmed = value.strip()
+        if not trimmed:
+            raise ValueError("Display name must not be blank")
+        return trimmed
+
+
+class UserUpdateRequest(BaseModel):
+    """Partial update payload for an existing dashboard user account."""
+
+    email: EmailStr | None = None
+    username: str | None = Field(default=None, min_length=2, max_length=64)
+    display_name: str | None = Field(default=None, min_length=1, max_length=120)
+    role: Literal["admin", "viewer"] | None = None
+    password: str | None = Field(default=None, min_length=8, max_length=128)
+    is_active: bool | None = None
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, value: str | None) -> str | None:
+        """Ensure optional username updates use valid identifier characters."""
+        if value is None:
+            return None
+        trimmed = value.strip()
+        if not _USERNAME_RE.match(trimmed):
+            raise ValueError("Username may only contain letters, digits, '.', '_', or '-'")
+        return trimmed.casefold()
+
+    @field_validator("display_name")
+    @classmethod
+    def validate_display_name(cls, value: str | None) -> str | None:
+        """Trim optional display name updates and reject blank strings."""
+        if value is None:
+            return None
+        trimmed = value.strip()
+        if not trimmed:
+            raise ValueError("Display name must not be blank")
+        return trimmed
 
 
 class LoginResponse(BaseModel):

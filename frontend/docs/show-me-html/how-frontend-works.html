@@ -343,13 +343,13 @@ svg text { font-family: var(--font); fill: var(--text); }
 <header>
   <span class="pill">Frontend · Architecture</span>
   <h1>How the Frontend Works</h1>
-  <p class="lead">This page explains how the React single-page app in <code>frontend/</code> authenticates users, tracks report filters, and loads metrics from the Backend API. It also explains the filter serialization rule and admin Integrations and Sync workflows.</p>
+  <p class="lead">This page explains how the React single-page app in <code>frontend/</code> authenticates users, tracks report filters, and loads metrics from the Backend API. It also explains the filter serialization rule and admin Integrations, Sync, and Users workflows.</p>
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
       <li>Architecture document <code>frontend/docs/how-frontend-works.md</code> and source code in <code>frontend/src/</code> on branch <code>develop</code> (2026-12-03).</li>
       <li>This page does not cover FastAPI internals or sync worker loops. Read <code>backend/docs/how-backend-works.md</code> and <code>backend/docs/how-sync-worker-works.md</code> for those parts.</li>
-      <li>Verified with <code>pnpm typecheck</code>, <code>pnpm lint</code>, <code>pnpm test</code> (15 tests in 5 files), and <code>pnpm build</code>.</li>
+      <li>Verified with <code>pnpm typecheck</code>, <code>pnpm lint</code>, <code>pnpm test</code> (17 tests in 6 files), and <code>pnpm build</code>.</li>
     </ul>
   </div>
 </header>
@@ -361,7 +361,7 @@ svg text { font-family: var(--font); fill: var(--text); }
     <li>The Auth provider saves the JWT bearer token in <code>localStorage</code> or <code>sessionStorage</code> and validates the session via <code>GET /api/v1/me</code>.</li>
     <li>The Filter provider sends an explicit empty string (<code>developer_ids=</code>) when zero items are selected, so the Backend API returns zero totals.</li>
     <li>TanStack Query hooks pass an <code>AbortSignal</code> into every HTTP call to cancel stale requests when filters change quickly.</li>
-    <li>The Role guard hides the <b>System</b> group (<b>Integrations</b> and <b>Sync</b>) from <code>viewer</code> accounts and redirects direct visits to <code>/dashboard</code>.</li>
+    <li>The Role guard hides the <b>System</b> group (<b>Integrations</b>, <b>Sync</b>, and <b>Users</b>) from <code>viewer</code> accounts and redirects direct visits to <code>/dashboard</code>.</li>
   </ul>
 </section>
 
@@ -378,7 +378,7 @@ svg text { font-family: var(--font); fill: var(--text); }
         <tr><td><b>Query cache</b></td><td>The TanStack Query client that caches server responses, cancels stale calls, and invalidates mutations.</td><td><code>QueryClient</code> in <code>src/App.tsx</code></td></tr>
         <tr><td><b>API client</b></td><td>The fetch wrapper that attaches the bearer token, builds query strings, and parses backend errors.</td><td><code>apiRequest</code> in <code>src/lib/api.ts</code></td></tr>
         <tr><td><b>Backend API</b></td><td>The FastAPI server at <code>/api/v1</code> (proxied to <code>http://127.0.0.1:8000</code> in dev).</td><td><code>vite.config.ts</code></td></tr>
-        <tr><td><b>Role guard</b></td><td>The route wrapper and sidebar check that restrict <code>/integrations</code> and <code>/sync</code> to <code>admin</code> users.</td><td><code>AdminRoute</code> in <code>src/App.tsx</code></td></tr>
+        <tr><td><b>Role guard</b></td><td>The route wrapper and sidebar check that restrict <code>/integrations</code>, <code>/sync</code>, and <code>/users</code> to <code>admin</code> users.</td><td><code>AdminRoute</code> in <code>src/App.tsx</code></td></tr>
         <tr><td><b>Catalog</b></td><td>The active lists of developers and tracked projects loaded from the Backend API.</td><td><code>src/hooks/useCatalog.ts</code></td></tr>
         <tr><td><b>Report page</b></td><td>One of the six authenticated views that share the Filter bar and query analytics or commits.</td><td><code>src/pages/*.tsx</code></td></tr>
       </tbody>
@@ -488,6 +488,7 @@ svg text { font-family: var(--font); fill: var(--text); }
         <tr><td><code>/commits</code></td><td><code>CommitsPage</code></td><td>Debounced 250 ms search (<code>?q=</code>), server-paginated <code>CommitTable</code> (12 rows per page), <code>CommitDetailModal</code>, CSV export.</td></tr>
         <tr><td><code>/integrations</code></td><td><code>IntegrationsPage</code></td><td>Admin-only provider cards, <b>Configure GitLab</b> modal (connections CRUD, live test, repository discovery, tracking), manual sync trigger.</td></tr>
         <tr><td><code>/sync</code></td><td><code>SyncPage</code></td><td>Admin-only sync health cards, status filters, repository search, manual/backfill run queue (<code>POST /sync/runs</code>), and live run details modal (<code>GET /sync/runs/{id}</code>).</td></tr>
+        <tr><td><code>/users</code></td><td><code>UsersPage</code></td><td>Admin-only user account list, role/status filters, add/edit modal with optional password reset, and safe delete (<code>/api/v1/users</code>).</td></tr>
       </tbody>
     </table>
   </div>
@@ -535,7 +536,7 @@ svg text { font-family: var(--font); fill: var(--text); }
         <tr><td>The user checks <b>Remember me</b> at sign-in.</td><td><span class="pill ok">localStorage</span> <code>storeToken</code> saves the JWT in <code>localStorage</code> so the session persists across browser restarts.</td></tr>
         <tr><td>The user leaves <b>Remember me</b> unchecked at sign-in.</td><td><span class="pill">sessionStorage</span> <code>storeToken</code> saves the JWT in <code>sessionStorage</code> so the session ends when the tab closes.</td></tr>
         <tr><td>Any authenticated API call returns HTTP <code>401</code>.</td><td><span class="pill err">Signed out</span> The Auth provider removes the token, clears the Query cache, and redirects to <code>/login</code>.</td></tr>
-        <tr><td>A <code>viewer</code> user opens <code>/integrations</code> or <code>/sync</code> directly.</td><td><span class="pill warn">Redirected</span> <code>AdminRoute</code> redirects the Browser to <code>/dashboard</code>. The sidebar hides the <b>System</b> group.</td></tr>
+        <tr><td>A <code>viewer</code> user opens <code>/integrations</code>, <code>/sync</code>, or <code>/users</code> directly.</td><td><span class="pill warn">Redirected</span> <code>AdminRoute</code> redirects the Browser to <code>/dashboard</code>. The sidebar hides the <b>System</b> group.</td></tr>
         <tr><td>A repository has a <code>queued</code> or <code>running</code> sync job on <code>/sync</code>.</td><td><span class="pill ok">Auto-polling</span> <code>useSyncStatus</code> refreshes every 5 seconds and <code>useSyncRun</code> refreshes every 3 seconds until the run finishes.</td></tr>
         <tr><td>An admin edits a GitLab connection and leaves the token blank.</td><td><span class="pill ok">Token kept</span> The frontend omits <code>access_token</code> from the <code>PATCH</code> body so the Backend API keeps the encrypted token.</td></tr>
         <tr><td>An admin deletes a GitLab connection that has tracked projects.</td><td><span class="pill err">Error 409</span> The modal shows an error banner instructing the admin to remove tracked projects first.</td></tr>
@@ -599,11 +600,11 @@ svg text { font-family: var(--font); fill: var(--text); }
         <tr><td>Routing and root providers</td><td><code>frontend/src/App.tsx</code>, <code>frontend/src/main.tsx</code></td></tr>
         <tr><td>Auth and filter contexts</td><td><code>frontend/src/context/AuthContext.tsx</code>, <code>frontend/src/context/FilterContext.tsx</code></td></tr>
         <tr><td>HTTP client, dates, utilities, types</td><td><code>frontend/src/lib/api.ts</code>, <code>frontend/src/lib/dates.ts</code>, <code>frontend/src/lib/utils.ts</code>, <code>frontend/src/types/api.ts</code></td></tr>
-        <tr><td>TanStack Query hooks</td><td><code>frontend/src/hooks/useCatalog.ts</code>, <code>useAnalytics.ts</code>, <code>useCommits.ts</code>, <code>useIntegrations.ts</code></td></tr>
+        <tr><td>TanStack Query hooks</td><td><code>frontend/src/hooks/useCatalog.ts</code>, <code>useAnalytics.ts</code>, <code>useCommits.ts</code>, <code>useIntegrations.ts</code>, <code>useUsers.ts</code></td></tr>
         <tr><td>Layout and filter components</td><td><code>frontend/src/components/layout/AppShell.tsx</code>, <code>AccountMenu.tsx</code>, <code>NotificationMenu.tsx</code>, <code>src/components/filters/FilterBar.tsx</code>, <code>DateRangePicker.tsx</code>, <code>MultiSelectFilter.tsx</code></td></tr>
         <tr><td>Charts and report components</td><td><code>frontend/src/components/charts/StackedCategoryChart.tsx</code>, <code>DailyActivityChart.tsx</code>, <code>src/components/reports/KpiGrid.tsx</code>, <code>ContributionList.tsx</code>, <code>CommitTable.tsx</code>, <code>CommitDetailModal.tsx</code>, <code>ExportCsvButton.tsx</code></td></tr>
-        <tr><td>Pages</td><td><code>LoginPage.tsx</code>, <code>DashboardPage.tsx</code>, <code>ProjectsPage.tsx</code>, <code>ProjectDetailPage.tsx</code>, <code>DevelopersPage.tsx</code>, <code>DeveloperDetailPage.tsx</code>, <code>CommitsPage.tsx</code>, <code>IntegrationsPage.tsx</code>, <code>SyncPage.tsx</code> in <code>frontend/src/pages/</code></td></tr>
-        <tr><td>Automated tests</td><td><code>frontend/tests/setup.ts</code>, <code>dates.test.ts</code>, <code>filter-params.test.ts</code>, <code>dashboard.test.tsx</code>, <code>integrations.test.tsx</code>, <code>sync.test.tsx</code></td></tr>
+        <tr><td>Pages</td><td><code>LoginPage.tsx</code>, <code>DashboardPage.tsx</code>, <code>ProjectsPage.tsx</code>, <code>ProjectDetailPage.tsx</code>, <code>DevelopersPage.tsx</code>, <code>DeveloperDetailPage.tsx</code>, <code>CommitsPage.tsx</code>, <code>IntegrationsPage.tsx</code>, <code>SyncPage.tsx</code>, <code>UsersPage.tsx</code> in <code>frontend/src/pages/</code></td></tr>
+        <tr><td>Automated tests</td><td><code>frontend/tests/setup.ts</code>, <code>dates.test.ts</code>, <code>filter-params.test.ts</code>, <code>dashboard.test.tsx</code>, <code>integrations.test.tsx</code>, <code>sync.test.tsx</code>, <code>users.test.tsx</code></td></tr>
       </tbody>
     </table>
   </div>

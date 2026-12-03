@@ -168,6 +168,7 @@ describe("DashboardPage and role navigation", () => {
     expect(screen.getByText("100.0%")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Integrations/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^Sync$/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Users$/i })).toBeInTheDocument();
   });
 
   it("hides System Integrations and Sync links for viewer role", async () => {
@@ -182,6 +183,7 @@ describe("DashboardPage and role navigation", () => {
 
     expect(screen.queryByRole("link", { name: /Integrations/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^Sync$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Users$/i })).not.toBeInTheDocument();
   });
 
   it("formats contribution percentages with 1 decimal place", () => {

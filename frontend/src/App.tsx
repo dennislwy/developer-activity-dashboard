@@ -14,6 +14,7 @@ import { DeveloperDetailPage } from "@/pages/DeveloperDetailPage";
 import { CommitsPage } from "@/pages/CommitsPage";
 import { IntegrationsPage } from "@/pages/IntegrationsPage";
 import { SyncPage } from "@/pages/SyncPage";
+import { UsersPage } from "@/pages/UsersPage";
 
 const defaultQueryClient = new QueryClient({
   defaultOptions: {
@@ -98,6 +99,14 @@ export function AppRoutes() {
               element={
                 <AdminRoute>
                   <SyncPage />
+                </AdminRoute>
+              }
+            />
+            <Route
+              path="/users"
+              element={
+                <AdminRoute>
+                  <UsersPage />
                 </AdminRoute>
               }
             />

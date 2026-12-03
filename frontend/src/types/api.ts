@@ -11,6 +11,45 @@ export interface UserProfile {
 }
 
 /**
+ * Full user account metadata returned by `GET /api/v1/users`.
+ */
+export interface ManagedUser extends UserProfile {
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * Collection wrapper for `GET /api/v1/users`.
+ */
+export interface ManagedUserListResponse {
+  items: ManagedUser[];
+}
+
+/**
+ * Payload sent to `POST /api/v1/users` to create a dashboard account.
+ */
+export interface UserCreateRequest {
+  email: string;
+  username: string;
+  display_name: string;
+  role: "admin" | "viewer";
+  password: string;
+  is_active?: boolean;
+}
+
+/**
+ * Payload sent to `PATCH /api/v1/users/{user_id}` to update a dashboard account.
+ */
+export interface UserUpdateRequest {
+  email?: string;
+  username?: string;
+  display_name?: string;
+  role?: "admin" | "viewer";
+  password?: string;
+  is_active?: boolean;
+}
+
+/**
  * Credentials submitted to `POST /api/v1/auth/login`.
  */
 export interface LoginRequest {

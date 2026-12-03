@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   Menu,
   RefreshCw,
+  UserCog,
   Users,
   X,
 } from "lucide-react";
@@ -42,6 +43,9 @@ function getPageHeading(pathname: string): string {
   }
   if (pathname.startsWith("/sync")) {
     return "Sync";
+  }
+  if (pathname.startsWith("/users")) {
+    return "Users";
   }
   return "Dashboard";
 }
@@ -202,6 +206,15 @@ export function AppShell() {
               >
                 <RefreshCw className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
                 {!isCollapsed && <span className="truncate">Sync</span>}
+              </NavLink>
+
+              <NavLink
+                to="/users"
+                title={isCollapsed ? "Users" : undefined}
+                className={({ isActive }) => navLinkClass(isActive, isCollapsed)}
+              >
+                <UserCog className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                {!isCollapsed && <span className="truncate">Users</span>}
               </NavLink>
             </div>
           </div>

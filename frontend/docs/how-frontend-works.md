@@ -30,6 +30,7 @@ frontend/
       useAnalytics.ts     # /analytics/summary, /analytics/breakdown, /analytics/daily
       useCommits.ts       # /commits, /projects/{id}/commits/{sha}
       useIntegrations.ts  # /integrations/*, /sync/status, /sync/runs, /projects mutations
+      useUsers.ts         # /users CRUD (admin-only)
     lib/
       api.ts              # Fetch client, ApiError, token storage, CSV blob download
       dates.ts            # Monday-based UTC calendar math and DD-MMM-YYYY formatting
@@ -44,6 +45,7 @@ frontend/
       CommitsPage.tsx
       IntegrationsPage.tsx
       SyncPage.tsx
+      UsersPage.tsx
     types/
       api.ts              # Typed DTOs matching backend/docs/endpoints.md
     App.tsx               # QueryClient, BrowserRouter, ProtectedRoute, AdminRoute, route tree
@@ -55,6 +57,7 @@ frontend/
     dashboard.test.tsx
     integrations.test.tsx
     sync.test.tsx
+    users.test.tsx
 ```
 
 ## 3. Authentication & Role Guards
@@ -63,7 +66,7 @@ frontend/
 2. `storeToken` saves the returned JWT bearer token in `localStorage` when **Remember me** is checked, or `sessionStorage` when unchecked.
 3. On application load, `AuthProvider` checks for a stored token and calls `GET /api/v1/me` to validate the session and populate `user` and `isAdmin`.
 4. `apiRequest` attaches `Authorization: Bearer <token>` on every request. Any HTTP `401` on an authenticated call triggers the registered `unauthorizedHandler`, which clears the token, resets the React Query cache, and lets `ProtectedRoute` redirect to `/login`.
-5. `AdminRoute` and `AppShell` hide the **System** navigation group (**Integrations** and **Sync**) for `viewer` accounts and redirect direct `/integrations` and `/sync` visits back to `/dashboard`.
+5. `AdminRoute` and `AppShell` hide the **System** navigation group (**Integrations**, **Sync**, and **Users**) for `viewer` accounts and redirect direct `/integrations`, `/sync`, and `/users` visits back to `/dashboard`.
 
 ## 4. Global Filter State & Omitted-vs-Empty Query Contract
 
@@ -92,7 +95,7 @@ All server state is managed through TanStack Query hooks in `src/hooks/`:
 - **`ContributionList`**: Displays ranked horizontal share bars with one-decimal percentages (e.g., `0.1%`, `100.0%` via `formatPercent`) matching developer cards and the `Developer comparison` table (`Developer | Contribution | Projects | Commits | Added | Removed | Total lines`).
 - **`CommitTable` + `CommitDetailModal` + `ExportCsvButton`**: Provides server-side paginated commit browsing (12 rows per page), debounced `?q=` search, copyable SHA and GitLab links, and authenticated full-result CSV downloads via `GET /api/v1/commits/export.csv`.
 
-## 7. Admin Integrations & Sync Workflows
+## 7. Admin Integrations, Sync & Users Workflows
 
 On `/integrations`, administrators can:
 
@@ -105,3 +108,8 @@ On `/sync`, administrators can:
 1. Monitor repository sync health (`GET /api/v1/sync/status`) with summary counters, status filters, search, and automatic 5-second polling while jobs are `queued` or `running`.
 2. Queue incremental `manual` or date-windowed `backfill` sync runs (`POST /api/v1/sync/runs`) for all active repositories or a checked subset.
 3. Inspect individual run telemetry (`GET /api/v1/sync/runs/{run_id}`), including imported/updated/unmapped commit counts, worker claim, attempts, and error messages, with 3-second polling while in progress.
+
+On `/users`, administrators can:
+
+1. View, filter, and search all dashboard accounts (`GET /api/v1/users?include_inactive=true`).
+2. Create new `admin` or `viewer` accounts (`POST /api/v1/users`), edit existing accounts or reset passwords (`PATCH /api/v1/users/{id}` — leaving password blank preserves the stored hash), and delete accounts (`DELETE /api/v1/users/{id}` with self-lockout and last-admin safeguards).
