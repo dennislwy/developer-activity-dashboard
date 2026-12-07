@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, ChevronRight } from "lucide-react";
 import { useFilters } from "@/context/FilterContext";
@@ -7,6 +7,7 @@ import { useAnalyticsBreakdown, useAnalyticsSummary } from "@/hooks/useAnalytics
 import { avatarTint, formatNumber, formatPercent } from "@/lib/utils";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { KpiGrid } from "@/components/reports/KpiGrid";
+import { SortableTableHead, type SortDirection } from "@/components/reports/SortableTableHead";
 import {
   StackedCategoryChart,
   type StackedCategoryRow,
@@ -14,6 +15,15 @@ import {
   type StackedSeriesMeta,
 } from "@/components/charts/StackedCategoryChart";
 import { Skeleton } from "@/components/ui/skeleton";
+
+type DeveloperSortColumn =
+  | "name"
+  | "contributionPercent"
+  | "activeProjects"
+  | "commits"
+  | "added"
+  | "removed"
+  | "totalLines";
 
 /**
  * Developers overview route with developer cards, project-stacked contribution chart, and comparison table.
@@ -25,6 +35,9 @@ export function DevelopersPage() {
   const { buildParams, getEffectiveDeveloperIds } = useFilters();
   const developersQuery = useDevelopers();
   const projectsQuery = useProjects();
+
+  const [sortColumn, setSortColumn] = useState<DeveloperSortColumn>("totalLines");
+  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
 
   const developers = useMemo(() => developersQuery.data ?? [], [developersQuery.data]);
   const projects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data]);
@@ -71,6 +84,49 @@ export function DevelopersPage() {
           a.developer.display_name.localeCompare(b.developer.display_name),
       );
   }, [developers, selectedDeveloperIds, summaryQuery.data]);
+
+  const sortedDeveloperRows = useMemo(() => {
+    const directionFactor = sortDirection === "asc" ? 1 : -1;
+    return [...developerRows].sort((a, b) => {
+      let cmp = 0;
+      switch (sortColumn) {
+        case "name":
+          cmp = a.developer.display_name.localeCompare(b.developer.display_name);
+          break;
+        case "contributionPercent":
+          cmp = a.contributionPercent - b.contributionPercent;
+          break;
+        case "activeProjects":
+          cmp = a.activeProjects - b.activeProjects;
+          break;
+        case "commits":
+          cmp = a.commits - b.commits;
+          break;
+        case "added":
+          cmp = a.added - b.added;
+          break;
+        case "removed":
+          cmp = a.removed - b.removed;
+          break;
+        case "totalLines":
+          cmp = a.totalLines - b.totalLines;
+          break;
+      }
+      if (cmp !== 0) {
+        return cmp * directionFactor;
+      }
+      return a.developer.display_name.localeCompare(b.developer.display_name);
+    });
+  }, [developerRows, sortColumn, sortDirection]);
+
+  function handleSortColumn(column: DeveloperSortColumn) {
+    if (sortColumn === column) {
+      setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortColumn(column);
+      setSortDirection(column === "name" ? "asc" : "desc");
+    }
+  }
 
   const projectSeries = useMemo<StackedSeriesMeta[]>(
     () =>
@@ -261,17 +317,67 @@ export function DevelopersPage() {
             <table className="w-full border-collapse text-left text-[13px]">
               <thead>
                 <tr className="border-b border-[#eceef7] bg-[#f8f8fd] text-[11px] font-semibold tracking-[0.06em] text-[#777886] uppercase">
-                  <th className="py-3 pr-3 pl-5">Developer</th>
-                  <th className="px-3 py-3 text-right">Contribution</th>
-                  <th className="px-3 py-3 text-right">Projects</th>
-                  <th className="px-3 py-3 text-right">Commits</th>
-                  <th className="px-3 py-3 text-right">Added</th>
-                  <th className="px-3 py-3 text-right">Removed</th>
-                  <th className="py-3 pr-5 pl-3 text-right">Total lines</th>
+                  <SortableTableHead
+                    column="name"
+                    label="Developer"
+                    activeColumn={sortColumn}
+                    direction={sortDirection}
+                    onSort={handleSortColumn}
+                    align="left"
+                    className="py-3 pr-3 pl-5"
+                  />
+                  <SortableTableHead
+                    column="contributionPercent"
+                    label="Contribution"
+                    activeColumn={sortColumn}
+                    direction={sortDirection}
+                    onSort={handleSortColumn}
+                    className="px-3 py-3"
+                  />
+                  <SortableTableHead
+                    column="activeProjects"
+                    label="Projects"
+                    activeColumn={sortColumn}
+                    direction={sortDirection}
+                    onSort={handleSortColumn}
+                    className="px-3 py-3"
+                  />
+                  <SortableTableHead
+                    column="commits"
+                    label="Commits"
+                    activeColumn={sortColumn}
+                    direction={sortDirection}
+                    onSort={handleSortColumn}
+                    className="px-3 py-3"
+                  />
+                  <SortableTableHead
+                    column="added"
+                    label="Added"
+                    activeColumn={sortColumn}
+                    direction={sortDirection}
+                    onSort={handleSortColumn}
+                    className="px-3 py-3"
+                  />
+                  <SortableTableHead
+                    column="removed"
+                    label="Removed"
+                    activeColumn={sortColumn}
+                    direction={sortDirection}
+                    onSort={handleSortColumn}
+                    className="px-3 py-3"
+                  />
+                  <SortableTableHead
+                    column="totalLines"
+                    label="Total lines"
+                    activeColumn={sortColumn}
+                    direction={sortDirection}
+                    onSort={handleSortColumn}
+                    className="py-3 pr-5 pl-3"
+                  />
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#f0f1f8]">
-                {developerRows.map((row) => {
+                {sortedDeveloperRows.map((row) => {
                   const pct = formatPercent(row.contributionPercent);
                   return (
                     <tr

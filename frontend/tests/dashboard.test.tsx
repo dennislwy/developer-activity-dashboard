@@ -40,6 +40,16 @@ function setupDashboardFetchMock(role: "admin" | "viewer") {
             is_active: true,
             identities: [],
           },
+          {
+            id: "dev-2",
+            display_name: "Bob Idle",
+            initials: "BI",
+            role: "Software Developer",
+            color: "#0e8a6d",
+            avatar_color: "#0e8a6d",
+            is_active: true,
+            identities: [],
+          },
         ],
       });
     }
@@ -85,6 +95,15 @@ function setupDashboardFetchMock(role: "admin" | "viewer") {
             commits: 14,
             active_projects: 1,
             contribution_percent: 100,
+          },
+          {
+            developer_id: "dev-2",
+            added: 0,
+            removed: 0,
+            total_lines: 0,
+            commits: 0,
+            active_projects: 0,
+            contribution_percent: 0,
           },
         ],
         projects: [
@@ -165,6 +184,8 @@ describe("DashboardPage and role navigation", () => {
     expect(screen.getAllByText("+1,250").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("−350").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("Alice Tan").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText("Bob Idle")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Code activity (Daily)" })).toBeInTheDocument();
     expect(screen.getByText("100.0%")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Integrations/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^Sync$/i })).toBeInTheDocument();

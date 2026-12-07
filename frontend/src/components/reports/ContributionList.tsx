@@ -60,6 +60,8 @@ export function ContributionList({
   isLoading = false,
   emptyMessage = "No contributions recorded in the selected range.",
 }: ContributionListProps) {
+  const visibleItems = items.filter((item) => item.commits > 0);
+
   return (
     <section className="surface-card flex flex-col p-5">
       <div className="mb-4">
@@ -80,13 +82,13 @@ export function ContributionList({
             </div>
           ))}
         </div>
-      ) : items.length === 0 ? (
+      ) : visibleItems.length === 0 ? (
         <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-[#e2e3ef] bg-[#f8f8fd] px-6 py-12 text-center text-sm text-[#5e5f6a]">
           {emptyMessage}
         </div>
       ) : (
         <ul className="space-y-3">
-          {items.map((item) => {
+          {visibleItems.map((item) => {
             const pctLabel = formatPercent(item.sharePercent);
             const barWidth = Math.min(
               100,

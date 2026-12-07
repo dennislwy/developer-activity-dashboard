@@ -101,7 +101,7 @@ export function DashboardPage() {
     return (summaryQuery.data?.developers ?? [])
       .map((entry) => {
         const dev = devMap.get(entry.developer_id);
-        if (!dev) {
+        if (!dev || entry.commits <= 0) {
           return null;
         }
         return {
@@ -170,7 +170,7 @@ export function DashboardPage() {
       </div>
 
       <DailyActivityChart
-        title="Daily code activity"
+        title="Code activity (Daily)"
         subtitle="Lines changed each calendar day, stacked by developer"
         days={dailyQuery.data?.days ?? []}
         series={developerSeries}

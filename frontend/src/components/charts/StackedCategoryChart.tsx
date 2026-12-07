@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -8,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatNumber, wrapAxisLabel } from "@/lib/utils";
+import { cn, formatNumber, wrapAxisLabel } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
@@ -117,9 +118,10 @@ interface CustomTooltipProps {
   active?: boolean;
   payload?: Array<{ payload?: ChartDatum }>;
   series: StackedSeriesMeta[];
+  hoveredSeriesId: string | null;
 }
 
-function StackedTooltip({ active, payload, series }: CustomTooltipProps) {
+function StackedTooltip({ active, payload, series, hoveredSeriesId }: CustomTooltipProps) {
   const row = payload?.[0]?.payload;
   if (!active || !row) {
     return null;
@@ -132,31 +134,52 @@ function StackedTooltip({ active, payload, series }: CustomTooltipProps) {
     )
     .sort((a, b) => b.stats.totalLines - a.stats.totalLines);
 
+  const hasTargetedItem =
+    hoveredSeriesId !== null && activeSeries.some(({ meta }) => meta.id === hoveredSeriesId);
+
   return (
-    <div className="min-w-[230px] rounded-xl border border-[#d9d2f7] bg-white p-3 text-xs shadow-[0_12px_28px_rgba(32,20,76,0.14)]">
-      <div className="mb-2 flex items-center justify-between gap-4 border-b border-[#eceef7] pb-1.5">
+    <div className="min-w-[255px] overflow-hidden rounded-xl border border-[#d9d2f7] bg-white text-xs shadow-[0_12px_28px_rgba(32,20,76,0.14)]">
+      <div className="flex items-center justify-between gap-4 border-b border-[#eceef7] bg-[#f8f8fd] px-3 py-2">
         <span className="font-semibold text-[#191c21]">{row.label}</span>
         <span className="font-bold text-[#4d15c9] tabular-nums">
           {formatNumber(row.totalLines)} lines
         </span>
       </div>
-      <div className="space-y-1.5">
-        {activeSeries.map(({ meta, stats }) => (
-          <div key={meta.id} className="flex items-center justify-between gap-3">
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span
-                className="h-2.5 w-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: meta.color }}
-              />
-              <span className="truncate font-medium text-[#191c21]">{meta.name}</span>
-            </span>
-            <span className="shrink-0 space-x-1.5 tabular-nums">
-              <span className="font-medium text-[#0e6746]">+{formatNumber(stats.added)}</span>
-              <span className="font-medium text-[#93000a]">−{formatNumber(stats.removed)}</span>
-              <span className="font-semibold text-[#191c21]">{formatNumber(stats.totalLines)}</span>
-            </span>
-          </div>
-        ))}
+      <div className="space-y-0.5 p-2">
+        {activeSeries.map(({ meta, stats }) => {
+          const isTargeted = hasTargetedItem && hoveredSeriesId === meta.id;
+          const isDimmed = hasTargetedItem && !isTargeted;
+          return (
+            <div
+              key={meta.id}
+              className={cn(
+                "flex items-center justify-between gap-3 rounded-lg px-2 py-0.5 transition-opacity",
+                isTargeted && "bg-[#f2f3ff] font-semibold",
+                isDimmed && "opacity-50",
+              )}
+            >
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: meta.color }}
+                />
+                <span
+                  className={cn(
+                    "truncate text-[#191c21]",
+                    isTargeted ? "font-semibold" : "font-medium",
+                  )}
+                >
+                  {meta.name}
+                </span>
+              </span>
+              <span className="shrink-0 space-x-1.5 tabular-nums">
+                <span className="font-medium text-[#0e6746]">+{formatNumber(stats.added)}</span>
+                <span className="font-medium text-[#93000a]">−{formatNumber(stats.removed)}</span>
+                <span className="font-semibold text-[#191c21]">{formatNumber(stats.totalLines)}</span>
+              </span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -177,24 +200,33 @@ export function StackedCategoryChart({
   emptyMessage = "No code activity found for the selected filters.",
   onCategoryClick,
 }: StackedCategoryChartProps) {
-  const nonEmptyRows = rows.filter((row) => row.totalLines > 0);
-  const activeSeries = series.filter((s) =>
-    nonEmptyRows.some((row) => (row.segments[s.id]?.totalLines ?? 0) > 0),
+  const [hoveredSeriesId, setHoveredSeriesId] = useState<string | null>(null);
+  const nonEmptyRows = useMemo(() => rows.filter((row) => row.totalLines > 0), [rows]);
+  const activeSeries = useMemo(
+    () =>
+      series.filter((s) =>
+        nonEmptyRows.some((row) => (row.segments[s.id]?.totalLines ?? 0) > 0),
+      ),
+    [nonEmptyRows, series],
   );
 
-  const chartData: ChartDatum[] = nonEmptyRows.map((row) => {
-    const datum: ChartDatum = {
-      id: row.id,
-      label: row.label,
-      totalLines: row.totalLines,
-      __zeroTop: 0,
-      __segments: row.segments,
-    };
-    for (const s of activeSeries) {
-      datum[s.id] = row.segments[s.id]?.totalLines ?? 0;
-    }
-    return datum;
-  });
+  const chartData: ChartDatum[] = useMemo(
+    () =>
+      nonEmptyRows.map((row) => {
+        const datum: ChartDatum = {
+          id: row.id,
+          label: row.label,
+          totalLines: row.totalLines,
+          __zeroTop: 0,
+          __segments: row.segments,
+        };
+        for (const s of activeSeries) {
+          datum[s.id] = row.segments[s.id]?.totalLines ?? 0;
+        }
+        return datum;
+      }),
+    [nonEmptyRows, activeSeries],
+  );
 
   const maxLineCount = chartData.reduce(
     (max, row) => Math.max(max, wrapAxisLabel(row.label).length),
@@ -235,7 +267,7 @@ export function StackedCategoryChart({
         </div>
       ) : (
         <>
-          <div className="overflow-x-auto pb-1">
+          <div className={cn("pb-1", needsScroll && "overflow-x-auto overflow-y-hidden")}>
             <div
               style={{
                 minWidth: needsScroll ? minChartWidth : undefined,
@@ -248,6 +280,7 @@ export function StackedCategoryChart({
                   data={chartData}
                   margin={{ top: 24, right: 16, left: 0, bottom: 8 }}
                   barCategoryGap="24%"
+                  onMouseLeave={() => setHoveredSeriesId(null)}
                 >
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eceef7" />
                   <XAxis
@@ -266,8 +299,12 @@ export function StackedCategoryChart({
                     tickFormatter={(value: number) => formatNumber(value)}
                   />
                   <Tooltip
-                    cursor={{ fill: "#f2f3ff", fillOpacity: 0.6 }}
-                    content={<StackedTooltip series={activeSeries} />}
+                    isAnimationActive={false}
+                    wrapperStyle={{ pointerEvents: "none", zIndex: 30 }}
+                    cursor={{ fill: "#dfe0ff", fillOpacity: 0.45 }}
+                    content={
+                      <StackedTooltip series={activeSeries} hoveredSeriesId={hoveredSeriesId} />
+                    }
                   />
                   {activeSeries.map((s) => (
                     <Bar
@@ -275,9 +312,14 @@ export function StackedCategoryChart({
                       dataKey={s.id}
                       stackId="lines"
                       fill={s.color}
+                      fillOpacity={hoveredSeriesId !== null && hoveredSeriesId !== s.id ? 0.35 : 1}
                       maxBarSize={54}
                       isAnimationActive={false}
                       className={onCategoryClick ? "cursor-pointer" : undefined}
+                      onMouseEnter={() => setHoveredSeriesId(s.id)}
+                      onMouseLeave={() =>
+                        setHoveredSeriesId((prev) => (prev === s.id ? null : prev))
+                      }
                       onClick={(barData) => {
                         const targetId = (barData as { id?: string } | undefined)?.id;
                         if (onCategoryClick && targetId) {
@@ -309,17 +351,34 @@ export function StackedCategoryChart({
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[#f0f1f8] pt-3">
-            {activeSeries.map((s) => (
-              <div key={s.id} className="flex items-center gap-1.5 text-xs text-[#5e5f6a]">
-                <span
-                  className="h-2.5 w-2.5 rounded-full"
-                  style={{ backgroundColor: s.color }}
-                  aria-hidden="true"
-                />
-                <span className="font-medium text-[#191c21]">{s.name}</span>
-              </div>
-            ))}
+          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-[#f0f1f8] pt-3">
+            {activeSeries.map((s) => {
+              const isTargeted = hoveredSeriesId === s.id;
+              const isDimmed = hoveredSeriesId !== null && !isTargeted;
+              return (
+                <div
+                  key={s.id}
+                  onMouseEnter={() => setHoveredSeriesId(s.id)}
+                  onMouseLeave={() =>
+                    setHoveredSeriesId((prev) => (prev === s.id ? null : prev))
+                  }
+                  className={cn(
+                    "flex cursor-default items-center gap-1.5 rounded-full px-2 py-0.5 text-xs transition-all",
+                    isTargeted ? "bg-[#f2f3ff] text-[#4d15c9]" : "text-[#5e5f6a]",
+                    isDimmed && "opacity-45",
+                  )}
+                >
+                  <span
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{ backgroundColor: s.color }}
+                    aria-hidden="true"
+                  />
+                  <span className={cn("font-medium", isTargeted ? "text-[#4d15c9]" : "text-[#191c21]")}>
+                    {s.name}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </>
       )}

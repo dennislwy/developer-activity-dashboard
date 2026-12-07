@@ -141,6 +141,17 @@ export interface ProjectCreateRequest {
 }
 
 /**
+ * Payload sent to `PATCH /api/v1/projects/{project_id}` to update project metadata or active state.
+ */
+export interface ProjectUpdateRequest {
+  name?: string;
+  description?: string | null;
+  default_branch?: string;
+  color?: string;
+  is_active?: boolean;
+}
+
+/**
  * Overall KPI totals returned by `GET /api/v1/analytics/summary`.
  */
 export interface AnalyticsTotals {

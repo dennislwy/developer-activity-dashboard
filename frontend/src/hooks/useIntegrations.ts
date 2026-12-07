@@ -17,6 +17,7 @@ import type {
   Project,
   ProjectCreateRequest,
   ProjectSyncStatusItem,
+  ProjectUpdateRequest,
   ProviderCard,
   ProviderListResponse,
   SyncRun,
@@ -233,6 +234,33 @@ export function useTrackProject(): UseMutationResult<Project, Error, ProjectCrea
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
       void queryClient.invalidateQueries({ queryKey: ["integrations"] });
+      void queryClient.invalidateQueries({ queryKey: ["sync"] });
+    },
+  });
+}
+
+/**
+ * Updates tracked project metadata or active state via `PATCH /api/v1/projects/{id}`.
+ *
+ * @returns Mutation hook updating a tracked project and refreshing catalog, analytics, and sync caches.
+ */
+export function useUpdateProject(): UseMutationResult<
+  Project,
+  Error,
+  { id: string; payload: ProjectUpdateRequest }
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }) =>
+      apiRequest<Project>(`/projects/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: payload,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      void queryClient.invalidateQueries({ queryKey: ["integrations"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      void queryClient.invalidateQueries({ queryKey: ["commits"] });
       void queryClient.invalidateQueries({ queryKey: ["sync"] });
     },
   });

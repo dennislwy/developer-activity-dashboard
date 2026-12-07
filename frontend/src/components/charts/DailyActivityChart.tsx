@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -9,7 +10,7 @@ import {
   YAxis,
 } from "recharts";
 import { formatShortDay, formatSummaryDate } from "@/lib/dates";
-import { formatNumber } from "@/lib/utils";
+import { cn, formatNumber } from "@/lib/utils";
 import type { DailyBucketItem, DailySeriesItem } from "@/types/api";
 import type { StackedSeriesMeta } from "@/components/charts/StackedCategoryChart";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -79,9 +80,10 @@ interface DailyTooltipProps {
   active?: boolean;
   payload?: Array<{ payload?: DailyChartDatum }>;
   series: StackedSeriesMeta[];
+  hoveredSeriesId: string | null;
 }
 
-function DailyTooltip({ active, payload, series }: DailyTooltipProps) {
+function DailyTooltip({ active, payload, series, hoveredSeriesId }: DailyTooltipProps) {
   const row = payload?.[0]?.payload;
   if (!active || !row) {
     return null;
@@ -94,9 +96,12 @@ function DailyTooltip({ active, payload, series }: DailyTooltipProps) {
     )
     .sort((a, b) => b.item.total_lines - a.item.total_lines);
 
+  const hasTargetedItem =
+    hoveredSeriesId !== null && activeItems.some(({ meta }) => meta.id === hoveredSeriesId);
+
   return (
-    <div className="min-w-[235px] rounded-xl border border-[#d9d2f7] bg-white p-3 text-xs shadow-[0_12px_28px_rgba(32,20,76,0.14)]">
-      <div className="mb-2 flex items-center justify-between gap-4 border-b border-[#eceef7] pb-1.5">
+    <div className="min-w-[255px] overflow-hidden rounded-xl border border-[#d9d2f7] bg-white text-xs shadow-[0_12px_28px_rgba(32,20,76,0.14)]">
+      <div className="flex items-center justify-between gap-4 border-b border-[#eceef7] bg-[#f8f8fd] px-3 py-2">
         <span className="font-semibold text-[#191c21]">
           {formatSummaryDate(row.date)} ({row.weekday})
         </span>
@@ -105,27 +110,45 @@ function DailyTooltip({ active, payload, series }: DailyTooltipProps) {
         </span>
       </div>
       {activeItems.length === 0 ? (
-        <div className="text-[#777886]">No commits recorded on this day.</div>
+        <div className="px-3 py-2.5 text-[#777886]">No commits recorded on this day.</div>
       ) : (
-        <div className="space-y-1.5">
-          {activeItems.map(({ meta, item }) => (
-            <div key={meta.id} className="flex items-center justify-between gap-3">
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span
-                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: meta.color }}
-                />
-                <span className="truncate font-medium text-[#191c21]">{meta.name}</span>
-              </span>
-              <span className="shrink-0 space-x-1.5 tabular-nums">
-                <span className="font-medium text-[#0e6746]">+{formatNumber(item.added)}</span>
-                <span className="font-medium text-[#93000a]">−{formatNumber(item.removed)}</span>
-                <span className="font-semibold text-[#191c21]">
-                  {formatNumber(item.total_lines)}
+        <div className="space-y-0.5 p-2">
+          {activeItems.map(({ meta, item }) => {
+            const isTargeted = hasTargetedItem && hoveredSeriesId === meta.id;
+            const isDimmed = hasTargetedItem && !isTargeted;
+            return (
+              <div
+                key={meta.id}
+                className={cn(
+                  "flex items-center justify-between gap-3 rounded-lg px-2 py-0.5 transition-opacity",
+                  isTargeted && "bg-[#f2f3ff] font-semibold",
+                  isDimmed && "opacity-50",
+                )}
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: meta.color }}
+                  />
+                  <span
+                    className={cn(
+                      "truncate text-[#191c21]",
+                      isTargeted ? "font-semibold" : "font-medium",
+                    )}
+                  >
+                    {meta.name}
+                  </span>
                 </span>
-              </span>
-            </div>
-          ))}
+                <span className="shrink-0 space-x-1.5 tabular-nums">
+                  <span className="font-medium text-[#0e6746]">+{formatNumber(item.added)}</span>
+                  <span className="font-medium text-[#93000a]">−{formatNumber(item.removed)}</span>
+                  <span className="font-semibold text-[#191c21]">
+                    {formatNumber(item.total_lines)}
+                  </span>
+                </span>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
@@ -146,30 +169,38 @@ export function DailyActivityChart({
   isLoading = false,
   emptyMessage = "No daily activity recorded for the selected filters.",
 }: DailyActivityChartProps) {
-  const hasAnyActivity = days.some((day) => day.total_lines > 0);
-  const activeSeries = series.filter((meta) =>
-    days.some((day) => day.series.some((s) => s.id === meta.id && s.total_lines > 0)),
+  const [hoveredSeriesId, setHoveredSeriesId] = useState<string | null>(null);
+  const hasAnyActivity = useMemo(() => days.some((day) => day.total_lines > 0), [days]);
+  const activeSeries = useMemo(
+    () =>
+      series.filter((meta) =>
+        days.some((day) => day.series.some((s) => s.id === meta.id && s.total_lines > 0)),
+      ),
+    [days, series],
   );
 
-  const weekdayByDate: Record<string, string> = {};
-  const chartData: DailyChartDatum[] = days.map((day) => {
-    weekdayByDate[day.date] = day.weekday;
-    const byId: Record<string, DailySeriesItem> = {};
-    for (const item of day.series) {
-      byId[item.id] = item;
-    }
-    const datum: DailyChartDatum = {
-      date: day.date,
-      weekday: day.weekday,
-      totalLines: day.total_lines,
-      __zeroTop: 0,
-      __byId: byId,
-    };
-    for (const meta of activeSeries) {
-      datum[meta.id] = byId[meta.id]?.total_lines ?? 0;
-    }
-    return datum;
-  });
+  const { weekdayByDate, chartData } = useMemo(() => {
+    const weekdays: Record<string, string> = {};
+    const rows: DailyChartDatum[] = days.map((day) => {
+      weekdays[day.date] = day.weekday;
+      const byId: Record<string, DailySeriesItem> = {};
+      for (const item of day.series) {
+        byId[item.id] = item;
+      }
+      const datum: DailyChartDatum = {
+        date: day.date,
+        weekday: day.weekday,
+        totalLines: day.total_lines,
+        __zeroTop: 0,
+        __byId: byId,
+      };
+      for (const meta of activeSeries) {
+        datum[meta.id] = byId[meta.id]?.total_lines ?? 0;
+      }
+      return datum;
+    });
+    return { weekdayByDate: weekdays, chartData: rows };
+  }, [days, activeSeries]);
 
   const needsScroll = days.length > 14;
   const minChartWidth = Math.max(days.length * 52, 620);
@@ -196,13 +227,14 @@ export function DailyActivityChart({
         </div>
       ) : (
         <>
-          <div className="overflow-x-auto pb-1">
+          <div className={cn("pb-1", needsScroll && "overflow-x-auto overflow-y-hidden")}>
             <div style={{ minWidth: needsScroll ? minChartWidth : undefined }} className="h-[285px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={chartData}
                   margin={{ top: 24, right: 12, left: 0, bottom: 20 }}
                   barCategoryGap="24%"
+                  onMouseLeave={() => setHoveredSeriesId(null)}
                 >
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eceef7" />
                   <XAxis
@@ -221,8 +253,12 @@ export function DailyActivityChart({
                     tickFormatter={(value: number) => formatNumber(value)}
                   />
                   <Tooltip
-                    cursor={{ fill: "#f2f3ff", fillOpacity: 0.6 }}
-                    content={<DailyTooltip series={activeSeries} />}
+                    isAnimationActive={false}
+                    wrapperStyle={{ pointerEvents: "none", zIndex: 30 }}
+                    cursor={{ fill: "#dfe0ff", fillOpacity: 0.45 }}
+                    content={
+                      <DailyTooltip series={activeSeries} hoveredSeriesId={hoveredSeriesId} />
+                    }
                   />
                   {activeSeries.map((meta) => (
                     <Bar
@@ -230,8 +266,15 @@ export function DailyActivityChart({
                       dataKey={meta.id}
                       stackId="daily"
                       fill={meta.color}
+                      fillOpacity={
+                        hoveredSeriesId !== null && hoveredSeriesId !== meta.id ? 0.35 : 1
+                      }
                       maxBarSize={42}
                       isAnimationActive={false}
+                      onMouseEnter={() => setHoveredSeriesId(meta.id)}
+                      onMouseLeave={() =>
+                        setHoveredSeriesId((prev) => (prev === meta.id ? null : prev))
+                      }
                     />
                   ))}
                   <Bar
@@ -256,17 +299,34 @@ export function DailyActivityChart({
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[#f0f1f8] pt-3">
-            {activeSeries.map((meta) => (
-              <div key={meta.id} className="flex items-center gap-1.5 text-xs text-[#5e5f6a]">
-                <span
-                  className="h-2.5 w-2.5 rounded-full"
-                  style={{ backgroundColor: meta.color }}
-                  aria-hidden="true"
-                />
-                <span className="font-medium text-[#191c21]">{meta.name}</span>
-              </div>
-            ))}
+          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-[#f0f1f8] pt-3">
+            {activeSeries.map((meta) => {
+              const isTargeted = hoveredSeriesId === meta.id;
+              const isDimmed = hoveredSeriesId !== null && !isTargeted;
+              return (
+                <div
+                  key={meta.id}
+                  onMouseEnter={() => setHoveredSeriesId(meta.id)}
+                  onMouseLeave={() =>
+                    setHoveredSeriesId((prev) => (prev === meta.id ? null : prev))
+                  }
+                  className={cn(
+                    "flex cursor-default items-center gap-1.5 rounded-full px-2 py-0.5 text-xs transition-all",
+                    isTargeted ? "bg-[#f2f3ff] text-[#4d15c9]" : "text-[#5e5f6a]",
+                    isDimmed && "opacity-45",
+                  )}
+                >
+                  <span
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{ backgroundColor: meta.color }}
+                    aria-hidden="true"
+                  />
+                  <span className={cn("font-medium", isTargeted ? "text-[#4d15c9]" : "text-[#191c21]")}>
+                    {meta.name}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </>
       )}

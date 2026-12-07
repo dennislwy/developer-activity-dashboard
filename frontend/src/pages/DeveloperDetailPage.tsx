@@ -89,7 +89,7 @@ export function DeveloperDetailPage() {
     return (summaryQuery.data?.projects ?? [])
       .map((entry) => {
         const proj = projectsById[entry.project_id];
-        if (!proj) {
+        if (!proj || entry.commits <= 0) {
           return null;
         }
         return {
@@ -201,7 +201,7 @@ export function DeveloperDetailPage() {
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <DailyActivityChart
-          title="Daily code activity"
+          title="Code activity (Daily)"
           subtitle="Lines changed by this developer each day, stacked by repository"
           days={dailyQuery.data?.days ?? []}
           series={projectSeries}

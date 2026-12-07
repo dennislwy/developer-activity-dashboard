@@ -33,7 +33,7 @@ export interface DateRangePickerProps {
 }
 
 /**
- * Monday-start calendar range picker with six presets and `DD-MMM-YYYY – DD-MMM-YYYY` trigger.
+ * Monday-start calendar range picker with preset shortcuts and `DD-MMM-YYYY – DD-MMM-YYYY` trigger.
  *
  * @param props - Active date range, change callback, and optional clearable/placeholder props.
  * @returns Interactive date range popover trigger and calendar grid.
