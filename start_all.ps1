@@ -14,7 +14,7 @@ Interface address for the FastAPI backend. Defaults to 127.0.0.1.
 TCP port for the FastAPI backend. Defaults to 8000.
 
 .PARAMETER FrontendHost
-Interface address for the Vite frontend dev server. Defaults to 127.0.0.1.
+Interface address for the Vite frontend dev server. Defaults to 0.0.0.0 (reachable on LAN).
 
 .PARAMETER FrontendPort
 TCP port for the Vite frontend dev server. Defaults to 5173.
@@ -35,7 +35,7 @@ Open the dashboard URL in the default browser when Vite starts.
 param(
     [string]$BackendHost = "127.0.0.1",
     [int]$BackendPort = 8000,
-    [string]$FrontendHost = "127.0.0.1",
+    [string]$FrontendHost = "0.0.0.0",
     [int]$FrontendPort = 5173,
     [switch]$NoReload,
     [switch]$Migrate,
@@ -212,7 +212,8 @@ try {
         $frontendArgs += "--open"
     }
 
-    Write-Host "Starting frontend dev server at http://${FrontendHost}:${FrontendPort}..." -ForegroundColor Magenta
+    $frontendDisplayHost = if ($FrontendHost -eq "0.0.0.0") { "127.0.0.1" } else { $FrontendHost }
+    Write-Host "Starting frontend dev server at http://${frontendDisplayHost}:${FrontendPort} (bound to ${FrontendHost})..." -ForegroundColor Magenta
     $frontendProc = Start-Process `
         -FilePath $nodeCmd.Source `
         -ArgumentList $frontendArgs `
@@ -223,7 +224,7 @@ try {
 
     Write-Host ""
     Write-Host "All services started. Press Ctrl+C to stop frontend, backend, and sync worker." -ForegroundColor Green
-    Write-Host "  Frontend : http://${FrontendHost}:${FrontendPort}" -ForegroundColor White
+    Write-Host "  Frontend : http://${frontendDisplayHost}:${FrontendPort} (bound to ${FrontendHost})" -ForegroundColor White
     Write-Host "  Backend  : http://${BackendHost}:${BackendPort} (Scalar: http://${BackendHost}:${BackendPort}/scalar)" -ForegroundColor White
     Write-Host ""
 

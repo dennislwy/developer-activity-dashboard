@@ -9,6 +9,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useTheme } from "@/context/ThemeContext";
 import { formatShortDay, formatSummaryDate } from "@/lib/dates";
 import { cn, formatNumber } from "@/lib/utils";
 import type { DailyBucketItem, DailySeriesItem } from "@/types/api";
@@ -47,9 +48,10 @@ interface TwoLineTickProps {
   y?: number;
   payload?: { value?: string };
   weekdayByDate: Record<string, string>;
+  isDark: boolean;
 }
 
-function TwoLineDateTick({ x = 0, y = 0, payload, weekdayByDate }: TwoLineTickProps) {
+function TwoLineDateTick({ x = 0, y = 0, payload, weekdayByDate, isDark }: TwoLineTickProps) {
   const iso = payload?.value ?? "";
   if (!iso) {
     return null;
@@ -63,13 +65,20 @@ function TwoLineDateTick({ x = 0, y = 0, payload, weekdayByDate }: TwoLineTickPr
         x={0}
         y={12}
         textAnchor="middle"
-        fill="#191c21"
+        fill={isDark ? "#eef0f6" : "#191c21"}
         fontSize={11}
         fontWeight={600}
       >
         {dayLabel}
       </text>
-      <text x={0} y={26} textAnchor="middle" fill="#777886" fontSize={10} fontWeight={500}>
+      <text
+        x={0}
+        y={26}
+        textAnchor="middle"
+        fill={isDark ? "#98a0b8" : "#777886"}
+        fontSize={10}
+        fontWeight={500}
+      >
         {weekday}
       </text>
     </g>
@@ -169,6 +178,7 @@ export function DailyActivityChart({
   isLoading = false,
   emptyMessage = "No daily activity recorded for the selected filters.",
 }: DailyActivityChartProps) {
+  const { isDark } = useTheme();
   const [hoveredSeriesId, setHoveredSeriesId] = useState<string | null>(null);
   const hasAnyActivity = useMemo(() => days.some((day) => day.total_lines > 0), [days]);
   const activeSeries = useMemo(
@@ -236,17 +246,21 @@ export function DailyActivityChart({
                   barCategoryGap="24%"
                   onMouseLeave={() => setHoveredSeriesId(null)}
                 >
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eceef7" />
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke={isDark ? "#262b3d" : "#eceef7"}
+                  />
                   <XAxis
                     dataKey="date"
-                    tick={<TwoLineDateTick weekdayByDate={weekdayByDate} />}
+                    tick={<TwoLineDateTick weekdayByDate={weekdayByDate} isDark={isDark} />}
                     tickLine={false}
-                    axisLine={{ stroke: "#e6e7f2" }}
+                    axisLine={{ stroke: isDark ? "#262b3d" : "#e6e7f2" }}
                     interval={0}
                     height={40}
                   />
                   <YAxis
-                    tick={{ fill: "#777886", fontSize: 11 }}
+                    tick={{ fill: isDark ? "#98a0b8" : "#777886", fontSize: 11 }}
                     tickLine={false}
                     axisLine={false}
                     width={52}
@@ -255,7 +269,10 @@ export function DailyActivityChart({
                   <Tooltip
                     isAnimationActive={false}
                     wrapperStyle={{ pointerEvents: "none", zIndex: 30 }}
-                    cursor={{ fill: "#dfe0ff", fillOpacity: 0.45 }}
+                    cursor={{
+                      fill: isDark ? "#382f68" : "#dfe0ff",
+                      fillOpacity: isDark ? 0.35 : 0.45,
+                    }}
                     content={
                       <DailyTooltip series={activeSeries} hoveredSeriesId={hoveredSeriesId} />
                     }
@@ -291,7 +308,11 @@ export function DailyActivityChart({
                       formatter={(value: unknown) =>
                         typeof value === "number" && value > 0 ? formatNumber(value) : ""
                       }
-                      style={{ fill: "#191c21", fontSize: 11, fontWeight: 700 }}
+                      style={{
+                        fill: isDark ? "#eef0f6" : "#191c21",
+                        fontSize: 11,
+                        fontWeight: 700,
+                      }}
                     />
                   </Bar>
                 </BarChart>

@@ -9,6 +9,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useTheme } from "@/context/ThemeContext";
 import { cn, formatNumber, wrapAxisLabel } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -85,9 +86,10 @@ interface WrappedCategoryTickProps {
   x?: number;
   y?: number;
   payload?: { value?: string };
+  isDark: boolean;
 }
 
-function WrappedCategoryTick({ x = 0, y = 0, payload }: WrappedCategoryTickProps) {
+function WrappedCategoryTick({ x = 0, y = 0, payload, isDark }: WrappedCategoryTickProps) {
   const label = payload?.value ?? "";
   if (!label) {
     return null;
@@ -103,7 +105,7 @@ function WrappedCategoryTick({ x = 0, y = 0, payload }: WrappedCategoryTickProps
           x={0}
           y={13 + index * 14}
           textAnchor="middle"
-          fill="#5e5f6a"
+          fill={isDark ? "#a7adc2" : "#5e5f6a"}
           fontSize={11}
           fontWeight={500}
         >
@@ -200,6 +202,7 @@ export function StackedCategoryChart({
   emptyMessage = "No code activity found for the selected filters.",
   onCategoryClick,
 }: StackedCategoryChartProps) {
+  const { isDark } = useTheme();
   const [hoveredSeriesId, setHoveredSeriesId] = useState<string | null>(null);
   const nonEmptyRows = useMemo(() => rows.filter((row) => row.totalLines > 0), [rows]);
   const activeSeries = useMemo(
@@ -282,17 +285,21 @@ export function StackedCategoryChart({
                   barCategoryGap="24%"
                   onMouseLeave={() => setHoveredSeriesId(null)}
                 >
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eceef7" />
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke={isDark ? "#262b3d" : "#eceef7"}
+                  />
                   <XAxis
                     dataKey="label"
-                    tick={<WrappedCategoryTick />}
+                    tick={<WrappedCategoryTick isDark={isDark} />}
                     tickLine={false}
-                    axisLine={{ stroke: "#e6e7f2" }}
+                    axisLine={{ stroke: isDark ? "#262b3d" : "#e6e7f2" }}
                     interval={0}
                     height={xAxisHeight}
                   />
                   <YAxis
-                    tick={{ fill: "#777886", fontSize: 11 }}
+                    tick={{ fill: isDark ? "#98a0b8" : "#777886", fontSize: 11 }}
                     tickLine={false}
                     axisLine={false}
                     width={52}
@@ -301,7 +308,10 @@ export function StackedCategoryChart({
                   <Tooltip
                     isAnimationActive={false}
                     wrapperStyle={{ pointerEvents: "none", zIndex: 30 }}
-                    cursor={{ fill: "#dfe0ff", fillOpacity: 0.45 }}
+                    cursor={{
+                      fill: isDark ? "#382f68" : "#dfe0ff",
+                      fillOpacity: isDark ? 0.35 : 0.45,
+                    }}
                     content={
                       <StackedTooltip series={activeSeries} hoveredSeriesId={hoveredSeriesId} />
                     }
@@ -343,7 +353,11 @@ export function StackedCategoryChart({
                       formatter={(value: unknown) =>
                         typeof value === "number" && value > 0 ? formatNumber(value) : ""
                       }
-                      style={{ fill: "#191c21", fontSize: 11, fontWeight: 700 }}
+                      style={{
+                        fill: isDark ? "#eef0f6" : "#191c21",
+                        fontSize: 11,
+                        fontWeight: 700,
+                      }}
                     />
                   </Bar>
                 </BarChart>

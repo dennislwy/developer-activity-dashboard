@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { AlertCircle, Code2, Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
+import { AlertCircle, Code2, Eye, EyeOff, Loader2, Lock, Mail, Moon, Sun } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/context/ThemeContext";
 import { ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -26,6 +27,7 @@ interface LoginLocationState {
  */
 export function LoginPage() {
   const { isAuthenticated, isLoading, login } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const state = (location.state as LoginLocationState | null) ?? null;
@@ -72,7 +74,20 @@ export function LoginPage() {
   }
 
   return (
-    <div className="login-canvas flex min-h-screen items-center justify-center p-4 sm:p-6">
+    <div className="login-canvas relative flex min-h-screen items-center justify-center p-4 sm:p-6">
+      <button
+        type="button"
+        onClick={toggleTheme}
+        aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+        title={isDark ? "Switch to light theme" : "Switch to dark theme"}
+        className="absolute top-4 right-4 flex h-9 w-9 items-center justify-center rounded-full border border-[#e6e7f2] bg-white text-[#5e5f6a] shadow-sm transition-colors hover:border-[#d9d2f7] hover:bg-[#f8f8fd] hover:text-[#4d15c9]"
+      >
+        {isDark ? (
+          <Sun className="h-[18px] w-[18px]" aria-hidden="true" />
+        ) : (
+          <Moon className="h-[18px] w-[18px]" aria-hidden="true" />
+        )}
+      </button>
       <div className="w-full max-w-[440px] rounded-2xl border border-[#e6e7f2] bg-white p-8 shadow-[0_14px_40px_rgba(32,20,76,0.08)] sm:p-10">
         <div className="mb-7 flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#4d15c9] to-[#6746e6] text-white shadow-[0_6px_16px_rgba(77,21,201,0.28)]">

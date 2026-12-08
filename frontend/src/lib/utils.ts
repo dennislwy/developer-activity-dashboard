@@ -76,7 +76,7 @@ export function avatarTint(color: string, explicitBg?: string | null): string {
   if (explicitBg) {
     return explicitBg;
   }
-  return `color-mix(in srgb, ${color} 18%, #ffffff)`;
+  return `color-mix(in srgb, ${color} 20%, var(--lowest))`;
 }
 
 /**

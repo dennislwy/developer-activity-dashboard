@@ -14,9 +14,9 @@ const buttonVariants = cva(
         primary:
           "bg-[var(--primary)] text-white hover:bg-[var(--primary-container)]",
         secondary:
-          "border border-[var(--border-subtle)] bg-white text-[var(--on-surface)] hover:bg-[var(--control-surface)]",
+          "border border-[var(--border-subtle)] bg-[var(--lowest)] text-[var(--on-surface)] hover:bg-[var(--control-surface)]",
         outline:
-          "border border-[var(--border-subtle)] bg-white text-[var(--on-surface)] hover:bg-[var(--control-surface)]",
+          "border border-[var(--border-subtle)] bg-[var(--lowest)] text-[var(--on-surface)] hover:bg-[var(--control-surface)]",
         ghost:
           "bg-transparent text-[var(--on-primary-fixed-variant)] hover:bg-[var(--primary-fixed)]",
         danger:

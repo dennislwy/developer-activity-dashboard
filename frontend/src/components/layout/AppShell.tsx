@@ -9,12 +9,15 @@ import {
   GitCommitHorizontal,
   LayoutDashboard,
   Menu,
+  Moon,
   RefreshCw,
+  Sun,
   UserCog,
   Users,
   X,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/context/ThemeContext";
 import { useDevelopers, useProjects } from "@/hooks/useCatalog";
 import { cn } from "@/lib/utils";
 import { AccountMenu } from "@/components/layout/AccountMenu";
@@ -57,6 +60,7 @@ function getPageHeading(pathname: string): string {
  */
 export function AppShell() {
   const { isAdmin } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const location = useLocation();
   const { data: projects = [] } = useProjects();
   const { data: developers = [] } = useDevelopers();
@@ -287,6 +291,19 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+              title={isDark ? "Switch to light theme" : "Switch to dark theme"}
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e6e7f2] bg-white text-[#5e5f6a] transition-colors hover:border-[#d9d2f7] hover:bg-[#f8f8fd] hover:text-[#4d15c9]"
+            >
+              {isDark ? (
+                <Sun className="h-[18px] w-[18px]" aria-hidden="true" />
+              ) : (
+                <Moon className="h-[18px] w-[18px]" aria-hidden="true" />
+              )}
+            </button>
             <NotificationMenu />
             <AccountMenu />
           </div>

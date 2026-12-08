@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Info, LogOut, ShieldCheck, User } from "lucide-react";
+import { Info, LogOut, Monitor, Moon, ShieldCheck, Sun, User } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { deriveInitials } from "@/lib/utils";
+import { useTheme, type ThemePreference } from "@/context/ThemeContext";
+import { cn, deriveInitials } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,6 +21,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
  */
 export function AccountMenu() {
   const { user, isAdmin, logout } = useAuth();
+  const { preference, setPreference } = useTheme();
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -57,6 +59,44 @@ export function AccountMenu() {
           </div>
 
           <div className="mt-1.5 space-y-0.5">
+            <div className="px-2.5 py-2">
+              <div className="mb-1.5 text-[11px] font-semibold tracking-[0.06em] text-[#777886] uppercase">
+                Appearance
+              </div>
+              <div
+                role="group"
+                aria-label="Theme preference"
+                className="grid grid-cols-3 gap-1 rounded-lg bg-[#f8f8fd] p-1"
+              >
+                {(
+                  [
+                    ["light", "Light", Sun],
+                    ["dark", "Dark", Moon],
+                    ["system", "System", Monitor],
+                  ] as const
+                ).map(([value, label, Icon]) => {
+                  const selected = preference === value;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setPreference(value as ThemePreference)}
+                      className={cn(
+                        "flex items-center justify-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors",
+                        selected
+                          ? "bg-[#dfe0ff] text-[#4d15c9]"
+                          : "text-[#5e5f6a] hover:bg-white hover:text-[#191c21]",
+                      )}
+                    >
+                      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="my-1 border-t border-[#eceef7]" />
             <button
               type="button"
               onClick={() => {

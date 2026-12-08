@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { FilterProvider } from "@/context/FilterContext";
+import { ThemeProvider } from "@/context/ThemeContext";
 import { AppShell } from "@/components/layout/AppShell";
 import { LoginPage } from "@/pages/LoginPage";
 import { DashboardPage } from "@/pages/DashboardPage";
@@ -68,9 +69,10 @@ function AdminRoute({ children }: { children: ReactNode }) {
  */
 export function AppRoutes() {
   return (
-    <AuthProvider>
-      <FilterProvider>
-        <Routes>
+    <ThemeProvider>
+      <AuthProvider>
+        <FilterProvider>
+          <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route
             element={
@@ -112,9 +114,10 @@ export function AppRoutes() {
             />
           </Route>
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
-        </Routes>
-      </FilterProvider>
-    </AuthProvider>
+          </Routes>
+        </FilterProvider>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 
