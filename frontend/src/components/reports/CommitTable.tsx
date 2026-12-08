@@ -1,7 +1,9 @@
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, GitBranch } from "lucide-react";
 import { avatarTint, formatNumber, formatTimestampParts } from "@/lib/utils";
+import type { CommitSortColumn } from "@/hooks/useCommits";
 import type { CommitListItem, Developer, Project } from "@/types/api";
+import { SortableTableHead, type SortDirection } from "@/components/reports/SortableTableHead";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -31,6 +33,12 @@ export interface CommitTableProps {
   onPageChange: (nextPage: number) => void;
   /** Callback invoked when a commit row is clicked to open the detail modal. */
   onSelectCommit: (commit: CommitListItem) => void;
+  /** Active sort column when column sorting is enabled. */
+  sortBy?: CommitSortColumn;
+  /** Active sort direction when column sorting is enabled. */
+  sortDir?: SortDirection;
+  /** Callback invoked when a sortable column header is clicked. */
+  onSortChange?: (column: CommitSortColumn) => void;
   /** Message displayed when no commits match. */
   emptyMessage?: string;
 }
@@ -53,6 +61,9 @@ export function CommitTable({
   total,
   onPageChange,
   onSelectCommit,
+  sortBy = "committed_at",
+  sortDir = "desc",
+  onSortChange,
   emptyMessage = "No commits match the active filters.",
 }: CommitTableProps) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -81,13 +92,83 @@ export function CommitTable({
         <table className="w-full border-collapse text-left text-[13px]">
           <thead>
             <tr className="border-y border-[#eceef7] bg-[#f8f8fd] text-[11px] font-semibold tracking-[0.06em] text-[#777886] uppercase">
-              <th className="py-3 pr-3 pl-5">Commit</th>
-              {showProject && <th className="px-3 py-3">Project</th>}
-              {showDeveloper && <th className="px-3 py-3">Developer</th>}
-              <th className="px-3 py-3 text-right">Added</th>
-              <th className="px-3 py-3 text-right">Removed</th>
-              <th className="px-3 py-3 text-right">Total</th>
-              <th className="py-3 pr-5 pl-3 text-right">Committed</th>
+              {onSortChange ? (
+                <>
+                  <SortableTableHead
+                    column="commit"
+                    label="Commit"
+                    activeColumn={sortBy}
+                    direction={sortDir}
+                    onSort={onSortChange}
+                    align="left"
+                    className="py-3 pr-3 pl-5"
+                  />
+                  {showProject && (
+                    <SortableTableHead
+                      column="project"
+                      label="Project"
+                      activeColumn={sortBy}
+                      direction={sortDir}
+                      onSort={onSortChange}
+                      align="left"
+                      className="px-3 py-3"
+                    />
+                  )}
+                  {showDeveloper && (
+                    <SortableTableHead
+                      column="developer"
+                      label="Developer"
+                      activeColumn={sortBy}
+                      direction={sortDir}
+                      onSort={onSortChange}
+                      align="left"
+                      className="px-3 py-3"
+                    />
+                  )}
+                  <SortableTableHead
+                    column="added"
+                    label="Added"
+                    activeColumn={sortBy}
+                    direction={sortDir}
+                    onSort={onSortChange}
+                    className="px-3 py-3"
+                  />
+                  <SortableTableHead
+                    column="removed"
+                    label="Removed"
+                    activeColumn={sortBy}
+                    direction={sortDir}
+                    onSort={onSortChange}
+                    className="px-3 py-3"
+                  />
+                  <SortableTableHead
+                    column="total"
+                    label="Total"
+                    activeColumn={sortBy}
+                    direction={sortDir}
+                    onSort={onSortChange}
+                    className="px-3 py-3"
+                  />
+                  <SortableTableHead
+                    column="committed_at"
+                    label="Committed"
+                    activeColumn={sortBy}
+                    direction={sortDir}
+                    onSort={onSortChange}
+                    className="py-3 pr-5 pl-3"
+                  />
+                </>
+              ) : (
+                <>
+                  <th className="py-3 pr-3 pl-5">Commit</th>
+                  {showProject && <th className="px-3 py-3">Project</th>}
+                  {showDeveloper && <th className="px-3 py-3">Developer</th>}
+                  <th className="px-3 py-3 text-right">Added</th>
+                  <th className="px-3 py-3 text-right">Removed</th>
+                  <th className="px-3 py-3 text-right">Total</th>
+                  <th className="py-3 pr-5 pl-3 text-right">Committed</th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-[#f0f1f8]">

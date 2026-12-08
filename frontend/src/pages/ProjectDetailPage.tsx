@@ -17,7 +17,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useFilters } from "@/context/FilterContext";
 import { useDevelopers, useProjects } from "@/hooks/useCatalog";
 import { useAnalyticsDaily, useAnalyticsSummary } from "@/hooks/useAnalytics";
-import { useCommits } from "@/hooks/useCommits";
+import { useCommits, type CommitSortColumn } from "@/hooks/useCommits";
 import { useUpdateProject } from "@/hooks/useIntegrations";
 import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -32,6 +32,7 @@ import {
 import { CommitTable } from "@/components/reports/CommitTable";
 import { CommitDetailModal } from "@/components/reports/CommitDetailModal";
 import { ExportCsvButton } from "@/components/reports/ExportCsvButton";
+import type { SortDirection } from "@/components/reports/SortableTableHead";
 import {
   ProjectDeleteDialog,
   ProjectEditDialog,
@@ -72,6 +73,8 @@ export function ProjectDetailPage() {
   );
 
   const [page, setPage] = useState(1);
+  const [sortBy, setSortBy] = useState<CommitSortColumn>("committed_at");
+  const [sortDir, setSortDir] = useState<SortDirection>("desc");
   const [selectedCommit, setSelectedCommit] = useState<CommitListItem | null>(null);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Project | null>(null);
@@ -89,7 +92,18 @@ export function ProjectDetailPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [filterParams.from, filterParams.to, filterParams.developer_ids, projectId]);
+  }, [filterParams.from, filterParams.to, filterParams.developer_ids, projectId, sortBy, sortDir]);
+
+  function handleSortChange(column: CommitSortColumn) {
+    if (sortBy === column) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortBy(column);
+      setSortDir(
+        column === "commit" || column === "project" || column === "developer" ? "asc" : "desc",
+      );
+    }
+  }
 
   const summaryQuery = useAnalyticsSummary(filterParams, Boolean(projectId));
   const dailyQuery = useAnalyticsDaily(filterParams, "developer", Boolean(projectId));
@@ -98,6 +112,8 @@ export function ProjectDetailPage() {
       ...filterParams,
       page,
       page_size: 12,
+      sort_by: sortBy,
+      sort_dir: sortDir,
     },
     Boolean(projectId),
   );
@@ -373,6 +389,9 @@ export function ProjectDetailPage() {
           total={commitsQuery.data?.total ?? 0}
           onPageChange={setPage}
           onSelectCommit={setSelectedCommit}
+          sortBy={sortBy}
+          sortDir={sortDir}
+          onSortChange={handleSortChange}
         />
       </section>
 

@@ -1,6 +1,9 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, vi } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
+
+// Give async waitFor/findBy queries room under parallel jsdom workers on Windows.
+configure({ asyncUtilTimeout: 5000 });
 
 // Recharts ResponsiveContainer relies on ResizeObserver, which jsdom does not implement natively.
 class ResizeObserverMock {

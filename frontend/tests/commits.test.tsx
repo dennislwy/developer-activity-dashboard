@@ -1,0 +1,208 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AppRoutes } from "@/App";
+import { storeToken } from "@/lib/api";
+
+function mockJson(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function renderAt(path: string) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[path]}>
+        <AppRoutes />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("CommitsPage sortable Commit log", () => {
+  it("requests server-side sorting when clicking Commit log column headers", async () => {
+    const user = userEvent.setup();
+    storeToken("viewer-jwt", true);
+
+    const commitRequests: URL[] = [];
+
+    const allCommits = [
+      {
+        project_id: "proj-1",
+        developer_id: "dev-1",
+        sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        short_sha: "aaaaaaa",
+        title: "Alpha feature",
+        committed_at: "2026-12-01T08:00:00Z",
+        added: 500,
+        removed: 10,
+        total_lines: 510,
+        branches: ["main"],
+        web_url: "https://gitlab.com/acme/core-api/-/commit/aaaaaaa",
+      },
+      {
+        project_id: "proj-2",
+        developer_id: "dev-2",
+        sha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        short_sha: "bbbbbbb",
+        title: "Zeta hotfix",
+        committed_at: "2026-12-02T09:00:00Z",
+        added: 20,
+        removed: 300,
+        total_lines: 320,
+        branches: ["develop"],
+        web_url: "https://gitlab.com/acme/web-ui/-/commit/bbbbbbb",
+      },
+    ];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const rawUrl =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const parsed = new URL(rawUrl, "http://127.0.0.1:5173");
+
+      if (parsed.pathname.endsWith("/me")) {
+        return mockJson({
+          id: "viewer-1",
+          email: "viewer@acme.com",
+          username: "viewer",
+          display_name: "Viewer User",
+          role: "viewer",
+          is_active: true,
+        });
+      }
+      if (parsed.pathname.endsWith("/developers")) {
+        return mockJson({
+          items: [
+            {
+              id: "dev-1",
+              display_name: "Alice Tan",
+              initials: "AT",
+              role: "Engineer",
+              color: "#4d15c9",
+              avatar_color: "#4d15c9",
+              is_active: true,
+              identities: [],
+            },
+            {
+              id: "dev-2",
+              display_name: "Bob Lim",
+              initials: "BL",
+              role: "Engineer",
+              color: "#0e8a6d",
+              avatar_color: "#0e8a6d",
+              is_active: true,
+              identities: [],
+            },
+          ],
+        });
+      }
+      if (parsed.pathname.endsWith("/projects")) {
+        return mockJson({
+          items: [
+            {
+              id: "proj-1",
+              connection_id: "conn-1",
+              gitlab_project_id: 101,
+              name: "Core API",
+              repository_path: "acme/core-api",
+              description: null,
+              web_url: "https://gitlab.com/acme/core-api",
+              default_branch: "main",
+              color: "#4d15c9",
+              is_active: true,
+              created_at: "2026-11-01T00:00:00Z",
+              updated_at: "2026-12-01T00:00:00Z",
+            },
+            {
+              id: "proj-2",
+              connection_id: "conn-1",
+              gitlab_project_id: 102,
+              name: "Web UI",
+              repository_path: "acme/web-ui",
+              description: null,
+              web_url: "https://gitlab.com/acme/web-ui",
+              default_branch: "main",
+              color: "#2f6fed",
+              is_active: true,
+              created_at: "2026-11-01T00:00:00Z",
+              updated_at: "2026-12-01T00:00:00Z",
+            },
+          ],
+        });
+      }
+      if (parsed.pathname.endsWith("/commits")) {
+        commitRequests.push(parsed);
+        const sortBy = parsed.searchParams.get("sort_by") ?? "committed_at";
+        const sortDir = parsed.searchParams.get("sort_dir") ?? "desc";
+        const factor = sortDir === "asc" ? 1 : -1;
+        const sorted = [...allCommits].sort((a, b) => {
+          if (sortBy === "added") return (a.added - b.added) * factor;
+          if (sortBy === "commit") return a.title.localeCompare(b.title) * factor;
+          return a.committed_at.localeCompare(b.committed_at) * factor;
+        });
+        return mockJson({ items: sorted, page: 1, page_size: 12, total: sorted.length });
+      }
+      if (parsed.pathname.endsWith("/analytics/summary")) {
+        return mockJson({
+          from: "2026-11-26",
+          to: "2026-12-02",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: 520,
+            removed: 310,
+            total_lines: 830,
+            commits: 2,
+            active_projects: 2,
+            active_developers: 2,
+          },
+          developers: [],
+          projects: [],
+          data_as_of: "2026-12-02T09:00:00Z",
+        });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/commits");
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("row")).toHaveLength(3);
+    });
+
+    const getFirstRowText = () => screen.getAllByRole("row")[1]?.textContent ?? "";
+
+    // Default sort is committed_at desc -> Zeta hotfix (2 Dec) is first.
+    expect(getFirstRowText()).toContain("Zeta hotfix");
+
+    // Click Added -> sorts desc (Alpha feature with +500 moves first).
+    await user.click(screen.getByRole("button", { name: /^Added$/i }));
+    await waitFor(() => {
+      expect(getFirstRowText()).toContain("Alpha feature");
+    });
+    expect(commitRequests.at(-1)?.searchParams.get("sort_by")).toBe("added");
+    expect(commitRequests.at(-1)?.searchParams.get("sort_dir")).toBe("desc");
+
+    // Click Added again -> toggles to asc (Zeta hotfix with +20 moves first).
+    await user.click(screen.getByRole("button", { name: /^Added$/i }));
+    await waitFor(() => {
+      expect(getFirstRowText()).toContain("Zeta hotfix");
+    });
+    expect(commitRequests.at(-1)?.searchParams.get("sort_by")).toBe("added");
+    expect(commitRequests.at(-1)?.searchParams.get("sort_dir")).toBe("asc");
+
+    // Click Commit -> defaults to asc (Alpha feature moves first).
+    await user.click(screen.getByRole("button", { name: /^Commit$/i }));
+    await waitFor(() => {
+      expect(getFirstRowText()).toContain("Alpha feature");
+    });
+    expect(commitRequests.at(-1)?.searchParams.get("sort_by")).toBe("commit");
+    expect(commitRequests.at(-1)?.searchParams.get("sort_dir")).toBe("asc");
+  });
+});

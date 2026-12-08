@@ -20,6 +20,7 @@ import type { ProjectSyncStatusItem } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DateRangePicker } from "@/components/filters/DateRangePicker";
+import { SortableTableHead, type SortDirection } from "@/components/reports/SortableTableHead";
 import {
   Dialog,
   DialogContent,
@@ -32,6 +33,16 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 
 type StatusFilter = "all" | "synced" | "active" | "failed" | "pending";
+type SyncSortColumn = "repository" | "latestRun" | "lastSynced" | "watermark" | "latestError";
+
+function getRunStatusRank(item: ProjectSyncStatusItem): number {
+  const status = item.latest_run_status?.toLowerCase() ?? "";
+  if (status === "running") return 0;
+  if (status === "queued") return 1;
+  if (status === "failed" || Boolean(item.latest_error)) return 2;
+  if (status === "succeeded" || status === "completed") return 3;
+  return 4;
+}
 
 function classifySyncState(item: ProjectSyncStatusItem): Exclude<StatusFilter, "all"> {
   const runStatus = item.latest_run_status?.toLowerCase() ?? "";
@@ -110,6 +121,8 @@ export function SyncPage() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [sortColumn, setSortColumn] = useState<SyncSortColumn>("repository");
+  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
   const [triggerType, setTriggerType] = useState<"manual" | "backfill">("manual");
   const [windowFrom, setWindowFrom] = useState("");
@@ -138,7 +151,7 @@ export function SyncPage() {
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return items.filter((item) => {
+    const filtered = items.filter((item) => {
       if (statusFilter !== "all" && classifySyncState(item) !== statusFilter) {
         return false;
       }
@@ -150,7 +163,55 @@ export function SyncPage() {
         item.repository_path.toLowerCase().includes(q)
       );
     });
-  }, [items, searchQuery, statusFilter]);
+
+    const directionFactor = sortDirection === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      switch (sortColumn) {
+        case "repository":
+          cmp = a.project_name.localeCompare(b.project_name);
+          break;
+        case "latestRun":
+          cmp = getRunStatusRank(a) - getRunStatusRank(b);
+          break;
+        case "lastSynced": {
+          const aTime = a.last_success_at ? Date.parse(a.last_success_at) : -1;
+          const bTime = b.last_success_at ? Date.parse(b.last_success_at) : -1;
+          cmp = aTime - bTime;
+          break;
+        }
+        case "watermark": {
+          const aTime = a.watermark_at ? Date.parse(a.watermark_at) : -1;
+          const bTime = b.watermark_at ? Date.parse(b.watermark_at) : -1;
+          cmp = aTime - bTime;
+          break;
+        }
+        case "latestError": {
+          const aHasErr = Boolean(a.latest_error);
+          const bHasErr = Boolean(b.latest_error);
+          if (aHasErr !== bHasErr) {
+            cmp = aHasErr ? 1 : -1;
+          } else {
+            cmp = (a.latest_error ?? "").localeCompare(b.latest_error ?? "");
+          }
+          break;
+        }
+      }
+      if (cmp !== 0) {
+        return cmp * directionFactor;
+      }
+      return a.project_name.localeCompare(b.project_name);
+    });
+  }, [items, searchQuery, statusFilter, sortColumn, sortDirection]);
+
+  function handleSortColumn(column: SyncSortColumn) {
+    if (sortColumn === column) {
+      setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortColumn(column);
+      setSortDirection(column === "repository" || column === "latestRun" ? "asc" : "desc");
+    }
+  }
 
   const selectedSet = useMemo(() => new Set(selectedProjectIds), [selectedProjectIds]);
   const allVisibleSelected =
@@ -549,11 +610,51 @@ export function SyncPage() {
                       onCheckedChange={toggleVisibleSelection}
                     />
                   </th>
-                  <th className="px-3 py-3">Repository</th>
-                  <th className="px-3 py-3">Latest run</th>
-                  <th className="px-3 py-3">Last synced</th>
-                  <th className="px-3 py-3">Watermark</th>
-                  <th className="px-3 py-3">Latest error</th>
+                  <SortableTableHead
+                    column="repository"
+                    label="Repository"
+                    activeColumn={sortColumn}
+                    direction={sortDirection}
+                    onSort={handleSortColumn}
+                    align="left"
+                    className="px-3 py-3"
+                  />
+                  <SortableTableHead
+                    column="latestRun"
+                    label="Latest run"
+                    activeColumn={sortColumn}
+                    direction={sortDirection}
+                    onSort={handleSortColumn}
+                    align="left"
+                    className="px-3 py-3"
+                  />
+                  <SortableTableHead
+                    column="lastSynced"
+                    label="Last synced"
+                    activeColumn={sortColumn}
+                    direction={sortDirection}
+                    onSort={handleSortColumn}
+                    align="left"
+                    className="px-3 py-3"
+                  />
+                  <SortableTableHead
+                    column="watermark"
+                    label="Watermark"
+                    activeColumn={sortColumn}
+                    direction={sortDirection}
+                    onSort={handleSortColumn}
+                    align="left"
+                    className="px-3 py-3"
+                  />
+                  <SortableTableHead
+                    column="latestError"
+                    label="Latest error"
+                    activeColumn={sortColumn}
+                    direction={sortDirection}
+                    onSort={handleSortColumn}
+                    align="left"
+                    className="px-3 py-3"
+                  />
                   <th className="py-3 pr-5 pl-3 text-right">Actions</th>
                 </tr>
               </thead>

@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, Search, X } from "lucide-react";
 import { useFilters } from "@/context/FilterContext";
 import { useDevelopers, useProjects } from "@/hooks/useCatalog";
-import { useCommits } from "@/hooks/useCommits";
+import { useCommits, type CommitSortColumn } from "@/hooks/useCommits";
 import { useAnalyticsSummary } from "@/hooks/useAnalytics";
 import type { CommitListItem } from "@/types/api";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { CommitTable } from "@/components/reports/CommitTable";
 import { CommitDetailModal } from "@/components/reports/CommitDetailModal";
 import { ExportCsvButton } from "@/components/reports/ExportCsvButton";
+import type { SortDirection } from "@/components/reports/SortableTableHead";
 import { Input } from "@/components/ui/input";
 
 /**
@@ -27,6 +28,8 @@ export function CommitsPage() {
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [sortBy, setSortBy] = useState<CommitSortColumn>("committed_at");
+  const [sortDir, setSortDir] = useState<SortDirection>("desc");
   const [selectedCommit, setSelectedCommit] = useState<CommitListItem | null>(null);
 
   useEffect(() => {
@@ -53,7 +56,20 @@ export function CommitsPage() {
     filterParams.developer_ids,
     filterParams.project_ids,
     debouncedQuery,
+    sortBy,
+    sortDir,
   ]);
+
+  function handleSortChange(column: CommitSortColumn) {
+    if (sortBy === column) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortBy(column);
+      setSortDir(
+        column === "commit" || column === "project" || column === "developer" ? "asc" : "desc",
+      );
+    }
+  }
 
   const summaryQuery = useAnalyticsSummary(filterParams);
   const commitsQuery = useCommits({
@@ -61,6 +77,8 @@ export function CommitsPage() {
     q: debouncedQuery || undefined,
     page,
     page_size: 12,
+    sort_by: sortBy,
+    sort_dir: sortDir,
   });
 
   const projectsById = useMemo(
@@ -159,6 +177,9 @@ export function CommitsPage() {
           total={commitsQuery.data?.total ?? 0}
           onPageChange={setPage}
           onSelectCommit={setSelectedCommit}
+          sortBy={sortBy}
+          sortDir={sortDir}
+          onSortChange={handleSortChange}
         />
       </section>
 

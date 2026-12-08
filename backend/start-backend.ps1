@@ -44,7 +44,7 @@ try {
 
     $uvicornArgs = @("run", "uvicorn", "app.main:app", "--host", $BindHost, "--port", "$Port")
     if (-not $NoReload) {
-        $uvicornArgs += "--reload"
+        $uvicornArgs += @("--reload", "--reload-dir", "app")
     }
 
     Write-Host "Starting backend API at http://${BindHost}:${Port} (Scalar: /scalar, Swagger: /docs)" -ForegroundColor Green

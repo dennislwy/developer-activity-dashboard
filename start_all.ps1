@@ -26,7 +26,7 @@ Disable Uvicorn auto-reload for the backend API.
 Run Alembic migrations (alembic upgrade head) once before starting services.
 
 .PARAMETER Install
-Run pnpm install in frontend/ before starting the dev server.
+Sync backend Python dependencies (uv sync) and install frontend dependencies (pnpm install) before starting.
 
 .PARAMETER Open
 Open the dashboard URL in the default browser when Vite starts.
@@ -64,6 +64,21 @@ if (-not $nodeCmd) {
     throw "node was not found on PATH. Install Node.js before running start_all.ps1."
 }
 
+function Assert-PortAvailable {
+    param(
+        [Parameter(Mandatory = $true)]
+        [int]$Port,
+        [Parameter(Mandatory = $true)]
+        [string]$ServiceName
+    )
+
+    $listeners = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
+    if ($listeners.Count -gt 0) {
+        $ownerPids = ($listeners | Select-Object -ExpandProperty OwningProcess -Unique) -join ", "
+        throw "Port $Port ($ServiceName) is already in use by PID $ownerPids. Stop the existing process or pass a different port."
+    }
+}
+
 function Stop-ProcessTree {
     param(
         [Parameter(Mandatory = $true)]
@@ -73,17 +88,29 @@ function Stop-ProcessTree {
     )
 
     try {
+        # Always collect lingering children even if the parent already exited on Ctrl+C.
+        $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $ProcessId" -ErrorAction SilentlyContinue)
         $existing = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
-        if (-not $existing) {
+
+        if (-not $existing -and $children.Count -eq 0) {
             return
         }
 
         Write-Host "Stopping $ServiceName (PID $ProcessId)..." -ForegroundColor Yellow
-        # Terminate the entire process tree so Uvicorn reloaders and Vite/esbuild children do not linger.
-        & taskkill.exe /PID $ProcessId /T /F 2>$null | Out-Null
 
-        if (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) {
-            Stop-Process -Id $ProcessId -Force -ErrorAction SilentlyContinue
+        if ($existing) {
+            # Terminate the entire process tree so Uvicorn reloaders and Vite/esbuild children do not linger.
+            & taskkill.exe /PID $ProcessId /T /F 2>$null | Out-Null
+            if (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) {
+                Stop-Process -Id $ProcessId -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        foreach ($child in $children) {
+            & taskkill.exe /PID $child.ProcessId /T /F 2>$null | Out-Null
+            if (Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue) {
+                Stop-Process -Id $child.ProcessId -Force -ErrorAction SilentlyContinue
+            }
         }
     }
     catch {
@@ -91,15 +118,37 @@ function Stop-ProcessTree {
     }
 }
 
+Assert-PortAvailable -Port $BackendPort -ServiceName "backend API"
+Assert-PortAvailable -Port $FrontendPort -ServiceName "frontend dev server"
+
 if (-not (Test-Path (Join-Path $backendDir ".env"))) {
     Write-Warning ".env not found in $backendDir. Copy .env.example to .env to customize settings."
+}
+
+$backendPython = Join-Path $backendDir ".venv\Scripts\python.exe"
+if ($Install -or -not (Test-Path $backendPython)) {
+    Write-Host "Syncing backend environment with uv..." -ForegroundColor Cyan
+    Push-Location $backendDir
+    try {
+        & $uvCmd.Source sync
+        if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+        }
+    }
+    finally {
+        Pop-Location
+    }
+}
+
+if (-not (Test-Path $backendPython)) {
+    throw "Backend Python interpreter not found at $backendPython. Run .\start_all.ps1 -Install first."
 }
 
 if ($Migrate) {
     Write-Host "Applying Alembic migrations..." -ForegroundColor Cyan
     Push-Location $backendDir
     try {
-        & $uvCmd.Source run alembic upgrade head
+        & $backendPython -m alembic upgrade head
         if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
         }
@@ -131,14 +180,17 @@ if (-not (Test-Path $viteEntry)) {
 $services = New-Object System.Collections.ArrayList
 
 try {
-    $backendArgs = @("run", "uvicorn", "app.main:app", "--host", $BackendHost, "--port", "$BackendPort")
+    # Launch backend and worker directly from .venv\Scripts\python.exe to avoid concurrent `uv run`
+    # lock contention and extra wrapper processes that can orphan children on Ctrl+C.
+    $backendArgs = @("-m", "uvicorn", "app.main:app", "--host", $BackendHost, "--port", "$BackendPort")
     if (-not $NoReload) {
-        $backendArgs += "--reload"
+        # Watch only app/ so .venv bytecode and data/app.db writes from the worker do not trigger reload loops.
+        $backendArgs += @("--reload", "--reload-dir", "app")
     }
 
     Write-Host "Starting backend API at http://${BackendHost}:${BackendPort} (Scalar: /scalar)..." -ForegroundColor Green
     $backendProc = Start-Process `
-        -FilePath $uvCmd.Source `
+        -FilePath $backendPython `
         -ArgumentList $backendArgs `
         -WorkingDirectory $backendDir `
         -NoNewWindow `
@@ -147,15 +199,15 @@ try {
 
     Write-Host "Starting GitLab sync worker..." -ForegroundColor Cyan
     $workerProc = Start-Process `
-        -FilePath $uvCmd.Source `
-        -ArgumentList @("run", "python", "-m", "app.worker_main") `
+        -FilePath $backendPython `
+        -ArgumentList @("-m", "app.worker_main") `
         -WorkingDirectory $backendDir `
         -NoNewWindow `
         -PassThru
     [void]$services.Add([PSCustomObject]@{ Name = "sync-worker"; Process = $workerProc })
 
     # Launch Vite directly through node.exe to avoid cmd.exe 'Terminate batch job (Y/N)?' prompts on Ctrl+C.
-    $frontendArgs = @($viteEntry, "--host", $FrontendHost, "--port", "$FrontendPort")
+    $frontendArgs = @("`"$viteEntry`"", "--host", $FrontendHost, "--port", "$FrontendPort")
     if ($Open) {
         $frontendArgs += "--open"
     }

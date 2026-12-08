@@ -10,7 +10,7 @@ from app.domains.analytics.filters import ReportFilterScope, build_commit_predic
 from app.domains.analytics.repository import AnalyticsRepository
 from app.domains.commits.csv_export import render_commits_csv
 from app.domains.commits.models import Commit
-from app.domains.commits.repository import CommitRepository
+from app.domains.commits.repository import CommitRepository, CommitSortBy, SortDir
 from app.domains.commits.schemas import (
     CommitDetailResponse,
     CommitListItem,
@@ -50,8 +50,10 @@ class CommitService:
         query: str | None = None,
         page: int = 1,
         page_size: int = 12,
+        sort_by: CommitSortBy = "committed_at",
+        sort_dir: SortDir = "desc",
     ) -> CommitListResponse:
-        """Return a paginated, searchable list of qualifying commits."""
+        """Return a paginated, searchable, sortable list of qualifying commits."""
         if scope.is_explicitly_empty:
             return CommitListResponse(items=[], page=page, page_size=page_size, total=0)
 
@@ -71,6 +73,8 @@ class CommitService:
             query=query,
             page=page,
             page_size=page_size,
+            sort_by=sort_by,
+            sort_dir=sort_dir,
         )
         return CommitListResponse(
             items=[_to_commit_list_item(commit) for commit in commits],
@@ -118,6 +122,8 @@ class CommitService:
         scope: ReportFilterScope,
         *,
         query: str | None = None,
+        sort_by: CommitSortBy = "committed_at",
+        sort_dir: SortDir = "desc",
     ) -> str:
         """Generate a CSV export containing all commits matching filters and search."""
         if scope.is_explicitly_empty:
@@ -134,5 +140,10 @@ class CommitService:
             effective_developer_ids=dev_ids,
             effective_project_ids=proj_ids,
         )
-        rows = await self._repo.list_for_export(predicates, query=query)
+        rows = await self._repo.list_for_export(
+            predicates,
+            query=query,
+            sort_by=sort_by,
+            sort_dir=sort_dir,
+        )
         return render_commits_csv(rows, tz=self._settings.timezone)

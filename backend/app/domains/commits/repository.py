@@ -1,15 +1,53 @@
 """Database repository for filtered commit listings, search, detail, and CSV export."""
 
 import uuid
-from typing import Any
+from typing import Any, Literal
 
-from sqlalchemy import ColumnElement, exists, func, or_, select
+from sqlalchemy import ColumnElement, UnaryExpression, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.domains.commits.models import Commit, CommitBranch
 from app.domains.developers.models import Developer
 from app.domains.projects.models import Project
+
+CommitSortBy = Literal[
+    "commit",
+    "project",
+    "developer",
+    "added",
+    "removed",
+    "total",
+    "committed_at",
+]
+SortDir = Literal["asc", "desc"]
+
+
+def _build_order_by(sort_by: CommitSortBy, sort_dir: SortDir) -> list[UnaryExpression[Any]]:
+    """Build deterministic SQLAlchemy ORDER BY clauses for commit listing queries."""
+    is_asc = sort_dir == "asc"
+    if sort_by == "commit":
+        title_expr = func.lower(Commit.title)
+        ordered_primary: UnaryExpression[Any] = title_expr.asc() if is_asc else title_expr.desc()
+    elif sort_by == "project":
+        project_expr = func.lower(Project.name)
+        ordered_primary = project_expr.asc() if is_asc else project_expr.desc()
+    elif sort_by == "developer":
+        dev_expr = func.lower(func.coalesce(Developer.display_name, Commit.author_name, ""))
+        ordered_primary = dev_expr.asc() if is_asc else dev_expr.desc()
+    elif sort_by == "added":
+        ordered_primary = Commit.additions.asc() if is_asc else Commit.additions.desc()
+    elif sort_by == "removed":
+        ordered_primary = Commit.deletions.asc() if is_asc else Commit.deletions.desc()
+    elif sort_by == "total":
+        total_expr = Commit.additions + Commit.deletions
+        ordered_primary = total_expr.asc() if is_asc else total_expr.desc()
+    else:
+        ordered_primary = Commit.committed_at.asc() if is_asc else Commit.committed_at.desc()
+
+    if sort_by == "committed_at":
+        return [ordered_primary, Commit.sha.asc()]
+    return [ordered_primary, Commit.committed_at.desc(), Commit.sha.asc()]
 
 
 def _build_search_predicate(query: str | None) -> ColumnElement[Any] | None:
@@ -48,6 +86,8 @@ class CommitRepository:
         query: str | None,
         page: int,
         page_size: int,
+        sort_by: CommitSortBy = "committed_at",
+        sort_dir: SortDir = "desc",
     ) -> tuple[list[Commit], int]:
         """Return a stable page of matching commits and the total matching count."""
         all_predicates = list(predicates)
@@ -74,7 +114,7 @@ class CommitRepository:
         offset = (page - 1) * page_size
         page_stmt = (
             base_join.options(selectinload(Commit.branches))
-            .order_by(Commit.committed_at.desc(), Commit.sha.asc())
+            .order_by(*_build_order_by(sort_by, sort_dir))
             .offset(offset)
             .limit(page_size)
         )
@@ -86,6 +126,8 @@ class CommitRepository:
         predicates: list[ColumnElement[Any]],
         *,
         query: str | None,
+        sort_by: CommitSortBy = "committed_at",
+        sort_dir: SortDir = "desc",
     ) -> list[tuple[Commit, Project, Developer | None]]:
         """Return all matching commits with joined project and developer for CSV export."""
         all_predicates = list(predicates)
@@ -99,7 +141,7 @@ class CommitRepository:
             .outerjoin(Developer, Commit.developer_id == Developer.id)
             .options(selectinload(Commit.branches))
             .where(*all_predicates)
-            .order_by(Commit.committed_at.desc(), Commit.sha.asc())
+            .order_by(*_build_order_by(sort_by, sort_dir))
         )
         result = await self._session.execute(stmt)
         return [(row[0], row[1], row[2]) for row in result.all()]

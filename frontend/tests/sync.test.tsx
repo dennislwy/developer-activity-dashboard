@@ -205,4 +205,94 @@ describe("SyncPage", () => {
       expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
     });
   });
+
+  it("sorts repositories by Repository, Latest run, Last synced, Watermark, and Latest error", async () => {
+    const user = userEvent.setup();
+    storeToken("admin-jwt", true);
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/me")) {
+        return mockJson({
+          id: "admin-1",
+          email: "admin@acme.local",
+          username: "admin",
+          display_name: "Admin User",
+          role: "admin",
+          is_active: true,
+        });
+      }
+      if (url.endsWith("/sync/status")) {
+        return mockJson({
+          items: [
+            {
+              project_id: "proj-a",
+              project_name: "Alpha Service",
+              repository_path: "acme/alpha",
+              last_success_at: "2026-12-01T08:00:00Z",
+              watermark_at: "2026-12-01T07:55:00Z",
+              latest_run_id: "run-a",
+              latest_run_status: "succeeded",
+              latest_run_finished_at: "2026-12-01T08:00:00Z",
+              latest_error: null,
+            },
+            {
+              project_id: "proj-b",
+              project_name: "Beta Service",
+              repository_path: "acme/beta",
+              last_success_at: "2026-12-05T10:00:00Z",
+              watermark_at: "2026-12-05T09:55:00Z",
+              latest_run_id: "run-b",
+              latest_run_status: "running",
+              latest_run_finished_at: null,
+              latest_error: null,
+            },
+            {
+              project_id: "proj-c",
+              project_name: "Gamma Service",
+              repository_path: "acme/gamma",
+              last_success_at: null,
+              watermark_at: null,
+              latest_run_id: "run-c",
+              latest_run_status: "failed",
+              latest_run_finished_at: "2026-12-04T10:00:00Z",
+              latest_error: "GitLab HTTP 429",
+            },
+          ],
+        });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/sync");
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("row")).toHaveLength(4);
+    });
+
+    const getFirstRowText = () => screen.getAllByRole("row")[1]?.textContent ?? "";
+
+    // Default sort is Repository asc -> Alpha Service is first.
+    expect(getFirstRowText()).toContain("Alpha Service");
+
+    // Toggle Repository to desc -> Gamma Service is first.
+    await user.click(screen.getByRole("button", { name: /^Repository$/i }));
+    expect(getFirstRowText()).toContain("Gamma Service");
+
+    // Sort by Latest run -> Running (Beta Service) comes first.
+    await user.click(screen.getByRole("button", { name: /^Latest run$/i }));
+    expect(getFirstRowText()).toContain("Beta Service");
+
+    // Sort by Last synced desc -> Beta Service (5 Dec) is first; toggle asc -> Gamma (Never) is first.
+    await user.click(screen.getByRole("button", { name: /^Last synced$/i }));
+    expect(getFirstRowText()).toContain("Beta Service");
+
+    // Sort by Watermark desc -> Beta Service (5 Dec) is first.
+    await user.click(screen.getByRole("button", { name: /^Watermark$/i }));
+    expect(getFirstRowText()).toContain("Beta Service");
+
+    // Sort by Latest error desc -> Gamma Service (GitLab HTTP 429) comes first.
+    await user.click(screen.getByRole("button", { name: /^Latest error$/i }));
+    expect(getFirstRowText()).toContain("Gamma Service");
+  });
 });

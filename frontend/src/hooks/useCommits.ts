@@ -1,7 +1,20 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/api";
 import type { ReportFilterParams } from "@/context/FilterContext";
+import type { SortDirection } from "@/components/reports/SortableTableHead";
 import type { CommitDetailResponse, CommitListResponse } from "@/types/api";
+
+/**
+ * Supported server-side sort columns for `GET /api/v1/commits`.
+ */
+export type CommitSortColumn =
+  | "commit"
+  | "project"
+  | "developer"
+  | "added"
+  | "removed"
+  | "total"
+  | "committed_at";
 
 /**
  * Parameters accepted by `useCommits`.
@@ -13,6 +26,10 @@ export interface CommitQueryParams extends ReportFilterParams {
   page?: number;
   /** Number of rows per page (defaults to 12). */
   page_size?: number;
+  /** Server-side sort column (defaults to `committed_at`). */
+  sort_by?: CommitSortColumn;
+  /** Server-side sort direction (defaults to `desc`). */
+  sort_dir?: SortDirection;
 }
 
 /**
@@ -38,6 +55,8 @@ export function useCommits(
           q: params.q?.trim() ? params.q.trim() : undefined,
           page: params.page ?? 1,
           page_size: params.page_size ?? 12,
+          sort_by: params.sort_by,
+          sort_dir: params.sort_dir,
         },
         signal,
       }),

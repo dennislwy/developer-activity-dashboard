@@ -7,6 +7,7 @@ from fastapi import APIRouter, Query
 from fastapi.responses import Response
 
 from app.api.deps import AppSettings, CurrentUser, DbSession, ReportScopeDep
+from app.domains.commits.repository import CommitSortBy, SortDir
 from app.domains.commits.schemas import CommitDetailResponse, CommitListResponse
 from app.domains.commits.service import CommitService
 
@@ -22,10 +23,19 @@ async def list_commits(
     q: Annotated[str | None, Query(max_length=200)] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 12,
+    sort_by: Annotated[CommitSortBy, Query()] = "committed_at",
+    sort_dir: Annotated[SortDir, Query()] = "desc",
 ) -> CommitListResponse:
-    """Return a filtered, searchable, paginated list of qualifying commits."""
+    """Return a filtered, searchable, sortable, paginated list of qualifying commits."""
     service = CommitService(session, settings)
-    return await service.list_commits(scope, query=q, page=page, page_size=page_size)
+    return await service.list_commits(
+        scope,
+        query=q,
+        page=page,
+        page_size=page_size,
+        sort_by=sort_by,
+        sort_dir=sort_dir,
+    )
 
 
 @router.get("/commits/export.csv")
@@ -35,10 +45,17 @@ async def export_commits_csv(
     scope: ReportScopeDep,
     _user: CurrentUser,
     q: Annotated[str | None, Query(max_length=200)] = None,
+    sort_by: Annotated[CommitSortBy, Query()] = "committed_at",
+    sort_dir: Annotated[SortDir, Query()] = "desc",
 ) -> Response:
     """Export all commits matching the active filters and search query as CSV."""
     service = CommitService(session, settings)
-    csv_body = await service.export_commits_csv(scope, query=q)
+    csv_body = await service.export_commits_csv(
+        scope,
+        query=q,
+        sort_by=sort_by,
+        sort_dir=sort_dir,
+    )
     filename = f"developer-activity-{scope.from_date.isoformat()}-{scope.to_date.isoformat()}.csv"
     return Response(
         content=csv_body,

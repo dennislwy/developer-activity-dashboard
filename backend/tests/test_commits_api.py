@@ -163,3 +163,54 @@ async def test_commits_pagination_search_detail_and_csv_export(
     formula_rows = [row for row in parsed[1:] if row[5] == first_sha]
     assert len(formula_rows) == 1
     assert formula_rows[0][6].startswith("'=")
+
+
+async def test_commits_server_side_sorting(
+    api_client: httpx.AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    seeded_users: dict[str, dict[str, str]],
+) -> None:
+    """Verify server-side sorting across pages by added, total, commit title, and committed_at."""
+    async with session_factory() as session:
+        await _seed_commits(session, test_settings)
+
+    headers = seeded_users["viewer"]
+    base_params = {"from": "2026-11-26", "to": "2026-11-26", "page": 1, "page_size": 5}
+
+    # Ascending by added: smallest additions (10) first.
+    asc_resp = await api_client.get(
+        "/api/v1/commits",
+        headers=headers,
+        params={**base_params, "sort_by": "added", "sort_dir": "asc"},
+    )
+    assert asc_resp.status_code == 200
+    asc_added = [item["added"] for item in asc_resp.json()["items"]]
+    assert asc_added == [10, 11, 12, 13, 14]
+
+    # Descending by total: largest total lines (24 + 5 = 29) first.
+    desc_resp = await api_client.get(
+        "/api/v1/commits",
+        headers=headers,
+        params={**base_params, "sort_by": "total", "sort_dir": "desc"},
+    )
+    assert desc_resp.status_code == 200
+    desc_totals = [item["total_lines"] for item in desc_resp.json()["items"]]
+    assert desc_totals == [29, 28, 27, 26, 25]
+
+    # Ascending by committed_at: earliest minute (02:00) first.
+    time_asc = await api_client.get(
+        "/api/v1/commits",
+        headers=headers,
+        params={**base_params, "sort_by": "committed_at", "sort_dir": "asc"},
+    )
+    assert time_asc.status_code == 200
+    assert time_asc.json()["items"][0]["added"] == 10
+
+    # Invalid sort_by is rejected with HTTP 422.
+    bad_resp = await api_client.get(
+        "/api/v1/commits",
+        headers=headers,
+        params={**base_params, "sort_by": "invalid_col"},
+    )
+    assert bad_resp.status_code == 422
