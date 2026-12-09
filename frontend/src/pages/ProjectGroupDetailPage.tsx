@@ -13,11 +13,13 @@ import {
 import { useFilters } from "@/context/FilterContext";
 import { useDevelopers, useProjectGroups, useProjects } from "@/hooks/useCatalog";
 import {
+  useAnalyticsBreakdown,
   useAnalyticsDaily,
   useAnalyticsSummary,
   useAnalyticsTimeDistribution,
 } from "@/hooks/useAnalytics";
 import { useCommits, type CommitSortColumn } from "@/hooks/useCommits";
+import { buildContributorsByProject } from "@/lib/contributors";
 import {
   buildProjectGroupTree,
   getGroupBreadcrumbs,
@@ -26,6 +28,7 @@ import {
 import { cn, formatNumber } from "@/lib/utils";
 import type { CommitListItem } from "@/types/api";
 import { FilterBar } from "@/components/filters/FilterBar";
+import { DeveloperAvatarStack } from "@/components/reports/DeveloperAvatarStack";
 import { KpiGrid } from "@/components/reports/KpiGrid";
 import { DailyActivityChart } from "@/components/charts/DailyActivityChart";
 import { BucketedActivityChart } from "@/components/charts/BucketedActivityChart";
@@ -37,9 +40,17 @@ import {
 import { CommitTable } from "@/components/reports/CommitTable";
 import { CommitDetailModal } from "@/components/reports/CommitDetailModal";
 import { ExportCsvButton } from "@/components/reports/ExportCsvButton";
-import type { SortDirection } from "@/components/reports/SortableTableHead";
+import { SortableTableHead, type SortDirection } from "@/components/reports/SortableTableHead";
 import type { StackedSeriesMeta } from "@/components/charts/StackedCategoryChart";
 import { Input } from "@/components/ui/input";
+
+type GroupRepoSortColumn =
+  | "name"
+  | "activeDevelopers"
+  | "commits"
+  | "added"
+  | "removed"
+  | "totalLines";
 
 /**
  * Group detail route locked to one GitLab group (and its nested subgroups) with rolled-up KPIs,
@@ -60,6 +71,9 @@ export function ProjectGroupDetailPage() {
   const syncedGroups = useMemo(() => projectGroupsQuery.data ?? [], [projectGroupsQuery.data]);
 
   const [stackBy, setStackBy] = useState<"project" | "developer">("project");
+  const [repoSearch, setRepoSearch] = useState("");
+  const [repoSortColumn, setRepoSortColumn] = useState<GroupRepoSortColumn>("totalLines");
+  const [repoSortDir, setRepoSortDir] = useState<SortDirection>("desc");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -152,6 +166,7 @@ export function ProjectGroupDetailPage() {
 
   const queryEnabled = Boolean(groupNode);
   const summaryQuery = useAnalyticsSummary(filterParams, queryEnabled);
+  const breakdownQuery = useAnalyticsBreakdown(filterParams, queryEnabled);
   const dailyQuery = useAnalyticsDaily(filterParams, stackBy, queryEnabled);
   const timeDistQuery = useAnalyticsTimeDistribution(filterParams, stackBy, queryEnabled);
   const commitsQuery = useCommits(
@@ -257,7 +272,21 @@ export function ProjectGroupDetailPage() {
       .sort((a, b) => b.totalLines - a.totalLines);
   }, [stackBy, summaryQuery.data, developersById, projectsById]);
 
-  const memberRepoRows = useMemo(() => {
+  function handleRepoSortChange(column: GroupRepoSortColumn) {
+    if (repoSortColumn === column) {
+      setRepoSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setRepoSortColumn(column);
+      setRepoSortDir(column === "name" ? "asc" : "desc");
+    }
+  }
+
+  const developersByProjectId = useMemo(
+    () => buildContributorsByProject(breakdownQuery.data?.items ?? [], developersById),
+    [breakdownQuery.data?.items, developersById],
+  );
+
+  const activeMemberRepoRows = useMemo(() => {
     const summaryById = new Map(
       (summaryQuery.data?.projects ?? []).map((item) => [item.project_id, item]),
     );
@@ -271,10 +300,53 @@ export function ProjectGroupDetailPage() {
           totalLines: stats?.total_lines ?? 0,
           commits: stats?.commits ?? 0,
           activeDevelopers: stats?.active_developers ?? 0,
+          contributors: developersByProjectId.get(proj.id) ?? [],
         };
       })
-      .sort((a, b) => b.totalLines - a.totalLines || a.project.name.localeCompare(b.project.name));
-  }, [groupProjects, summaryQuery.data]);
+      .filter((row) => row.commits > 0);
+  }, [groupProjects, summaryQuery.data, developersByProjectId]);
+
+  const memberRepoRows = useMemo(() => {
+    const query = repoSearch.trim().toLowerCase();
+    const filtered = query
+      ? activeMemberRepoRows.filter(
+          (row) =>
+            row.project.name.toLowerCase().includes(query) ||
+            row.project.repository_path.toLowerCase().includes(query) ||
+            row.project.default_branch.toLowerCase().includes(query) ||
+            (row.project.description?.toLowerCase().includes(query) ?? false),
+        )
+      : activeMemberRepoRows;
+
+    const directionFactor = repoSortDir === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      switch (repoSortColumn) {
+        case "name":
+          cmp = a.project.name.localeCompare(b.project.name);
+          break;
+        case "activeDevelopers":
+          cmp = a.activeDevelopers - b.activeDevelopers;
+          break;
+        case "commits":
+          cmp = a.commits - b.commits;
+          break;
+        case "added":
+          cmp = a.added - b.added;
+          break;
+        case "removed":
+          cmp = a.removed - b.removed;
+          break;
+        case "totalLines":
+          cmp = a.totalLines - b.totalLines;
+          break;
+      }
+      if (cmp !== 0) {
+        return cmp * directionFactor;
+      }
+      return a.project.name.localeCompare(b.project.name);
+    });
+  }, [activeMemberRepoRows, repoSearch, repoSortColumn, repoSortDir]);
 
   const isLoadingMeta = projectsQuery.isLoading || projectGroupsQuery.isLoading;
   if (!isLoadingMeta && !groupNode) {
@@ -489,15 +561,43 @@ export function ProjectGroupDetailPage() {
         />
       </div>
 
-      {groupNode && (groupNode.children.length > 0 || memberRepoRows.length > 0) && (
+      {groupNode && (groupNode.children.length > 0 || activeMemberRepoRows.length > 0) && (
         <section className="surface-card overflow-hidden">
-          <div className="border-b border-[#eceef7] px-5 py-4">
-            <h2 className="text-[16px] font-bold tracking-[-0.015em] text-[#191c21]">
-              Subgroups &amp; repositories
-            </h2>
-            <p className="mt-0.5 text-xs text-[#5e5f6a]">
-              Click any nested subgroup or repository to drill down further
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eceef7] px-5 py-4">
+            <div>
+              <h2 className="text-[16px] font-bold tracking-[-0.015em] text-[#191c21]">
+                Subgroups &amp; repositories
+              </h2>
+              <p className="mt-0.5 text-xs text-[#5e5f6a]">
+                Search, sort, or click any active repository or nested subgroup to drill down
+                further
+              </p>
+            </div>
+
+            <div className="relative ml-auto w-full sm:w-[320px]">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#777886]"
+                aria-hidden="true"
+              />
+              <Input
+                type="search"
+                aria-label="Search repositories"
+                placeholder="Search repository name, path, or branch…"
+                value={repoSearch}
+                onChange={(e) => setRepoSearch(e.target.value)}
+                className="pr-9 pl-9"
+              />
+              {repoSearch && (
+                <button
+                  type="button"
+                  aria-label="Clear repository search"
+                  onClick={() => setRepoSearch("")}
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-[#777886] hover:bg-[#f2f3ff] hover:text-[#4d15c9]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
 
           {groupNode.children.length > 0 && (
@@ -518,59 +618,116 @@ export function ProjectGroupDetailPage() {
             </div>
           )}
 
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-[13px]">
-              <thead>
-                <tr className="border-b border-[#eceef7] bg-[#f8f8fd] text-[11px] font-semibold tracking-[0.06em] text-[#777886] uppercase">
-                  <th className="py-3 pr-3 pl-5">Repository</th>
-                  <th className="px-3 py-3 text-right">Active devs</th>
-                  <th className="px-3 py-3 text-right">Commits</th>
-                  <th className="px-3 py-3 text-right">Added</th>
-                  <th className="px-3 py-3 text-right">Removed</th>
-                  <th className="py-3 pr-5 pl-3 text-right">Total lines</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f0f1f8]">
-                {memberRepoRows.map((row) => (
-                  <tr
-                    key={row.project.id}
-                    onClick={() => navigate(`/projects/${row.project.id}`)}
-                    className="cursor-pointer transition-colors hover:bg-[#f8f8fd]"
-                  >
-                    <td className="py-3 pr-3 pl-5">
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className="h-2.5 w-2.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: row.project.color }}
-                        />
-                        <div className="min-w-0">
-                          <div className="font-semibold text-[#191c21]">{row.project.name}</div>
-                          <div className="font-mono text-[11px] text-[#777886]">
-                            {row.project.repository_path}
+          {memberRepoRows.length === 0 ? (
+            <div className="px-6 py-10 text-center text-sm text-[#5e5f6a]">
+              {repoSearch.trim()
+                ? `No repositories match "${repoSearch.trim()}".`
+                : "No repositories recorded commits in the selected range."}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-[13px]">
+                <thead>
+                  <tr className="border-b border-[#eceef7] bg-[#f8f8fd] text-[11px] font-semibold tracking-[0.06em] text-[#777886] uppercase">
+                    <SortableTableHead
+                      column="name"
+                      label="Repository"
+                      activeColumn={repoSortColumn}
+                      direction={repoSortDir}
+                      onSort={handleRepoSortChange}
+                      align="left"
+                      className="py-3 pr-3 pl-5"
+                    />
+                    <SortableTableHead
+                      column="activeDevelopers"
+                      label="Active devs"
+                      activeColumn={repoSortColumn}
+                      direction={repoSortDir}
+                      onSort={handleRepoSortChange}
+                      className="px-3 py-3"
+                    />
+                    <SortableTableHead
+                      column="commits"
+                      label="Commits"
+                      activeColumn={repoSortColumn}
+                      direction={repoSortDir}
+                      onSort={handleRepoSortChange}
+                      className="px-3 py-3"
+                    />
+                    <SortableTableHead
+                      column="added"
+                      label="Added"
+                      activeColumn={repoSortColumn}
+                      direction={repoSortDir}
+                      onSort={handleRepoSortChange}
+                      className="px-3 py-3"
+                    />
+                    <SortableTableHead
+                      column="removed"
+                      label="Removed"
+                      activeColumn={repoSortColumn}
+                      direction={repoSortDir}
+                      onSort={handleRepoSortChange}
+                      className="px-3 py-3"
+                    />
+                    <SortableTableHead
+                      column="totalLines"
+                      label="Total lines"
+                      activeColumn={repoSortColumn}
+                      direction={repoSortDir}
+                      onSort={handleRepoSortChange}
+                      className="py-3 pr-5 pl-3"
+                    />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f0f1f8]">
+                  {memberRepoRows.map((row) => (
+                    <tr
+                      key={row.project.id}
+                      onClick={() => navigate(`/projects/${row.project.id}`)}
+                      className="cursor-pointer transition-colors hover:bg-[#f8f8fd]"
+                    >
+                      <td className="py-3 pr-3 pl-5">
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: row.project.color }}
+                          />
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[#191c21]">{row.project.name}</div>
+                            <div className="font-mono text-[11px] text-[#777886]">
+                              {row.project.repository_path}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="px-3 py-3 text-right text-[#191c21] tabular-nums">
-                      {formatNumber(row.activeDevelopers)}
-                    </td>
-                    <td className="px-3 py-3 text-right text-[#191c21] tabular-nums">
-                      {formatNumber(row.commits)}
-                    </td>
-                    <td className="px-3 py-3 text-right font-semibold text-[#0e6746] tabular-nums">
-                      +{formatNumber(row.added)}
-                    </td>
-                    <td className="px-3 py-3 text-right font-semibold text-[#93000a] tabular-nums">
-                      −{formatNumber(row.removed)}
-                    </td>
-                    <td className="py-3 pr-5 pl-3 text-right font-bold text-[#191c21] tabular-nums">
-                      {formatNumber(row.totalLines)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      </td>
+                      <td
+                        className="px-3 py-3 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <DeveloperAvatarStack
+                          contributors={row.contributors}
+                          fallbackCount={row.activeDevelopers}
+                        />
+                      </td>
+                      <td className="px-3 py-3 text-right text-[#191c21] tabular-nums">
+                        {formatNumber(row.commits)}
+                      </td>
+                      <td className="px-3 py-3 text-right font-semibold text-[#0e6746] tabular-nums">
+                        +{formatNumber(row.added)}
+                      </td>
+                      <td className="px-3 py-3 text-right font-semibold text-[#93000a] tabular-nums">
+                        −{formatNumber(row.removed)}
+                      </td>
+                      <td className="py-3 pr-5 pl-3 text-right font-bold text-[#191c21] tabular-nums">
+                        {formatNumber(row.totalLines)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       )}
 

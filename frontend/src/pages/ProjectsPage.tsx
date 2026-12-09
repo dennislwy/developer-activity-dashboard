@@ -28,9 +28,13 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useFilters } from "@/context/FilterContext";
 import { useDevelopers, useProjectGroups, useProjects } from "@/hooks/useCatalog";
-import { useAnalyticsSummary } from "@/hooks/useAnalytics";
+import { useAnalyticsBreakdown, useAnalyticsSummary } from "@/hooks/useAnalytics";
 import { useUpdateProject } from "@/hooks/useIntegrations";
 import { ApiError } from "@/lib/api";
+import {
+  aggregateGroupContributors,
+  buildContributorsByProject,
+} from "@/lib/contributors";
 import {
   buildProjectGroupTree,
   formatShortGroupPath,
@@ -41,6 +45,7 @@ import {
 import { cn, formatNumber, formatTimestampParts } from "@/lib/utils";
 import type { Project } from "@/types/api";
 import { FilterBar } from "@/components/filters/FilterBar";
+import { DeveloperAvatarStack } from "@/components/reports/DeveloperAvatarStack";
 import { KpiGrid } from "@/components/reports/KpiGrid";
 import { SortableTableHead, type SortDirection } from "@/components/reports/SortableTableHead";
 import {
@@ -163,6 +168,17 @@ export function ProjectsPage() {
   );
 
   const summaryQuery = useAnalyticsSummary(filterParams);
+  const breakdownQuery = useAnalyticsBreakdown(filterParams);
+
+  const developersById = useMemo(
+    () => Object.fromEntries(developers.map((d) => [d.id, d])),
+    [developers],
+  );
+
+  const contributorsByProject = useMemo(
+    () => buildContributorsByProject(breakdownQuery.data?.items ?? [], developersById),
+    [breakdownQuery.data?.items, developersById],
+  );
 
   const selectedProjectIds = useMemo(
     () => new Set(getEffectiveProjectIds(activeProjects.map((p) => p.id))),
@@ -452,8 +468,14 @@ export function ProjectsPage() {
             </div>
           </div>
         </td>
-        <td className="px-3 py-3.5 text-right text-[#191c21] tabular-nums">
-          {formatNumber(row.activeDevelopers)}
+        <td
+          className="px-3 py-3.5 text-right"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <DeveloperAvatarStack
+            contributors={contributorsByProject.get(row.project.id) ?? []}
+            fallbackCount={row.activeDevelopers}
+          />
         </td>
         <td className="px-3 py-3.5 text-right text-[#191c21] tabular-nums">
           {formatNumber(row.commits)}
@@ -594,7 +616,14 @@ export function ProjectsPage() {
                 </div>
               </div>
             </td>
-            <td className="px-3 py-3 text-right text-xs text-[#777886] tabular-nums">—</td>
+            <td
+              className="px-3 py-3 text-right"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <DeveloperAvatarStack
+                contributors={aggregateGroupContributors(node.allProjectIds, contributorsByProject)}
+              />
+            </td>
             <td className="px-3 py-3 text-right font-semibold text-[#191c21] tabular-nums">
               {formatNumber(node.commits)}
             </td>
@@ -1066,85 +1095,20 @@ export function ProjectsPage() {
       </section>
 
       <section className="surface-card overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eceef7] px-5 py-4">
-          <div>
-            <h2 className="text-[16px] font-bold tracking-[-0.015em] text-[#191c21]">
-              Project comparison
-            </h2>
-            <p className="mt-0.5 text-xs text-[#5e5f6a]">
-              {effectiveViewMode === "grouped"
-                ? "Expand any group to inspect nested subgroups and member repositories, or switch to Flat to rank all repositories"
-                : "Search, sort, or click any repository row to inspect contributor breakdown and commit history"}
-            </p>
-          </div>
+        <div className="space-y-3 border-b border-[#eceef7] px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-[16px] font-bold tracking-[-0.015em] text-[#191c21]">
+                Project comparison
+              </h2>
+              <p className="mt-0.5 text-xs text-[#5e5f6a]">
+                {effectiveViewMode === "grouped"
+                  ? "Expand any group to inspect nested subgroups and member repositories, or switch to Flat to rank all repositories"
+                  : "Search, sort, or click any repository row to inspect contributor breakdown and commit history"}
+              </p>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {hasMultipleGroups && (
-              <>
-                <div
-                  role="group"
-                  aria-label="Comparison view mode"
-                  className="inline-flex rounded-lg border border-[#d6d7e4] bg-[#f8f8fd] p-0.5"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={effectiveViewMode === "grouped"}
-                    onClick={() => setUserViewMode("grouped")}
-                    className={cn(
-                      "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors",
-                      effectiveViewMode === "grouped"
-                        ? "bg-white text-[#4d15c9] shadow-xs"
-                        : "text-[#5e5f6a] hover:text-[#191c21]",
-                    )}
-                  >
-                    <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                    Grouped
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={effectiveViewMode === "flat"}
-                    onClick={() => setUserViewMode("flat")}
-                    className={cn(
-                      "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors",
-                      effectiveViewMode === "flat"
-                        ? "bg-white text-[#4d15c9] shadow-xs"
-                        : "text-[#5e5f6a] hover:text-[#191c21]",
-                    )}
-                  >
-                    <List className="h-3.5 w-3.5" aria-hidden="true" />
-                    Flat
-                  </button>
-                </div>
-
-                <select
-                  aria-label="Filter by group"
-                  value={selectedGroupKey ?? ""}
-                  onChange={(e) => setSelectedGroupKey(e.target.value || null)}
-                  className="h-9 max-w-[220px] rounded-lg border border-[#d6d7e4] bg-white px-2.5 text-xs font-medium text-[#191c21] focus:border-[#4d15c9] focus:outline-none"
-                >
-                  <option value="">All groups ({groupTree.distinctGroupCount})</option>
-                  {flatGroupOptions.map((opt) => (
-                    <option key={opt.key} value={opt.key}>
-                      {`${"— ".repeat(Math.max(0, opt.depth))}${opt.name} (${opt.trackedRepoCount})`}
-                    </option>
-                  ))}
-                </select>
-
-                {effectiveViewMode === "grouped" && allTreeGroupKeys.length > 0 && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={handleToggleExpandAll}
-                    className="h-9 px-2.5 text-xs"
-                  >
-                    {isAllExpanded ? "Collapse all" : "Expand all"}
-                  </Button>
-                )}
-              </>
-            )}
-
-            <div className="relative w-full sm:w-[280px]">
+            <div className="relative ml-auto w-full sm:w-[320px]">
               <Search
                 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#777886]"
                 aria-hidden="true"
@@ -1169,6 +1133,71 @@ export function ProjectsPage() {
               )}
             </div>
           </div>
+
+          {hasMultipleGroups && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Comparison view mode"
+                className="inline-flex rounded-lg border border-[#d6d7e4] bg-[#f8f8fd] p-0.5"
+              >
+                <button
+                  type="button"
+                  aria-pressed={effectiveViewMode === "grouped"}
+                  onClick={() => setUserViewMode("grouped")}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors",
+                    effectiveViewMode === "grouped"
+                      ? "bg-white text-[#4d15c9] shadow-xs"
+                      : "text-[#5e5f6a] hover:text-[#191c21]",
+                  )}
+                >
+                  <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                  Grouped
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={effectiveViewMode === "flat"}
+                  onClick={() => setUserViewMode("flat")}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors",
+                    effectiveViewMode === "flat"
+                      ? "bg-white text-[#4d15c9] shadow-xs"
+                      : "text-[#5e5f6a] hover:text-[#191c21]",
+                  )}
+                >
+                  <List className="h-3.5 w-3.5" aria-hidden="true" />
+                  Flat
+                </button>
+              </div>
+
+              <select
+                aria-label="Filter by group"
+                value={selectedGroupKey ?? ""}
+                onChange={(e) => setSelectedGroupKey(e.target.value || null)}
+                className="h-9 max-w-[240px] rounded-lg border border-[#d6d7e4] bg-white px-2.5 text-xs font-medium text-[#191c21] focus:border-[#4d15c9] focus:outline-none"
+              >
+                <option value="">All groups ({groupTree.distinctGroupCount})</option>
+                {flatGroupOptions.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {`${"— ".repeat(Math.max(0, opt.depth))}${opt.name} (${opt.trackedRepoCount})`}
+                  </option>
+                ))}
+              </select>
+
+              {effectiveViewMode === "grouped" && allTreeGroupKeys.length > 0 && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleToggleExpandAll}
+                  className="h-9 px-2.5 text-xs"
+                >
+                  {isAllExpanded ? "Collapse all" : "Expand all"}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
 
         {projectsQuery.isLoading || summaryQuery.isLoading ? (

@@ -62,9 +62,20 @@ export function CommitDetailModal({ projectId, sha, onClose }: CommitDetailModal
             <span className="truncate">{detail?.title ?? "Commit details"}</span>
           </DialogTitle>
           <DialogDescription>
-            {detail
-              ? `${detail.project_name} (${detail.repository_path})`
-              : "Loading commit metadata from repository history…"}
+            {detail ? (
+              <>
+                <Link
+                  to={`/projects/${detail.project_id}`}
+                  onClick={onClose}
+                  className="font-semibold text-[#4d15c9] hover:underline"
+                >
+                  {detail.project_name}
+                </Link>{" "}
+                ({detail.repository_path})
+              </>
+            ) : (
+              "Loading commit metadata from repository history…"
+            )}
           </DialogDescription>
         </DialogHeader>
 

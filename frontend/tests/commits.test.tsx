@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -320,5 +320,201 @@ describe("CommitsPage sortable Commit log", () => {
     });
     expect(screen.getByText("Add metrics endpoint")).toBeInTheDocument();
     expect(screen.queryByText("Fix auth token refresh")).not.toBeInTheDocument();
+  });
+
+  it("shows project name and developer avatar in Sync & Activity recent commits and opens commit details on click", async () => {
+    const user = userEvent.setup();
+    storeToken("viewer-jwt", true);
+
+    const detailSha = "cccccccccccccccccccccccccccccccccccccccc";
+    const detailRequests: string[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const rawUrl =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const parsed = new URL(rawUrl, "http://127.0.0.1:5173");
+
+      if (parsed.pathname.endsWith("/me")) {
+        return mockJson({
+          id: "viewer-1",
+          email: "viewer@acme.com",
+          username: "viewer",
+          display_name: "Viewer User",
+          role: "viewer",
+          is_active: true,
+        });
+      }
+      if (parsed.pathname.endsWith("/sync/status")) {
+        return mockJson({
+          items: [
+            {
+              project_id: "proj-1",
+              project_name: "Core API",
+              repository_path: "acme/core-api",
+              last_success_at: "2026-12-09T07:51:00Z",
+              latest_run_status: "succeeded",
+              latest_error: null,
+            },
+          ],
+        });
+      }
+      if (parsed.pathname.endsWith("/developers")) {
+        return mockJson({
+          items: [
+            {
+              id: "dev-1",
+              display_name: "Alice Tan",
+              initials: "AT",
+              role: "Engineer",
+              color: "#4d15c9",
+              avatar_color: null,
+              is_active: true,
+              identities: [],
+            },
+          ],
+        });
+      }
+      if (parsed.pathname.endsWith("/projects/groups")) {
+        return mockJson({ items: [] });
+      }
+      if (parsed.pathname.endsWith("/projects")) {
+        return mockJson({
+          items: [
+            {
+              id: "proj-1",
+              connection_id: "conn-1",
+              gitlab_project_id: 101,
+              name: "Core API",
+              repository_path: "acme/core-api",
+              description: null,
+              web_url: "https://gitlab.com/acme/core-api",
+              default_branch: "main",
+              color: "#4d15c9",
+              is_active: true,
+              created_at: "2026-11-01T00:00:00Z",
+              updated_at: "2026-12-01T00:00:00Z",
+            },
+          ],
+        });
+      }
+      if (parsed.pathname.endsWith(`/projects/proj-1/commits/${detailSha}`)) {
+        detailRequests.push(parsed.pathname);
+        return mockJson({
+          project_id: "proj-1",
+          project_name: "Core API",
+          repository_path: "acme/core-api",
+          developer_id: "dev-1",
+          developer_name: "Alice Tan",
+          sha: detailSha,
+          short_sha: "ccccccc",
+          title: "Fix notification commit modal",
+          message: "Fix notification commit modal\n\nOpen detail modal on click.",
+          author_name: "Alice Tan",
+          author_email: "alice@acme.com",
+          authored_at: "2026-12-09T06:50:00Z",
+          committed_at: "2026-12-09T06:54:00Z",
+          parent_count: 1,
+          added: 42,
+          removed: 7,
+          total_lines: 49,
+          branches: ["develop"],
+          web_url: `https://gitlab.com/acme/core-api/-/commit/${detailSha}`,
+        });
+      }
+      if (parsed.pathname.endsWith("/commits")) {
+        return mockJson({
+          items: [
+            {
+              project_id: "proj-1",
+              developer_id: "dev-1",
+              sha: detailSha,
+              short_sha: "ccccccc",
+              title: "Fix notification commit modal",
+              committed_at: "2026-12-09T06:54:00Z",
+              added: 42,
+              removed: 7,
+              total_lines: 49,
+              branches: ["develop"],
+              web_url: `https://gitlab.com/acme/core-api/-/commit/${detailSha}`,
+            },
+          ],
+          page: 1,
+          page_size: 4,
+          total: 1,
+        });
+      }
+      if (parsed.pathname.endsWith("/analytics/summary")) {
+        return mockJson({
+          from: "2026-12-03",
+          to: "2026-12-09",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: 42,
+            removed: 7,
+            total_lines: 49,
+            commits: 1,
+            active_projects: 1,
+            active_developers: 1,
+          },
+          developers: [],
+          projects: [],
+          data_as_of: "2026-12-09T07:55:00Z",
+        });
+      }
+      if (parsed.pathname.endsWith("/analytics/daily")) {
+        return mockJson({ stack_by: "project", timezone: "Asia/Kuala_Lumpur", days: [] });
+      }
+      if (parsed.pathname.endsWith("/analytics/time-distribution")) {
+        return mockJson({
+          stack_by: "developer",
+          timezone: "Asia/Kuala_Lumpur",
+          weekdays: [],
+          hours: [],
+        });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/projects");
+
+    const bellButton = await screen.findByRole("button", {
+      name: /Open sync status and activity notifications/i,
+    });
+    await user.click(bellButton);
+
+    const commitButton = await screen.findByRole("button", {
+      name: /Fix notification commit modal/i,
+    });
+    const recentCommitsHeading = screen.getByText(/^Recent commits$/i);
+    const syncStatusHeading = screen.getByText(/^Repository sync status$/i);
+    expect(
+      recentCommitsHeading.compareDocumentPosition(syncStatusHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    expect(commitButton).toHaveTextContent("AT");
+    expect(commitButton).toHaveTextContent("Core API");
+    expect(commitButton).toHaveTextContent("ccccccc");
+    expect(commitButton).not.toHaveTextContent("Alice Tan");
+    expect(screen.getByTitle("Alice Tan")).toHaveTextContent("AT");
+
+    await user.click(commitButton);
+
+    await waitFor(() => {
+      expect(detailRequests).toEqual([`/api/v1/projects/proj-1/commits/${detailSha}`]);
+    });
+    const dialog = await screen.findByRole("dialog");
+    const projectLink = await within(dialog).findByRole("link", { name: "Core API" });
+    expect(projectLink).toHaveAttribute("href", "/projects/proj-1");
+    expect(within(dialog).getByText(/\(acme\/core-api\)/)).toBeInTheDocument();
+    expect(within(dialog).getByText(detailSha)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Open detail modal on click\./i)).toBeInTheDocument();
+
+    await user.click(projectLink);
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(await screen.findByRole("heading", { name: "Core API" })).toBeInTheDocument();
   });
 });

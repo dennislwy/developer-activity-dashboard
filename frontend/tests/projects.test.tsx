@@ -78,7 +78,60 @@ describe("ProjectsPage lifecycle controls", () => {
         });
       }
       if (url.includes("/developers")) {
-        return mockJson({ items: [] });
+        return mockJson({
+          items: [
+            {
+              id: "dev-1",
+              display_name: "Dennis",
+              initials: "DE",
+              role: "Software Developer",
+              color: "#4d15c9",
+              avatar_color: null,
+              is_active: true,
+              identities: [],
+            },
+            {
+              id: "dev-2",
+              display_name: "Ali",
+              initials: "AL",
+              role: "Software Developer",
+              color: "#159b89",
+              avatar_color: null,
+              is_active: true,
+              identities: [],
+            },
+          ],
+        });
+      }
+      if (url.includes("/analytics/breakdown")) {
+        return mockJson({
+          items: [
+            {
+              project_id: "proj-usp",
+              developer_id: "dev-1",
+              added: 300,
+              removed: 20,
+              total_lines: 320,
+              commits: 3,
+            },
+            {
+              project_id: "proj-usp",
+              developer_id: "dev-2",
+              added: 200,
+              removed: 30,
+              total_lines: 230,
+              commits: 2,
+            },
+            {
+              project_id: "proj-usp-auth",
+              developer_id: "dev-1",
+              added: 180,
+              removed: 20,
+              total_lines: 200,
+              commits: 12,
+            },
+          ],
+        });
       }
       if (url.includes("/projects") && method === "GET") {
         const includeInactive = url.includes("include_inactive=true");
@@ -714,6 +767,36 @@ describe("ProjectsPage lifecycle controls", () => {
         created_at: "2026-11-01T00:00:00Z",
         updated_at: "2026-12-01T00:00:00Z",
       },
+      {
+        id: "proj-usp-auth",
+        connection_id: "conn-1",
+        gitlab_project_id: 503,
+        gitlab_group_id: 30,
+        name: "Gsf.Usp.Auth",
+        repository_path: "gsftech/unified-security-platform/Gsf.Usp.Auth",
+        description: null,
+        web_url: "https://gitlab.com/gsftech/unified-security-platform/Gsf.Usp.Auth",
+        default_branch: "main",
+        color: "#2f6fed",
+        is_active: true,
+        created_at: "2026-11-01T00:00:00Z",
+        updated_at: "2026-12-01T00:00:00Z",
+      },
+      {
+        id: "proj-usp-idle",
+        connection_id: "conn-1",
+        gitlab_project_id: 504,
+        gitlab_group_id: 30,
+        name: "Gsf.Usp.Idle",
+        repository_path: "gsftech/unified-security-platform/Gsf.Usp.Idle",
+        description: null,
+        web_url: "https://gitlab.com/gsftech/unified-security-platform/Gsf.Usp.Idle",
+        default_branch: "main",
+        color: "#d97706",
+        is_active: true,
+        created_at: "2026-11-01T00:00:00Z",
+        updated_at: "2026-12-01T00:00:00Z",
+      },
     ];
 
     const weekdayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -731,7 +814,60 @@ describe("ProjectsPage lifecycle controls", () => {
         });
       }
       if (url.includes("/developers")) {
-        return mockJson({ items: [] });
+        return mockJson({
+          items: [
+            {
+              id: "dev-1",
+              display_name: "Dennis",
+              initials: "DE",
+              role: "Software Developer",
+              color: "#4d15c9",
+              avatar_color: null,
+              is_active: true,
+              identities: [],
+            },
+            {
+              id: "dev-2",
+              display_name: "Ali",
+              initials: "AL",
+              role: "Software Developer",
+              color: "#159b89",
+              avatar_color: null,
+              is_active: true,
+              identities: [],
+            },
+          ],
+        });
+      }
+      if (url.includes("/analytics/breakdown")) {
+        return mockJson({
+          items: [
+            {
+              project_id: "proj-usp",
+              developer_id: "dev-1",
+              added: 300,
+              removed: 20,
+              total_lines: 320,
+              commits: 3,
+            },
+            {
+              project_id: "proj-usp",
+              developer_id: "dev-2",
+              added: 200,
+              removed: 30,
+              total_lines: 230,
+              commits: 2,
+            },
+            {
+              project_id: "proj-usp-auth",
+              developer_id: "dev-1",
+              added: 180,
+              removed: 20,
+              total_lines: 200,
+              commits: 12,
+            },
+          ],
+        });
       }
       if (url.includes("/projects/groups")) {
         return mockJson({ items: syncedGroups });
@@ -771,6 +907,24 @@ describe("ProjectsPage lifecycle controls", () => {
               commits: 5,
               active_developers: 2,
               last_activity_at: "2026-12-02T09:00:00Z",
+            },
+            {
+              project_id: "proj-usp-auth",
+              added: 180,
+              removed: 20,
+              total_lines: 200,
+              commits: 12,
+              active_developers: 1,
+              last_activity_at: "2026-12-02T07:00:00Z",
+            },
+            {
+              project_id: "proj-usp-idle",
+              added: 0,
+              removed: 0,
+              total_lines: 0,
+              commits: 0,
+              active_developers: 0,
+              last_activity_at: null,
             },
           ],
           data_as_of: "2026-12-02T09:00:00Z",
@@ -831,24 +985,52 @@ describe("ProjectsPage lifecycle controls", () => {
       expect(screen.getAllByText("Unified Security Platform").length).toBeGreaterThanOrEqual(1);
     });
 
-    // Switch to Flat view to see individual repo rows directly.
+    // Grouped Project comparison renders deduplicated group avatar stack before expanding.
+    const projectsTable = screen.getByRole("table");
+    await waitFor(() => {
+      expect(within(projectsTable).getByRole("link", { name: "Dennis" })).toBeInTheDocument();
+      expect(within(projectsTable).getByRole("link", { name: "Ali" })).toBeInTheDocument();
+    });
+
+    // Switch to Flat view to see individual repo rows directly with per-repo avatar stacks.
     await user.click(screen.getByRole("button", { name: /^Flat$/i }));
     expect(screen.getByText("Gsf.Usp.Server")).toBeInTheDocument();
     expect(screen.getByText("Gsf.Central.Core")).toBeInTheDocument();
+    expect(within(projectsTable).getAllByRole("link", { name: "Dennis" }).length).toBe(2);
 
-    // Navigate directly to Group Detail page and verify all 3 charts render.
+    // Navigate directly to Group Detail page and verify all 3 charts and Subgroups & repositories controls.
     const detailRender = renderAt("/projects/groups/g-30");
+    const detailScope = within(detailRender.container);
     await waitFor(() => {
-      expect(
-        within(detailRender.container).getByRole("heading", { name: "Code activity (Daily)" }),
-      ).toBeInTheDocument();
-      expect(
-        within(detailRender.container).getByRole("heading", { name: "Code activity (Weekday)" }),
-      ).toBeInTheDocument();
-      expect(
-        within(detailRender.container).getByRole("heading", { name: "Code activity (Hour)" }),
-      ).toBeInTheDocument();
-      expect(within(detailRender.container).getByText("Asia/Kuala_Lumpur")).toBeInTheDocument();
+      expect(detailScope.getByRole("heading", { name: "Code activity (Daily)" })).toBeInTheDocument();
+      expect(detailScope.getByRole("heading", { name: "Code activity (Weekday)" })).toBeInTheDocument();
+      expect(detailScope.getByRole("heading", { name: "Code activity (Hour)" })).toBeInTheDocument();
+      expect(detailScope.getByText("Asia/Kuala_Lumpur")).toBeInTheDocument();
     });
+
+    // Zero-commit repository is hidden from Subgroups & repositories, and active devs render as an avatar stack.
+    const repoTable = detailScope.getAllByRole("table")[0];
+    expect(within(repoTable).getByText("Gsf.Usp.Server")).toBeInTheDocument();
+    expect(within(repoTable).getByText("Gsf.Usp.Auth")).toBeInTheDocument();
+    expect(within(repoTable).queryByText("Gsf.Usp.Idle")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(repoTable).getAllByRole("link", { name: "Dennis" }).length).toBe(2);
+      expect(within(repoTable).getByRole("link", { name: "Ali" })).toHaveAttribute(
+        "href",
+        "/developers/dev-2",
+      );
+    });
+
+    // Default sort is Total lines desc -> Gsf.Usp.Server (550 lines) first.
+    expect(within(repoTable).getAllByRole("row")[1]?.textContent ?? "").toContain("Gsf.Usp.Server");
+
+    // Sort by Commits desc -> Gsf.Usp.Auth (12 commits) moves first.
+    await user.click(within(repoTable).getByRole("button", { name: /^Commits$/i }));
+    expect(within(repoTable).getAllByRole("row")[1]?.textContent ?? "").toContain("Gsf.Usp.Auth");
+
+    // Search repositories filters down to Gsf.Usp.Server only.
+    await user.type(detailScope.getByRole("searchbox", { name: /Search repositories/i }), "server");
+    expect(within(repoTable).getAllByRole("row")).toHaveLength(2);
+    expect(within(repoTable).getAllByRole("row")[1]?.textContent ?? "").toContain("Gsf.Usp.Server");
   });
 });
