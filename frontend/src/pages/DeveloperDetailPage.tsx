@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Mail, Search, X } from "lucide-react";
+import { ArrowLeft, Mail, Pencil, Search, X } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { useFilters } from "@/context/FilterContext";
 import { useDevelopers, useProjects } from "@/hooks/useCatalog";
 import {
@@ -22,9 +23,11 @@ import {
 } from "@/components/reports/ContributionList";
 import { CommitTable } from "@/components/reports/CommitTable";
 import { CommitDetailModal } from "@/components/reports/CommitDetailModal";
+import { EditDeveloperDialog } from "@/components/reports/DeveloperManagementModals";
 import { ExportCsvButton } from "@/components/reports/ExportCsvButton";
 import type { SortDirection } from "@/components/reports/SortableTableHead";
 import type { StackedSeriesMeta } from "@/components/charts/StackedCategoryChart";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 /**
@@ -34,6 +37,7 @@ import { Input } from "@/components/ui/input";
  */
 export function DeveloperDetailPage() {
   const { developerId } = useParams<{ developerId: string }>();
+  const { isAdmin } = useAuth();
   const { buildParams } = useFilters();
   const developersQuery = useDevelopers(true);
   const projectsQuery = useProjects();
@@ -51,6 +55,7 @@ export function DeveloperDetailPage() {
   const [sortBy, setSortBy] = useState<CommitSortColumn>("committed_at");
   const [sortDir, setSortDir] = useState<SortDirection>("desc");
   const [selectedCommit, setSelectedCommit] = useState<CommitListItem | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -226,16 +231,30 @@ export function DeveloperDetailPage() {
           </div>
         </div>
 
-        <ExportCsvButton
-          params={{
-            from: filterParams.from,
-            to: filterParams.to,
-            developer_ids: filterParams.developer_ids,
-            project_ids: filterParams.project_ids,
-            q: debouncedQuery || undefined,
-          }}
-          fallbackFilename={`${developer?.display_name ?? "developer"}-commits.csv`}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          {isAdmin && developer && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setEditOpen(true)}
+              className="h-9 gap-1.5 px-3 text-xs font-semibold"
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              Edit developer
+            </Button>
+          )}
+          <ExportCsvButton
+            params={{
+              from: filterParams.from,
+              to: filterParams.to,
+              developer_ids: filterParams.developer_ids,
+              project_ids: filterParams.project_ids,
+              q: debouncedQuery || undefined,
+            }}
+            fallbackFilename={`${developer?.display_name ?? "developer"}-commits.csv`}
+          />
+        </div>
       </div>
 
       <FilterBar
@@ -351,6 +370,13 @@ export function DeveloperDetailPage() {
         sha={selectedCommit?.sha ?? null}
         onClose={() => setSelectedCommit(null)}
       />
+
+      {isAdmin && (
+        <EditDeveloperDialog
+          developer={editOpen ? developer : null}
+          onClose={() => setEditOpen(false)}
+        />
+      )}
     </div>
   );
 }

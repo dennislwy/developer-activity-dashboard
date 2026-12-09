@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -290,5 +290,374 @@ describe("DevelopersPage comparison sorting", () => {
           u.includes("developer_ids=dev-1"),
       ),
     ).toBe(true);
+  });
+
+  it("allows admins to triage unmapped authors and create a new developer", async () => {
+    const user = userEvent.setup();
+    storeToken("admin-jwt", true);
+
+    let developers = [
+      {
+        id: "dev-1",
+        display_name: "Zara Lim",
+        initials: "ZL",
+        role: "Backend Engineer",
+        color: "#4d15c9",
+        avatar_color: null,
+        is_active: true,
+        identities: [
+          {
+            id: "id-1",
+            developer_id: "dev-1",
+            email_normalized: "zara@acme.com",
+            gitlab_user_id: null,
+            created_at: "2026-11-01T00:00:00Z",
+          },
+        ],
+      },
+    ];
+    let unmappedAuthors = [
+      {
+        author_email: "mystery@acme.com",
+        author_name: "Mystery Dev",
+        commit_count: 5,
+        last_committed_at: "2026-12-01T08:00:00Z",
+      },
+    ];
+    const mutations: Array<{ method: string; path: string; body?: unknown }> = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const rawUrl =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const parsed = new URL(rawUrl, "http://127.0.0.1:5173");
+      const method = (init?.method ?? "GET").toUpperCase();
+      const body =
+        typeof init?.body === "string" && init.body.length > 0 ? JSON.parse(init.body) : undefined;
+
+      if (parsed.pathname.endsWith("/me")) {
+        return mockJson({
+          id: "admin-1",
+          email: "admin@acme.com",
+          username: "acmeadmin",
+          display_name: "Admin User",
+          role: "admin",
+          is_active: true,
+        });
+      }
+      if (parsed.pathname.endsWith("/developers/unmapped-authors")) {
+        return mockJson({ items: unmappedAuthors });
+      }
+      if (parsed.pathname.endsWith("/developers") && method === "GET") {
+        return mockJson({ items: developers });
+      }
+      if (parsed.pathname.endsWith("/developers") && method === "POST") {
+        mutations.push({ method, path: parsed.pathname, body });
+        const created = {
+          id: "dev-2",
+          display_name: body.display_name,
+          initials: "CN",
+          role: body.role ?? "Software Developer",
+          color: body.color,
+          avatar_color: null,
+          is_active: true,
+          identities: (body.emails ?? []).map((email: string, idx: number) => ({
+            id: `id-new-${idx}`,
+            developer_id: "dev-2",
+            email_normalized: email,
+            gitlab_user_id: null,
+            created_at: "2026-12-09T00:00:00Z",
+          })),
+        };
+        developers = [...developers, created];
+        return mockJson(created, 201);
+      }
+      if (parsed.pathname.endsWith("/developers/dev-1/identities") && method === "POST") {
+        mutations.push({ method, path: parsed.pathname, body });
+        const identity = {
+          id: "id-mapped-1",
+          developer_id: "dev-1",
+          email_normalized: body.email,
+          gitlab_user_id: body.gitlab_user_id ?? null,
+          created_at: "2026-12-09T00:00:00Z",
+        };
+        developers = developers.map((dev) =>
+          dev.id === "dev-1" ? { ...dev, identities: [...dev.identities, identity] } : dev,
+        );
+        unmappedAuthors = unmappedAuthors.filter((a) => a.author_email !== body.email);
+        return mockJson(identity, 201);
+      }
+      if (parsed.pathname.endsWith("/analytics/summary")) {
+        return mockJson({
+          from: "2026-11-26",
+          to: "2026-12-02",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: 100,
+            removed: 20,
+            total_lines: 120,
+            commits: 2,
+            active_projects: 1,
+            active_developers: developers.length,
+          },
+          developers: [],
+          projects: [],
+          data_as_of: "2026-12-02T09:00:00Z",
+        });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/developers");
+
+    expect(await screen.findByText("mystery@acme.com")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Map$/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByText("mystery@acme.com")).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /Add developer/i }));
+    const createDialog = await screen.findByRole("dialog");
+    await user.type(within(createDialog).getByLabelText(/Display name/i), "Charlie Ng");
+    await user.type(within(createDialog).getByLabelText(/Git author emails/i), "charlie@acme.com");
+    await user.click(within(createDialog).getByRole("button", { name: /Create developer/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(await screen.findAllByText("Charlie Ng")).not.toHaveLength(0);
+    expect(
+      mutations.some((m) => m.method === "POST" && m.path.endsWith("/developers/dev-1/identities")),
+    ).toBe(true);
+    expect(
+      mutations.some((m) => m.method === "POST" && m.path.endsWith("/developers")),
+    ).toBe(true);
+  });
+
+  it("allows admins to edit developers, manage email identities, and force-delete after 409", async () => {
+    const user = userEvent.setup();
+    storeToken("admin-jwt", true);
+
+    let developers = [
+      {
+        id: "dev-1",
+        display_name: "Zara Lim",
+        initials: "ZL",
+        role: "Backend Engineer",
+        color: "#4d15c9",
+        avatar_color: null,
+        is_active: true,
+        identities: [
+          {
+            id: "id-1",
+            developer_id: "dev-1",
+            email_normalized: "zara@acme.com",
+            gitlab_user_id: null,
+            created_at: "2026-11-01T00:00:00Z",
+          },
+        ],
+      },
+    ];
+    const mutations: Array<{ method: string; path: string; search: string; body?: unknown }> = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const rawUrl =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const parsed = new URL(rawUrl, "http://127.0.0.1:5173");
+      const method = (init?.method ?? "GET").toUpperCase();
+      const body =
+        typeof init?.body === "string" && init.body.length > 0 ? JSON.parse(init.body) : undefined;
+
+      if (parsed.pathname.endsWith("/me")) {
+        return mockJson({
+          id: "admin-1",
+          email: "admin@acme.com",
+          username: "acmeadmin",
+          display_name: "Admin User",
+          role: "admin",
+          is_active: true,
+        });
+      }
+      if (parsed.pathname.endsWith("/developers") && method === "GET") {
+        return mockJson({ items: developers });
+      }
+      if (parsed.pathname.endsWith("/developers/dev-1/identities") && method === "POST") {
+        mutations.push({ method, path: parsed.pathname, search: parsed.search, body });
+        const identity = {
+          id: "id-2",
+          developer_id: "dev-1",
+          email_normalized: body.email,
+          gitlab_user_id: body.gitlab_user_id ?? null,
+          created_at: "2026-12-09T00:00:00Z",
+        };
+        developers = developers.map((dev) =>
+          dev.id === "dev-1" ? { ...dev, identities: [...dev.identities, identity] } : dev,
+        );
+        return mockJson(identity, 201);
+      }
+      if (parsed.pathname.endsWith("/developers/dev-1/identities/id-1") && method === "DELETE") {
+        mutations.push({ method, path: parsed.pathname, search: parsed.search });
+        developers = developers.map((dev) =>
+          dev.id === "dev-1"
+            ? { ...dev, identities: dev.identities.filter((id) => id.id !== "id-1") }
+            : dev,
+        );
+        return new Response(null, { status: 204 });
+      }
+      if (parsed.pathname.endsWith("/developers/dev-1") && method === "PATCH") {
+        mutations.push({ method, path: parsed.pathname, search: parsed.search, body });
+        developers = developers.map((dev) =>
+          dev.id === "dev-1" ? { ...dev, ...body } : dev,
+        );
+        return mockJson(developers.find((d) => d.id === "dev-1"));
+      }
+      if (parsed.pathname.endsWith("/developers/dev-1") && method === "DELETE") {
+        mutations.push({ method, path: parsed.pathname, search: parsed.search });
+        if (parsed.searchParams.get("force") !== "true") {
+          return mockJson(
+            {
+              error: {
+                code: "conflict",
+                message: "Developer still has 5 attributed commits. Pass force=true to unlink.",
+                details: {},
+              },
+            },
+            409,
+          );
+        }
+        developers = developers.filter((dev) => dev.id !== "dev-1");
+        return new Response(null, { status: 204 });
+      }
+      if (parsed.pathname.endsWith("/analytics/summary")) {
+        return mockJson({
+          from: "2026-11-26",
+          to: "2026-12-02",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: 100,
+            removed: 20,
+            total_lines: 120,
+            commits: 2,
+            active_projects: 1,
+            active_developers: developers.length,
+          },
+          developers: [],
+          projects: [],
+          data_as_of: "2026-12-02T09:00:00Z",
+        });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/developers");
+
+    await user.click(await screen.findByRole("button", { name: "Edit Zara Lim" }));
+    const editDialog = await screen.findByRole("dialog");
+    await user.type(within(editDialog).getByLabelText(/New Git author email/i), "zara.alt@acme.com");
+    await user.click(within(editDialog).getByRole("button", { name: /Add email/i }));
+    expect(await within(editDialog).findByText("zara.alt@acme.com")).toBeInTheDocument();
+
+    await user.click(
+      within(editDialog).getByRole("button", { name: "Remove identity zara@acme.com" }),
+    );
+    await waitFor(() => {
+      expect(within(editDialog).queryByText("zara@acme.com")).not.toBeInTheDocument();
+    });
+
+    const roleInput = within(editDialog).getByLabelText(/^Role$/i);
+    await user.clear(roleInput);
+    await user.type(roleInput, "Staff Engineer");
+    await user.click(within(editDialog).getByRole("button", { name: /Save profile/i }));
+    expect(await within(editDialog).findByText(/Profile changes saved/i)).toBeInTheDocument();
+    await user.click(within(editDialog).getByRole("button", { name: /^Done$/i }));
+
+    await user.click(screen.getByRole("button", { name: "Delete Zara Lim" }));
+    const deleteDialog = await screen.findByRole("dialog");
+    await user.click(within(deleteDialog).getByRole("button", { name: /^Delete developer$/i }));
+
+    expect(
+      await within(deleteDialog).findByText(/Commits are still attributed to this developer/i),
+    ).toBeInTheDocument();
+    await user.click(
+      within(deleteDialog).getByRole("button", { name: /Unlink commits & force delete/i }),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    expect(
+      mutations.some(
+        (m) =>
+          m.method === "DELETE" &&
+          m.path.endsWith("/developers/dev-1") &&
+          m.search === "?force=true",
+      ),
+    ).toBe(true);
+    expect(
+      mutations.some((m) => m.method === "PATCH" && m.path.endsWith("/developers/dev-1")),
+    ).toBe(true);
+  });
+
+  it("keeps DevelopersPage read-only for viewer accounts", async () => {
+    storeToken("viewer-jwt", true);
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/me")) {
+        return mockJson({
+          id: "viewer-1",
+          email: "viewer@acme.com",
+          username: "viewer",
+          display_name: "Viewer User",
+          role: "viewer",
+          is_active: true,
+        });
+      }
+      if (url.includes("/developers")) {
+        return mockJson({
+          items: [
+            {
+              id: "dev-1",
+              display_name: "Zara Lim",
+              initials: "ZL",
+              role: "Engineer",
+              color: "#4d15c9",
+              avatar_color: null,
+              is_active: true,
+              identities: [],
+            },
+          ],
+        });
+      }
+      if (url.includes("/analytics/summary")) {
+        return mockJson({
+          from: "2026-11-26",
+          to: "2026-12-02",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: 0,
+            removed: 0,
+            total_lines: 0,
+            commits: 0,
+            active_projects: 0,
+            active_developers: 1,
+          },
+          developers: [],
+          projects: [],
+          data_as_of: null,
+        });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/developers");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Zara Lim").length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByRole("button", { name: /Add developer/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit Zara Lim" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Unmapped Git authors/i)).not.toBeInTheDocument();
   });
 });

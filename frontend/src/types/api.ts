@@ -101,6 +101,54 @@ export interface DeveloperListResponse {
 }
 
 /**
+ * Payload sent to `POST /api/v1/developers` to create a developer with optional initial emails.
+ */
+export interface DeveloperCreateRequest {
+  display_name: string;
+  role?: string;
+  color: string;
+  avatar_color?: string | null;
+  is_active?: boolean;
+  emails?: string[];
+}
+
+/**
+ * Payload sent to `PATCH /api/v1/developers/{developer_id}` to update developer metadata.
+ */
+export interface DeveloperUpdateRequest {
+  display_name?: string;
+  role?: string;
+  color?: string;
+  avatar_color?: string | null;
+  is_active?: boolean;
+}
+
+/**
+ * Payload sent to `POST /api/v1/developers/{developer_id}/identities` to map a Git author email.
+ */
+export interface DeveloperIdentityCreateRequest {
+  email: string;
+  gitlab_user_id?: number | null;
+}
+
+/**
+ * Observed unmapped Git author returned by `GET /api/v1/developers/unmapped-authors`.
+ */
+export interface UnmappedAuthorItem {
+  author_email: string;
+  author_name: string;
+  commit_count: number;
+  last_committed_at: string;
+}
+
+/**
+ * Collection wrapper for `GET /api/v1/developers/unmapped-authors`.
+ */
+export interface UnmappedAuthorListResponse {
+  items: UnmappedAuthorItem[];
+}
+
+/**
  * Synced GitLab group or subgroup metadata returned by `GET /api/v1/projects/groups`.
  */
 export interface ProjectGroup {

@@ -517,4 +517,161 @@ describe("CommitsPage sortable Commit log", () => {
     });
     expect(await screen.findByRole("heading", { name: "Core API" })).toBeInTheDocument();
   });
+
+  it("allows admins to map an unmapped commit author directly from CommitDetailModal", async () => {
+    const user = userEvent.setup();
+    storeToken("admin-jwt", true);
+
+    const detailSha = "dddddddddddddddddddddddddddddddddddddddd";
+    let mapped = false;
+    const identityRequests: Array<{ path: string; email: string }> = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const rawUrl =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const parsed = new URL(rawUrl, "http://127.0.0.1:5173");
+      const method = (init?.method ?? "GET").toUpperCase();
+
+      if (parsed.pathname.endsWith("/me")) {
+        return mockJson({
+          id: "admin-1",
+          email: "admin@acme.com",
+          username: "acmeadmin",
+          display_name: "Admin User",
+          role: "admin",
+          is_active: true,
+        });
+      }
+      if (parsed.pathname.endsWith("/developers/dev-1/identities") && method === "POST") {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        identityRequests.push({ path: parsed.pathname, email: body.email });
+        mapped = true;
+        return mockJson(
+          {
+            id: "id-new",
+            developer_id: "dev-1",
+            email_normalized: body.email,
+            gitlab_user_id: null,
+            created_at: "2026-12-09T00:00:00Z",
+          },
+          201,
+        );
+      }
+      if (parsed.pathname.endsWith("/developers")) {
+        return mockJson({
+          items: [
+            {
+              id: "dev-1",
+              display_name: "Alice Tan",
+              initials: "AT",
+              role: "Engineer",
+              color: "#4d15c9",
+              avatar_color: null,
+              is_active: true,
+              identities: [],
+            },
+          ],
+        });
+      }
+      if (parsed.pathname.endsWith("/projects")) {
+        return mockJson({
+          items: [
+            {
+              id: "proj-1",
+              connection_id: "conn-1",
+              gitlab_project_id: 101,
+              name: "Core API",
+              repository_path: "acme/core-api",
+              description: null,
+              web_url: "https://gitlab.com/acme/core-api",
+              default_branch: "main",
+              color: "#4d15c9",
+              is_active: true,
+              created_at: "2026-11-01T00:00:00Z",
+              updated_at: "2026-12-01T00:00:00Z",
+            },
+          ],
+        });
+      }
+      if (parsed.pathname.endsWith(`/projects/proj-1/commits/${detailSha}`)) {
+        return mockJson({
+          project_id: "proj-1",
+          project_name: "Core API",
+          repository_path: "acme/core-api",
+          developer_id: mapped ? "dev-1" : null,
+          developer_name: mapped ? "Alice Tan" : null,
+          sha: detailSha,
+          short_sha: "ddddddd",
+          title: "Unmapped commit fix",
+          message: "Unmapped commit fix",
+          author_name: "Alice Personal",
+          author_email: "alice.personal@acme.com",
+          authored_at: "2026-12-09T06:50:00Z",
+          committed_at: "2026-12-09T06:54:00Z",
+          parent_count: 1,
+          added: 10,
+          removed: 2,
+          total_lines: 12,
+          branches: ["main"],
+          web_url: `https://gitlab.com/acme/core-api/-/commit/${detailSha}`,
+        });
+      }
+      if (parsed.pathname.endsWith("/commits")) {
+        return mockJson({
+          items: [
+            {
+              project_id: "proj-1",
+              developer_id: mapped ? "dev-1" : null,
+              sha: detailSha,
+              short_sha: "ddddddd",
+              title: "Unmapped commit fix",
+              committed_at: "2026-12-09T06:54:00Z",
+              added: 10,
+              removed: 2,
+              total_lines: 12,
+              branches: ["main"],
+              web_url: `https://gitlab.com/acme/core-api/-/commit/${detailSha}`,
+            },
+          ],
+          page: 1,
+          page_size: 12,
+          total: 1,
+        });
+      }
+      if (parsed.pathname.endsWith("/analytics/summary")) {
+        return mockJson({
+          from: "2026-12-03",
+          to: "2026-12-09",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: 10,
+            removed: 2,
+            total_lines: 12,
+            commits: 1,
+            active_projects: 1,
+            active_developers: 1,
+          },
+          developers: [],
+          projects: [],
+          data_as_of: "2026-12-09T07:55:00Z",
+        });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/commits");
+
+    await user.click(await screen.findByText("Unmapped commit fix"));
+
+    const dialog = await screen.findByRole("dialog");
+    await user.click(await within(dialog).findByRole("button", { name: /Map author/i }));
+    await user.click(within(dialog).getByRole("button", { name: /^Save$/i }));
+
+    await waitFor(() => {
+      expect(identityRequests).toEqual([
+        { path: "/api/v1/developers/dev-1/identities", email: "alice.personal@acme.com" },
+      ]);
+    });
+    expect(await within(dialog).findByRole("link", { name: "Alice Tan" })).toBeInTheDocument();
+  });
 });

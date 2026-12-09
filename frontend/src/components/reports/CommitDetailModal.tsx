@@ -1,7 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, Copy, ExternalLink, GitBranch, GitCommitHorizontal } from "lucide-react";
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  GitBranch,
+  GitCommitHorizontal,
+  Loader2,
+  UserPlus,
+} from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
+import { useDevelopers } from "@/hooks/useCatalog";
+import { useAddDeveloperIdentity } from "@/hooks/useDevelopersAdmin";
 import { useCommitDetail } from "@/hooks/useCommits";
+import { ApiError } from "@/lib/api";
 import { formatNumber, formatTimestampParts } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,8 +46,42 @@ export interface CommitDetailModalProps {
  */
 export function CommitDetailModal({ projectId, sha, onClose }: CommitDetailModalProps) {
   const open = Boolean(projectId && sha);
+  const { isAdmin } = useAuth();
   const { data: detail, isLoading, error } = useCommitDetail(projectId, sha);
+  const developersQuery = useDevelopers(false);
+  const addIdentityMutation = useAddDeveloperIdentity();
   const [copied, setCopied] = useState(false);
+  const [mappingOpen, setMappingOpen] = useState(false);
+  const [selectedDevId, setSelectedDevId] = useState("");
+  const [mapError, setMapError] = useState<string | null>(null);
+
+  const activeDevelopers = developersQuery.data ?? [];
+
+  useEffect(() => {
+    setMappingOpen(false);
+    setMapError(null);
+  }, [projectId, sha]);
+
+  async function handleMapAuthor() {
+    if (!detail?.author_email) {
+      return;
+    }
+    const targetDevId = selectedDevId || activeDevelopers[0]?.id;
+    if (!targetDevId) {
+      setMapError("No active developers available to map to.");
+      return;
+    }
+    setMapError(null);
+    try {
+      await addIdentityMutation.mutateAsync({
+        developerId: targetDevId,
+        payload: { email: detail.author_email },
+      });
+      setMappingOpen(false);
+    } catch (err) {
+      setMapError(err instanceof ApiError ? err.message : "Could not map author email.");
+    }
+  }
 
   async function handleCopySha() {
     if (!detail?.sha) {
@@ -164,7 +210,63 @@ export function CommitDetailModal({ projectId, sha, onClose }: CommitDetailModal
                       {detail.developer_name}
                     </Link>
                   ) : (
-                    <span className="text-[#777886]">Unmapped</span>
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[#777886]">Unmapped</span>
+                        {isAdmin && activeDevelopers.length > 0 && !mappingOpen && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedDevId(activeDevelopers[0]?.id ?? "");
+                              setMapError(null);
+                              setMappingOpen(true);
+                            }}
+                            className="inline-flex items-center gap-1 font-semibold text-[#4d15c9] hover:underline"
+                          >
+                            <UserPlus className="h-3 w-3" aria-hidden="true" />
+                            Map author
+                          </button>
+                        )}
+                      </div>
+                      {isAdmin && mappingOpen && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          <select
+                            aria-label="Select developer for author mapping"
+                            value={selectedDevId || activeDevelopers[0]?.id || ""}
+                            onChange={(e) => setSelectedDevId(e.target.value)}
+                            className="h-7 rounded-md border border-[#d6d7e4] bg-white px-2 text-xs text-[#191c21] focus:border-[#4d15c9] focus:outline-none"
+                          >
+                            {activeDevelopers.map((dev) => (
+                              <option key={dev.id} value={dev.id}>
+                                {dev.display_name}
+                              </option>
+                            ))}
+                          </select>
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={addIdentityMutation.isPending}
+                            onClick={() => void handleMapAuthor()}
+                            className="h-7 gap-1 px-2 text-[11px]"
+                          >
+                            {addIdentityMutation.isPending && (
+                              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                            )}
+                            Save
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setMappingOpen(false)}
+                            className="h-7 px-2 text-[11px]"
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      )}
+                      {mapError && <div className="text-[11px] text-[#93000a]">{mapError}</div>}
+                    </div>
                   )}
                 </dd>
               </div>
