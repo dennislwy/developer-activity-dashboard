@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Navigate } from "react-router-dom";
 import {
   AlertCircle,
+  AlertTriangle,
+  Archive,
   Blocks,
   CheckCircle2,
   Clock,
+  Folder,
   FolderGit2,
   Loader2,
   Pencil,
@@ -23,10 +26,13 @@ import {
   useDeleteGitLabConnection,
   useDeleteProject,
   useGitLabConnections,
+  useGitLabDiscoveredGroups,
   useGitLabDiscoveredProjects,
   useIntegrationProviders,
+  useSyncGitLabMetadata,
   useSyncStatus,
   useTestGitLabConnection,
+  useTrackGitLabGroup,
   useTrackProject,
   useTriggerSyncRun,
   useUpdateGitLabConnection,
@@ -35,6 +41,7 @@ import { ApiError } from "@/lib/api";
 import { cn, formatTimestampParts } from "@/lib/utils";
 import type {
   GitLabConnection,
+  GitLabDiscoveredGroup,
   GitLabDiscoveredProject,
   ProjectSyncStatusItem,
 } from "@/types/api";
@@ -121,12 +128,16 @@ export function IntegrationsPage() {
   const updateConnection = useUpdateGitLabConnection();
   const deleteConnection = useDeleteGitLabConnection();
   const testConnection = useTestGitLabConnection();
+  const syncMetadata = useSyncGitLabMetadata();
   const trackProject = useTrackProject();
+  const trackGroup = useTrackGitLabGroup();
   const deleteProject = useDeleteProject();
   const triggerSync = useTriggerSyncRun();
 
   const [gitlabModalOpen, setGitlabModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"connections" | "repositories">("connections");
+  const [activeTab, setActiveTab] = useState<"connections" | "groups" | "repositories">(
+    "connections",
+  );
 
   // Connection form state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -140,11 +151,16 @@ export function IntegrationsPage() {
     text: string;
   } | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [syncingMetaId, setSyncingMetaId] = useState<string | null>(null);
+  const [trackingGroupId, setTrackingGroupId] = useState<number | null>(null);
 
-  // Repository discovery state
+  // Repository and group discovery state
   const connections = useMemo(() => connectionsQuery.data ?? [], [connectionsQuery.data]);
   const [selectedConnectionId, setSelectedConnectionId] = useState<string | null>(null);
   const [repoSearch, setRepoSearch] = useState("");
+  const [groupSearch, setGroupSearch] = useState("");
+  const [includeSubgroups, setIncludeSubgroups] = useState(true);
+  const [skipInactiveRemote, setSkipInactiveRemote] = useState(true);
   const [trackedSearch, setTrackedSearch] = useState("");
   const [trackedSortColumn, setTrackedSortColumn] = useState<TrackedRepoSortColumn>("repository");
   const [trackedSortDir, setTrackedSortDir] = useState<SortDirection>("asc");
@@ -167,6 +183,9 @@ export function IntegrationsPage() {
 
   const discoveredQuery = useGitLabDiscoveredProjects(
     gitlabModalOpen && activeTab === "repositories" ? selectedConnectionId : null,
+  );
+  const discoveredGroupsQuery = useGitLabDiscoveredGroups(
+    gitlabModalOpen && activeTab === "groups" ? selectedConnectionId : null,
   );
 
   const trackedProjects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data]);
@@ -193,6 +212,18 @@ export function IntegrationsPage() {
         repo.repository_path.toLowerCase().includes(query),
     );
   }, [discoveredQuery.data, repoSearch]);
+
+  const filteredDiscoveredGroups = useMemo(() => {
+    const query = groupSearch.trim().toLowerCase();
+    const list = discoveredGroupsQuery.data ?? [];
+    if (!query) {
+      return list;
+    }
+    return list.filter(
+      (group) =>
+        group.name.toLowerCase().includes(query) || group.full_path.toLowerCase().includes(query),
+    );
+  }, [discoveredGroupsQuery.data, groupSearch]);
 
   const syncItems = useMemo(() => syncStatusQuery.data ?? [], [syncStatusQuery.data]);
 
@@ -361,6 +392,55 @@ export function IntegrationsPage() {
     }
   }
 
+  async function handleSyncConnectionMetadata(conn: GitLabConnection) {
+    setSyncingMetaId(conn.id);
+    setActionNotice(null);
+    try {
+      const result = await syncMetadata.mutateAsync(conn.id);
+      setActionNotice({
+        tone: "success",
+        text: `Synced ${result.groups_synced} group(s) for ${conn.name}: ${result.projects_updated} project(s) updated (${result.projects_moved} moved).`,
+      });
+    } catch (err) {
+      setActionNotice({
+        tone: "error",
+        text: err instanceof ApiError ? err.message : "Could not sync GitLab metadata.",
+      });
+    } finally {
+      setSyncingMetaId(null);
+    }
+  }
+
+  async function handleTrackGroup(group: GitLabDiscoveredGroup) {
+    if (!selectedConnectionId) {
+      return;
+    }
+    setTrackingGroupId(group.gitlab_group_id);
+    setActionNotice(null);
+    try {
+      const result = await trackGroup.mutateAsync({
+        connectionId: selectedConnectionId,
+        gitlabGroupId: group.gitlab_group_id,
+        payload: {
+          include_subgroups: includeSubgroups,
+          exclude_archived: skipInactiveRemote,
+          exclude_marked_for_deletion: skipInactiveRemote,
+        },
+      });
+      setActionNotice({
+        tone: "success",
+        text: `Tracked ${result.tracked_count} new ${result.tracked_count === 1 ? "repository" : "repositories"} from ${group.full_path} (${result.already_tracked_count} already tracked, ${result.skipped_count} skipped).`,
+      });
+    } catch (err) {
+      setActionNotice({
+        tone: "error",
+        text: err instanceof ApiError ? err.message : "Could not track GitLab group.",
+      });
+    } finally {
+      setTrackingGroupId(null);
+    }
+  }
+
   async function handleTrackRepo(repo: GitLabDiscoveredProject) {
     if (!selectedConnectionId) {
       return;
@@ -370,6 +450,7 @@ export function IntegrationsPage() {
       await trackProject.mutateAsync({
         connection_id: selectedConnectionId,
         gitlab_project_id: repo.gitlab_project_id,
+        gitlab_group_id: repo.gitlab_group_id,
         name: repo.name,
         repository_path: repo.repository_path,
         description: repo.description,
@@ -377,6 +458,8 @@ export function IntegrationsPage() {
         default_branch: repo.default_branch,
         color: pickProjectColor(repo.gitlab_project_id),
         is_active: true,
+        archived: repo.archived,
+        marked_for_deletion: repo.marked_for_deletion,
       });
       setActionNotice({ tone: "success", text: `Now tracking ${repo.repository_path}.` });
     } catch (err) {
@@ -749,7 +832,7 @@ export function IntegrationsPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex gap-2 border-b border-[#eceef7] pb-2">
+          <div className="flex flex-wrap gap-2 border-b border-[#eceef7] pb-2">
             <button
               type="button"
               onClick={() => setActiveTab("connections")}
@@ -761,6 +844,18 @@ export function IntegrationsPage() {
               )}
             >
               Connections ({connections.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("groups")}
+              className={cn(
+                "rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors",
+                activeTab === "groups"
+                  ? "bg-[#dfe0ff] text-[#4d15c9]"
+                  : "text-[#5e5f6a] hover:bg-[#f2f3ff]",
+              )}
+            >
+              Groups &amp; bulk tracking
             </button>
             <button
               type="button"
@@ -867,6 +962,21 @@ export function IntegrationsPage() {
                                   <Plug className="h-3.5 w-3.5" aria-hidden="true" />
                                 )}
                                 Test
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                disabled={syncingMetaId === conn.id}
+                                onClick={() => handleSyncConnectionMetadata(conn)}
+                                className="h-8 gap-1.5 text-xs"
+                              >
+                                {syncingMetaId === conn.id ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                                ) : (
+                                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                                )}
+                                Sync groups
                               </Button>
                               <Button
                                 type="button"
@@ -1008,6 +1118,144 @@ export function IntegrationsPage() {
                 </div>
               </form>
             </div>
+          ) : activeTab === "groups" ? (
+            <div className="space-y-4">
+              {connections.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[#e2e3ef] bg-[#f8f8fd] p-6 text-center text-xs text-[#5e5f6a]">
+                  Add a GitLab connection first to browse and bulk-track GitLab groups.
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="min-w-[200px] flex-1">
+                      <label
+                        htmlFor="gl-groups-conn"
+                        className="mb-1 block text-[11px] font-semibold text-[#777886] uppercase"
+                      >
+                        Connection
+                      </label>
+                      <select
+                        id="gl-groups-conn"
+                        value={selectedConnectionId ?? ""}
+                        onChange={(e) => setSelectedConnectionId(e.target.value)}
+                        className="h-10 w-full rounded-lg border border-[#d6d7e4] bg-white px-3 text-sm text-[#191c21] focus:border-[#4d15c9] focus:outline-none"
+                      >
+                        {connections.map((conn) => (
+                          <option key={conn.id} value={conn.id}>
+                            {conn.name} ({conn.base_url})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="min-w-[220px] flex-1">
+                      <label
+                        htmlFor="gl-groups-search"
+                        className="mb-1 block text-[11px] font-semibold text-[#777886] uppercase"
+                      >
+                        Filter groups
+                      </label>
+                      <div className="relative">
+                        <Search
+                          className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#777886]"
+                          aria-hidden="true"
+                        />
+                        <Input
+                          id="gl-groups-search"
+                          placeholder="Search group name or path…"
+                          value={groupSearch}
+                          onChange={(e) => setGroupSearch(e.target.value)}
+                          className="pl-9"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#eceef7] bg-[#f8f8fd] px-3.5 py-2.5 text-xs text-[#5e5f6a]">
+                    <label className="flex cursor-pointer items-center gap-2">
+                      <Checkbox
+                        checked={includeSubgroups}
+                        onCheckedChange={(checked) => setIncludeSubgroups(checked === true)}
+                      />
+                      <span>Include nested subgroups</span>
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2">
+                      <Checkbox
+                        checked={skipInactiveRemote}
+                        onCheckedChange={(checked) => setSkipInactiveRemote(checked === true)}
+                      />
+                      <span>Skip archived &amp; deletion-scheduled repositories</span>
+                    </label>
+                  </div>
+
+                  {discoveredGroupsQuery.isLoading ? (
+                    <div className="space-y-2">
+                      {Array.from({ length: 4 }, (_, idx) => (
+                        <Skeleton key={idx} className="h-12 w-full rounded-lg" />
+                      ))}
+                    </div>
+                  ) : discoveredGroupsQuery.error ? (
+                    <div className="rounded-xl border border-[#f5c2be] bg-[#ffdad6]/70 p-3.5 text-xs text-[#93000a]">
+                      Could not discover groups from GitLab: {discoveredGroupsQuery.error.message}
+                    </div>
+                  ) : filteredDiscoveredGroups.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-[#e2e3ef] bg-[#f8f8fd] p-6 text-center text-xs text-[#5e5f6a]">
+                      No matching GitLab groups found.
+                    </div>
+                  ) : (
+                    <div className="max-h-[320px] divide-y divide-[#eceef7] overflow-y-auto rounded-xl border border-[#e6e7f2]">
+                      {filteredDiscoveredGroups.map((group) => {
+                        const isTracking = trackingGroupId === group.gitlab_group_id;
+                        return (
+                          <div
+                            key={group.gitlab_group_id}
+                            className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 text-xs hover:bg-[#f8f8fd]"
+                          >
+                            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                              <Folder
+                                className="h-4 w-4 shrink-0 text-[#4d15c9]"
+                                aria-hidden="true"
+                              />
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="truncate font-semibold text-[#191c21]">
+                                    {group.name}
+                                  </span>
+                                  {group.tracked_project_count > 0 && (
+                                    <span className="rounded-full bg-[#e6f5ee] px-2 py-0.5 text-[10px] font-semibold text-[#0e6746] tabular-nums">
+                                      {group.tracked_project_count} tracked
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="truncate font-mono text-[11px] text-[#777886]">
+                                  {group.full_path}
+                                </div>
+                              </div>
+                            </div>
+
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              disabled={isTracking || trackGroup.isPending}
+                              onClick={() => handleTrackGroup(group)}
+                              className="h-8 gap-1.5 text-xs"
+                            >
+                              {isTracking ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                              ) : (
+                                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                              )}
+                              Track group
+                            </Button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           ) : (
             <div className="space-y-4">
               {connections.length === 0 ? (
@@ -1091,8 +1339,22 @@ export function IntegrationsPage() {
                             className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 text-xs hover:bg-[#f8f8fd]"
                           >
                             <div className="min-w-0 flex-1">
-                              <div className="truncate font-semibold text-[#191c21]">
-                                {repo.name}
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="truncate font-semibold text-[#191c21]">
+                                  {repo.name}
+                                </span>
+                                {repo.archived && (
+                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-[#eceef7] px-1.5 py-0.5 text-[10px] font-semibold text-[#5e5f6a]">
+                                    <Archive className="h-2.5 w-2.5" aria-hidden="true" />
+                                    Archived
+                                  </span>
+                                )}
+                                {repo.marked_for_deletion && (
+                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-[#ffdad6]/80 px-1.5 py-0.5 text-[10px] font-semibold text-[#93000a]">
+                                    <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
+                                    Deletion scheduled
+                                  </span>
+                                )}
                               </div>
                               <div className="truncate font-mono text-[11px] text-[#777886]">
                                 {repo.repository_path} · {repo.default_branch}

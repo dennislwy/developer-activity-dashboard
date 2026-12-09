@@ -71,6 +71,30 @@ External source-control connections (such as GitLab instances) with Fernet-encry
 
 **Constraints:** `UNIQUE (provider, base_url)` (`uq_integration_connections_provider_url`).
 
+### `gitlab_groups`
+
+Cached GitLab groups and nested subgroups synced from each integration connection. Source: `app/domains/projects/models.py`.
+
+| Column | Type | Nullable | Default / Constraint | Description |
+| --- | --- | --- | --- | --- |
+| `id` | `UUID` | No | PK (`pk_gitlab_groups`), UUIDv4 | Internal group identifier. |
+| `connection_id` | `UUID` | No | FK -> `integration_connections.id` (`ON DELETE CASCADE`), Indexed | Owning integration connection. |
+| `gitlab_group_id` | `BIGINT` | No | — | Numeric GitLab group ID (unique per `connection_id`). |
+| `parent_gitlab_group_id` | `BIGINT` | Yes | `NULL`, Indexed | Numeric GitLab parent group ID for nested subgroups. |
+| `name` | `TEXT` | No | — | Official GitLab display name (for example, `ecaCentral`). |
+| `path` | `TEXT` | No | — | URL slug segment (for example, `ecacentral`). |
+| `full_path` | `TEXT` | No | Indexed | Full slash-delimited namespace path (for example, `gsftech/cloud/ecacentral`). |
+| `description` | `TEXT` | Yes | `NULL` | Optional GitLab group description. |
+| `web_url` | `TEXT` | No | `""` | Browser URL to the group on GitLab. |
+| `created_at` | `UTCDateTime` | No | `utc_now` | Creation timestamp (UTC). |
+| `updated_at` | `UTCDateTime` | No | `utc_now` (on update) | Last metadata sync timestamp (UTC). |
+
+**Constraints & Indexes:**
+- `UNIQUE (connection_id, gitlab_group_id)` (`uq_gitlab_groups_connection_gitlab_group`)
+- `INDEX (connection_id)` (`ix_gitlab_groups_connection_id`)
+- `INDEX (parent_gitlab_group_id)` (`ix_gitlab_groups_parent_gitlab_group_id`)
+- `INDEX (full_path)` (`ix_gitlab_groups_full_path`)
+
 ### `projects`
 
 Tracked dashboard projects mapped 1:1 to external GitLab repositories. Source: `app/domains/projects/models.py`.
@@ -80,19 +104,23 @@ Tracked dashboard projects mapped 1:1 to external GitLab repositories. Source: `
 | `id` | `UUID` | No | PK (`pk_projects`), UUIDv4 | Internal project identifier. |
 | `connection_id` | `UUID` | No | FK -> `integration_connections.id` (`ON DELETE RESTRICT`), Indexed | Owning integration connection. |
 | `gitlab_project_id` | `BIGINT` | No | — | Numeric GitLab project ID (unique per `connection_id`). |
+| `gitlab_group_id` | `BIGINT` | Yes | `NULL`, Indexed | Numeric GitLab group ID when the repository belongs to a group namespace. |
 | `name` | `TEXT` | No | — | Display project name on reports and charts. |
-| `repository_path` | `TEXT` | No | — | Full GitLab namespace/path (for example, `acme/core-api`). |
+| `repository_path` | `TEXT` | No | — | Full GitLab namespace/path (for example, `acme/core-api`); auto-refreshed on sync when moved. |
 | `description` | `TEXT` | Yes | `NULL` | Optional repository description. |
 | `web_url` | `TEXT` | No | — | Browser URL to the repository on GitLab. |
 | `default_branch` | `TEXT` | No | `"main"` | Default Git branch name. |
 | `color` | `TEXT` | No | — | Fixed hex colour used in stacked charts and badges. |
 | `is_active` | `BOOLEAN` | No | `true` | Inactive projects are excluded from default reporting filters. |
+| `archived` | `BOOLEAN` | No | `false` | Whether the repository is archived on GitLab. |
+| `marked_for_deletion` | `BOOLEAN` | No | `false` | Whether the repository is scheduled for deletion on GitLab. |
 | `created_at` | `UTCDateTime` | No | `utc_now` | Creation timestamp (UTC). |
 | `updated_at` | `UTCDateTime` | No | `utc_now` (on update) | Last modification timestamp (UTC). |
 
 **Constraints & Indexes:**
 - `UNIQUE (connection_id, gitlab_project_id)` (`uq_projects_connection_gitlab_project`)
 - `INDEX (connection_id)` (`ix_projects_connection_id`)
+- `INDEX (gitlab_group_id)` (`ix_projects_gitlab_group_id`)
 
 ---
 

@@ -77,7 +77,10 @@ GitLab access tokens are **write-only**, encrypted at rest with Fernet, and neve
 | `PATCH` | `/api/v1/integrations/gitlab/{connection_id}` | Admin | Update GitLab connection metadata; a blank or omitted `access_token` preserves the existing credential. |
 | `DELETE` | `/api/v1/integrations/gitlab/{connection_id}` | Admin | Delete a GitLab connection when no tracked projects reference it (`409` if projects are still linked). Returns `204`. |
 | `POST` | `/api/v1/integrations/gitlab/{connection_id}/test` | Admin | Test live GitLab connectivity and authorized read access; updates stored connection status and `last_verified_at`. |
-| `GET` | `/api/v1/integrations/gitlab/{connection_id}/projects` | Admin | Discover accessible GitLab repositories (optional `?search=`) and flag repositories already tracked in `projects`. |
+| `GET` | `/api/v1/integrations/gitlab/{connection_id}/projects` | Admin | Discover accessible GitLab repositories (optional `?search=`) with `gitlab_group_id`, `archived`, `marked_for_deletion`, and `already_tracked`. |
+| `GET` | `/api/v1/integrations/gitlab/{connection_id}/groups` | Admin | Discover accessible GitLab groups and subgroups (optional `?search=`), cache them in `gitlab_groups`, and return local tracked project counts. |
+| `POST` | `/api/v1/integrations/gitlab/{connection_id}/groups/{gitlab_group_id}/track` | Admin | Bulk-track eligible repositories inside a GitLab group (`include_subgroups`, `exclude_archived`, `exclude_marked_for_deletion`). |
+| `POST` | `/api/v1/integrations/gitlab/{connection_id}/sync-metadata` | Admin | Refresh `gitlab_groups` and update moved or renamed tracked projects (`repository_path`, `web_url`, `default_branch`, `gitlab_group_id`, `archived`, `marked_for_deletion`) while preserving admin-edited `name`, `color`, and `is_active`. |
 
 ---
 
@@ -99,7 +102,8 @@ GitLab access tokens are **write-only**, encrypted at rest with Fernet, and neve
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/projects` | User | List active tracked projects (`?include_inactive=true` for all) with repository path, `web_url`, and chart colour. |
+| `GET` | `/api/v1/projects` | User | List active tracked projects (`?include_inactive=true` for all) with `gitlab_group_id`, `repository_path`, `web_url`, `archived`, `marked_for_deletion`, and chart colour. |
+| `GET` | `/api/v1/projects/groups` | User | List synced GitLab groups and subgroups ordered by `full_path` for hierarchical project views and filters. |
 | `POST` | `/api/v1/projects` | Admin | Register a GitLab repository under an existing integration connection and initialize its sync state. Returns `201`. |
 | `PATCH` | `/api/v1/projects/{project_id}` | Admin | Update tracked project metadata (`name`, `description`, `default_branch`, `color`, `is_active`). |
 | `DELETE` | `/api/v1/projects/{project_id}` | Admin | Delete a tracked project and cascade-delete its ingested commits and sync history. Returns `204`. |

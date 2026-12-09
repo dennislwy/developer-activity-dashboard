@@ -631,4 +631,224 @@ describe("ProjectsPage lifecycle controls", () => {
       ),
     ).toBe(true);
   });
+
+  it("groups multi-namespace projects on ProjectsPage and opens ProjectGroupDetailPage", async () => {
+    const user = userEvent.setup();
+    storeToken("viewer-jwt", true);
+
+    const syncedGroups = [
+      {
+        id: "g-root",
+        connection_id: "conn-1",
+        gitlab_group_id: 10,
+        parent_gitlab_group_id: null,
+        name: "GSFTech",
+        path: "gsftech",
+        full_path: "gsftech",
+        description: null,
+        web_url: "https://gitlab.com/groups/gsftech",
+      },
+      {
+        id: "g-cloud",
+        connection_id: "conn-1",
+        gitlab_group_id: 20,
+        parent_gitlab_group_id: 10,
+        name: "Cloud",
+        path: "cloud",
+        full_path: "gsftech/cloud",
+        description: null,
+        web_url: "https://gitlab.com/groups/gsftech/cloud",
+      },
+      {
+        id: "g-ecacentral",
+        connection_id: "conn-1",
+        gitlab_group_id: 21,
+        parent_gitlab_group_id: 20,
+        name: "ecaCentral",
+        path: "ecacentral",
+        full_path: "gsftech/cloud/ecacentral",
+        description: null,
+        web_url: "https://gitlab.com/groups/gsftech/cloud/ecacentral",
+      },
+      {
+        id: "g-usp",
+        connection_id: "conn-1",
+        gitlab_group_id: 30,
+        parent_gitlab_group_id: 10,
+        name: "Unified Security Platform",
+        path: "unified-security-platform",
+        full_path: "gsftech/unified-security-platform",
+        description: null,
+        web_url: "https://gitlab.com/groups/gsftech/unified-security-platform",
+      },
+    ];
+
+    const projects: Project[] = [
+      {
+        id: "proj-central",
+        connection_id: "conn-1",
+        gitlab_project_id: 501,
+        gitlab_group_id: 21,
+        name: "Gsf.Central.Core",
+        repository_path: "gsftech/cloud/ecacentral/Gsf.Central.Core",
+        description: null,
+        web_url: "https://gitlab.com/gsftech/cloud/ecacentral/Gsf.Central.Core",
+        default_branch: "main",
+        color: "#4d15c9",
+        is_active: true,
+        created_at: "2026-11-01T00:00:00Z",
+        updated_at: "2026-12-01T00:00:00Z",
+      },
+      {
+        id: "proj-usp",
+        connection_id: "conn-1",
+        gitlab_project_id: 502,
+        gitlab_group_id: 30,
+        name: "Gsf.Usp.Server",
+        repository_path: "gsftech/unified-security-platform/Gsf.Usp.Server",
+        description: null,
+        web_url: "https://gitlab.com/gsftech/unified-security-platform/Gsf.Usp.Server",
+        default_branch: "main",
+        color: "#159b89",
+        is_active: true,
+        created_at: "2026-11-01T00:00:00Z",
+        updated_at: "2026-12-01T00:00:00Z",
+      },
+    ];
+
+    const weekdayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/me")) {
+        return mockJson({
+          id: "viewer-1",
+          email: "viewer@acme.com",
+          username: "viewer",
+          display_name: "Viewer User",
+          role: "viewer",
+          is_active: true,
+        });
+      }
+      if (url.includes("/developers")) {
+        return mockJson({ items: [] });
+      }
+      if (url.includes("/projects/groups")) {
+        return mockJson({ items: syncedGroups });
+      }
+      if (url.includes("/projects")) {
+        return mockJson({ items: projects });
+      }
+      if (url.includes("/analytics/summary")) {
+        return mockJson({
+          from: "2026-11-26",
+          to: "2026-12-02",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: 900,
+            removed: 100,
+            total_lines: 1000,
+            commits: 8,
+            active_projects: 2,
+            active_developers: 2,
+          },
+          developers: [],
+          projects: [
+            {
+              project_id: "proj-central",
+              added: 400,
+              removed: 50,
+              total_lines: 450,
+              commits: 3,
+              active_developers: 1,
+              last_activity_at: "2026-12-02T08:00:00Z",
+            },
+            {
+              project_id: "proj-usp",
+              added: 500,
+              removed: 50,
+              total_lines: 550,
+              commits: 5,
+              active_developers: 2,
+              last_activity_at: "2026-12-02T09:00:00Z",
+            },
+          ],
+          data_as_of: "2026-12-02T09:00:00Z",
+        });
+      }
+      if (url.includes("/analytics/daily")) {
+        return mockJson({
+          stack_by: "project",
+          timezone: "Asia/Kuala_Lumpur",
+          days: [
+            {
+              date: "2026-12-02",
+              weekday: "Wed",
+              total_lines: 550,
+              series: [
+                { id: "proj-usp", added: 500, removed: 50, total_lines: 550, commits: 5 },
+              ],
+            },
+          ],
+        });
+      }
+      if (url.includes("/analytics/time-distribution")) {
+        return mockJson({
+          stack_by: "project",
+          timezone: "Asia/Kuala_Lumpur",
+          weekdays: weekdayLabels.map((weekday, idx) => ({
+            weekday_index: idx,
+            weekday,
+            total_lines: idx === 2 ? 550 : 0,
+            commits: idx === 2 ? 5 : 0,
+            series:
+              idx === 2
+                ? [{ id: "proj-usp", added: 500, removed: 50, total_lines: 550, commits: 5 }]
+                : [],
+          })),
+          hours: Array.from({ length: 24 }, (_, hour) => ({
+            hour,
+            label: `${String(hour).padStart(2, "0")}:00`,
+            total_lines: hour === 9 ? 550 : 0,
+            commits: hour === 9 ? 5 : 0,
+            series:
+              hour === 9
+                ? [{ id: "proj-usp", added: 500, removed: 50, total_lines: 550, commits: 5 }]
+                : [],
+          })),
+        });
+      }
+      if (url.includes("/commits")) {
+        return mockJson({ items: [], page: 1, page_size: 12, total: 0 });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/projects");
+
+    await waitFor(() => {
+      expect(screen.getByText("Active product groups")).toBeInTheDocument();
+      expect(screen.getAllByText("Unified Security Platform").length).toBeGreaterThanOrEqual(1);
+    });
+
+    // Switch to Flat view to see individual repo rows directly.
+    await user.click(screen.getByRole("button", { name: /^Flat$/i }));
+    expect(screen.getByText("Gsf.Usp.Server")).toBeInTheDocument();
+    expect(screen.getByText("Gsf.Central.Core")).toBeInTheDocument();
+
+    // Navigate directly to Group Detail page and verify all 3 charts render.
+    const detailRender = renderAt("/projects/groups/g-30");
+    await waitFor(() => {
+      expect(
+        within(detailRender.container).getByRole("heading", { name: "Code activity (Daily)" }),
+      ).toBeInTheDocument();
+      expect(
+        within(detailRender.container).getByRole("heading", { name: "Code activity (Weekday)" }),
+      ).toBeInTheDocument();
+      expect(
+        within(detailRender.container).getByRole("heading", { name: "Code activity (Hour)" }),
+      ).toBeInTheDocument();
+      expect(within(detailRender.container).getByText("Asia/Kuala_Lumpur")).toBeInTheDocument();
+    });
+  });
 });

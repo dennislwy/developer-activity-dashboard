@@ -10,6 +10,8 @@ from app.domains.integrations.models import IntegrationConnection
 from app.domains.projects.repository import ProjectRepository
 from app.domains.projects.schemas import (
     ProjectCreateRequest,
+    ProjectGroupListResponse,
+    ProjectGroupResponse,
     ProjectListResponse,
     ProjectResponse,
     ProjectUpdateRequest,
@@ -28,6 +30,13 @@ class ProjectService:
         projects = await self._repo.list_projects(include_inactive=include_inactive)
         return ProjectListResponse(
             items=[ProjectResponse.model_validate(project) for project in projects]
+        )
+
+    async def list_groups(self) -> ProjectGroupListResponse:
+        """Return all synced GitLab groups ordered by full_path."""
+        groups = await self._repo.list_groups()
+        return ProjectGroupListResponse(
+            items=[ProjectGroupResponse.model_validate(group) for group in groups]
         )
 
     async def create_project(self, payload: ProjectCreateRequest) -> ProjectResponse:
@@ -50,6 +59,7 @@ class ProjectService:
         project = await self._repo.create(
             connection_id=payload.connection_id,
             gitlab_project_id=payload.gitlab_project_id,
+            gitlab_group_id=payload.gitlab_group_id,
             name=payload.name,
             repository_path=payload.repository_path,
             description=payload.description,
@@ -57,6 +67,8 @@ class ProjectService:
             default_branch=payload.default_branch,
             color=payload.color,
             is_active=payload.is_active,
+            archived=payload.archived,
+            marked_for_deletion=payload.marked_for_deletion,
         )
         await self._session.commit()
         await self._session.refresh(project)

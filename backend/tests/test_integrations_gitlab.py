@@ -321,3 +321,209 @@ async def test_integrations_crud_blank_token_preservation_and_discovery(
         assert len(discovered) == 1
         assert discovered[0]["gitlab_project_id"] == 501
         assert discovered[0]["already_tracked"] is False
+
+
+async def test_gitlab_groups_bulk_track_and_moved_project_metadata_sync(
+    test_settings: Settings,
+    seeded_users: dict[str, dict[str, str]],
+) -> None:
+    """Verify group discovery, bulk group tracking, and metadata refresh when projects move."""
+    moved = {"flag": False}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/api/v4/groups":
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": 10,
+                        "parent_id": None,
+                        "name": "GSFTech",
+                        "path": "gsftech",
+                        "full_path": "gsftech",
+                        "web_url": "https://gitlab.example.com/groups/gsftech",
+                    },
+                    {
+                        "id": 20,
+                        "parent_id": 10,
+                        "name": "ecaCentral",
+                        "path": "ecacentral",
+                        "full_path": "gsftech/cloud/ecacentral",
+                        "web_url": "https://gitlab.example.com/groups/gsftech/cloud/ecacentral",
+                    },
+                    {
+                        "id": 30,
+                        "parent_id": 10,
+                        "name": "Unified Security Platform",
+                        "path": "unified-security-platform",
+                        "full_path": "gsftech/unified-security-platform",
+                        "web_url": "https://gitlab.example.com/groups/gsftech/unified-security-platform",
+                    },
+                ],
+            )
+        if path == "/api/v4/groups/20/projects":
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": 701,
+                        "name": "Gsf.Central.Core",
+                        "path": "Gsf.Central.Core",
+                        "path_with_namespace": "gsftech/cloud/ecacentral/Gsf.Central.Core",
+                        "web_url": "https://gitlab.example.com/gsftech/cloud/ecacentral/Gsf.Central.Core",
+                        "default_branch": "main",
+                        "archived": False,
+                        "namespace": {
+                            "id": 20,
+                            "kind": "group",
+                            "full_path": "gsftech/cloud/ecacentral",
+                        },
+                    },
+                    {
+                        "id": 702,
+                        "name": "Archived Repo",
+                        "path": "archived-repo",
+                        "path_with_namespace": "gsftech/cloud/ecacentral/archived-repo",
+                        "web_url": "https://gitlab.example.com/gsftech/cloud/ecacentral/archived-repo",
+                        "default_branch": "main",
+                        "archived": True,
+                        "namespace": {
+                            "id": 20,
+                            "kind": "group",
+                            "full_path": "gsftech/cloud/ecacentral",
+                        },
+                    },
+                    {
+                        "id": 703,
+                        "name": "Deleting Repo",
+                        "path": "old-repo-deletion_scheduled-999",
+                        "path_with_namespace": (
+                            "gsftech/cloud/ecacentral/old-repo-deletion_scheduled-999"
+                        ),
+                        "web_url": (
+                            "https://gitlab.example.com/gsftech/cloud/ecacentral/"
+                            "old-repo-deletion_scheduled-999"
+                        ),
+                        "default_branch": "main",
+                        "archived": False,
+                        "namespace": {
+                            "id": 20,
+                            "kind": "group",
+                            "full_path": "gsftech/cloud/ecacentral",
+                        },
+                    },
+                ],
+            )
+        if path == "/api/v4/projects":
+            if moved["flag"]:
+                return httpx.Response(
+                    200,
+                    json=[
+                        {
+                            "id": 701,
+                            "name": "Gsf.Central.Core",
+                            "path": "Gsf.Central.Core",
+                            "path_with_namespace": (
+                                "gsftech/unified-security-platform/Gsf.Central.Core"
+                            ),
+                            "web_url": (
+                                "https://gitlab.example.com/gsftech/unified-security-platform/"
+                                "Gsf.Central.Core"
+                            ),
+                            "default_branch": "develop",
+                            "archived": False,
+                            "namespace": {
+                                "id": 30,
+                                "kind": "group",
+                                "full_path": "gsftech/unified-security-platform",
+                            },
+                        }
+                    ],
+                )
+            return httpx.Response(200, json=[])
+        return httpx.Response(404)
+
+    def factory(
+        connection: IntegrationConnection,
+        token: str,
+        settings: Settings,
+    ) -> GitLabClient:
+        return GitLabClient(
+            base_url=connection.base_url,
+            access_token=token,
+            timeout_seconds=settings.gitlab_request_timeout_seconds,
+            backoff_base_seconds=0.0,
+            transport=httpx.MockTransport(handler),
+        )
+
+    admin_headers = seeded_users["admin"]
+    viewer_headers = seeded_users["viewer"]
+    async with make_test_client(test_settings, gitlab_client_factory=factory) as client:
+        conn = (
+            await client.post(
+                "/api/v1/integrations/gitlab",
+                headers=admin_headers,
+                json={
+                    "name": "GSF GitLab",
+                    "base_url": "https://gitlab.example.com",
+                    "access_token": "glpat-group-secret",
+                },
+            )
+        ).json()
+
+        # Discover groups caches them in gitlab_groups.
+        groups_resp = await client.get(
+            f"/api/v1/integrations/gitlab/{conn['id']}/groups",
+            headers=admin_headers,
+        )
+        assert groups_resp.status_code == 200
+        assert len(groups_resp.json()["items"]) == 3
+
+        # Viewers can read cached groups from /api/v1/projects/groups.
+        viewer_groups = await client.get("/api/v1/projects/groups", headers=viewer_headers)
+        assert viewer_groups.status_code == 200
+        assert [g["full_path"] for g in viewer_groups.json()["items"]] == [
+            "gsftech",
+            "gsftech/cloud/ecacentral",
+            "gsftech/unified-security-platform",
+        ]
+
+        # Bulk-track group 20 skips archived (702) and deletion-scheduled (703).
+        track_resp = await client.post(
+            f"/api/v1/integrations/gitlab/{conn['id']}/groups/20/track",
+            headers=admin_headers,
+            json={"include_subgroups": True},
+        )
+        assert track_resp.status_code == 200
+        track_body = track_resp.json()
+        assert track_body["tracked_count"] == 1
+        assert track_body["skipped_count"] == 2
+        project_id = track_body["created_project_ids"][0]
+
+        # Admin customizes display name and color; metadata sync must preserve them.
+        patch_resp = await client.patch(
+            f"/api/v1/projects/{project_id}",
+            headers=admin_headers,
+            json={"name": "Central Core Custom", "color": "#159b89"},
+        )
+        assert patch_resp.status_code == 200
+
+        # Simulate repo 701 moving from group 20 -> group 30 and switching default branch.
+        moved["flag"] = True
+        sync_resp = await client.post(
+            f"/api/v1/integrations/gitlab/{conn['id']}/sync-metadata",
+            headers=admin_headers,
+        )
+        assert sync_resp.status_code == 200
+        assert sync_resp.json()["projects_moved"] == 1
+        assert sync_resp.json()["projects_updated"] == 1
+
+        projs = (await client.get("/api/v1/projects", headers=viewer_headers)).json()["items"]
+        assert len(projs) == 1
+        p = projs[0]
+        assert p["name"] == "Central Core Custom"
+        assert p["color"] == "#159b89"
+        assert p["gitlab_group_id"] == 30
+        assert p["repository_path"] == "gsftech/unified-security-platform/Gsf.Central.Core"
+        assert p["default_branch"] == "develop"

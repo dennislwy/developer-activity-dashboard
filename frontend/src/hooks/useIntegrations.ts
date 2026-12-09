@@ -12,8 +12,13 @@ import type {
   GitLabConnectionListResponse,
   GitLabConnectionTestResponse,
   GitLabConnectionUpdateRequest,
+  GitLabDiscoveredGroup,
+  GitLabDiscoveredGroupListResponse,
   GitLabDiscoveredProject,
   GitLabDiscoveredProjectListResponse,
+  GitLabMetadataSyncResponse,
+  GitLabTrackGroupRequest,
+  GitLabTrackGroupResponse,
   Project,
   ProjectCreateRequest,
   ProjectSyncStatusItem,
@@ -128,6 +133,82 @@ export function useGitLabDiscoveredProjects(
       return response.items;
     },
     enabled: Boolean(connectionId),
+  });
+}
+
+/**
+ * Discovers accessible GitLab groups and subgroups for a saved connection.
+ *
+ * @param connectionId - GitLab connection UUID, or `null` to skip fetching.
+ * @returns TanStack Query result containing discovered GitLab groups.
+ */
+export function useGitLabDiscoveredGroups(
+  connectionId: string | null,
+): UseQueryResult<GitLabDiscoveredGroup[]> {
+  return useQuery({
+    queryKey: ["integrations", "gitlab", connectionId, "groups"],
+    queryFn: async ({ signal }) => {
+      const response = await apiRequest<GitLabDiscoveredGroupListResponse>(
+        `/integrations/gitlab/${encodeURIComponent(connectionId ?? "")}/groups`,
+        { signal },
+      );
+      return response.items;
+    },
+    enabled: Boolean(connectionId),
+  });
+}
+
+/**
+ * Bulk-tracks eligible repositories under a GitLab group via
+ * `POST /api/v1/integrations/gitlab/{connection_id}/groups/{gitlab_group_id}/track`.
+ *
+ * @returns Mutation hook tracking all eligible repositories in a group and refreshing caches.
+ */
+export function useTrackGitLabGroup(): UseMutationResult<
+  GitLabTrackGroupResponse,
+  Error,
+  { connectionId: string; gitlabGroupId: number; payload?: GitLabTrackGroupRequest }
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ connectionId, gitlabGroupId, payload }) =>
+      apiRequest<GitLabTrackGroupResponse>(
+        `/integrations/gitlab/${encodeURIComponent(connectionId)}/groups/${gitlabGroupId}/track`,
+        {
+          method: "POST",
+          body: payload ?? { include_subgroups: true },
+        },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      void queryClient.invalidateQueries({ queryKey: ["integrations"] });
+      void queryClient.invalidateQueries({ queryKey: ["sync"] });
+    },
+  });
+}
+
+/**
+ * Refreshes GitLab groups and tracked project paths/group links via
+ * `POST /api/v1/integrations/gitlab/{connection_id}/sync-metadata`.
+ *
+ * @returns Mutation hook synchronizing GitLab group and project metadata.
+ */
+export function useSyncGitLabMetadata(): UseMutationResult<
+  GitLabMetadataSyncResponse,
+  Error,
+  string
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (connectionId) =>
+      apiRequest<GitLabMetadataSyncResponse>(
+        `/integrations/gitlab/${encodeURIComponent(connectionId)}/sync-metadata`,
+        { method: "POST" },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      void queryClient.invalidateQueries({ queryKey: ["integrations"] });
+    },
   });
 }
 

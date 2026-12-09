@@ -1,5 +1,6 @@
 """Business logic for provider catalog and GitLab integration management."""
 
+import logging
 import uuid
 from collections.abc import Callable
 
@@ -13,6 +14,7 @@ from app.core.logging import redact_secrets
 from app.core.security import CredentialCipher
 from app.db.base import utc_now
 from app.domains.integrations.gitlab.client import GitLabClient
+from app.domains.integrations.gitlab.schemas import GitLabProjectData
 from app.domains.integrations.models import IntegrationConnection
 from app.domains.integrations.repository import IntegrationRepository
 from app.domains.integrations.schemas import (
@@ -21,12 +23,33 @@ from app.domains.integrations.schemas import (
     GitLabConnectionResponse,
     GitLabConnectionTestResponse,
     GitLabConnectionUpdateRequest,
+    GitLabDiscoveredGroup,
+    GitLabDiscoveredGroupListResponse,
     GitLabDiscoveredProject,
     GitLabDiscoveredProjectListResponse,
+    GitLabMetadataSyncResponse,
+    GitLabTrackGroupRequest,
+    GitLabTrackGroupResponse,
     ProviderCardResponse,
     ProviderListResponse,
 )
 from app.domains.projects.models import Project
+from app.domains.projects.repository import ProjectRepository
+
+logger = logging.getLogger(__name__)
+
+_PROJECT_COLOR_PALETTE: tuple[str, ...] = (
+    "#603fe1",
+    "#159b89",
+    "#2f6fed",
+    "#d97706",
+    "#dc2626",
+    "#0f766e",
+    "#7c3aed",
+    "#db2777",
+    "#0284c7",
+    "#65a30d",
+)
 
 GitLabClientFactory = Callable[[IntegrationConnection, str, Settings], GitLabClient]
 
@@ -232,16 +255,220 @@ class IntegrationService:
             items=[
                 GitLabDiscoveredProject(
                     gitlab_project_id=item.gitlab_project_id,
+                    gitlab_group_id=item.gitlab_group_id,
                     name=item.name,
                     repository_path=item.repository_path,
                     description=item.description,
                     web_url=item.web_url,
                     default_branch=item.default_branch,
+                    archived=item.archived,
+                    marked_for_deletion=item.marked_for_deletion,
                     already_tracked=item.gitlab_project_id in tracked_ids,
                 )
                 for item in remote_projects
             ]
         )
+
+    async def discover_gitlab_groups(
+        self,
+        connection_id: uuid.UUID,
+        *,
+        search: str | None = None,
+    ) -> GitLabDiscoveredGroupListResponse:
+        """Discover accessible GitLab groups, cache them locally, and count tracked repos."""
+        connection = await self._get_gitlab_connection(connection_id)
+        client = self.build_client_for_connection(connection)
+        remote_groups = await client.list_groups(search=search)
+
+        proj_repo = ProjectRepository(self._session)
+        if remote_groups:
+            await proj_repo.upsert_groups(connection.id, remote_groups)
+            await self._session.commit()
+
+        tracked_projects = await proj_repo.list_projects_by_connection(connection.id)
+        tracked_paths = [p.repository_path.lower() for p in tracked_projects]
+
+        items: list[GitLabDiscoveredGroup] = []
+        for group in remote_groups:
+            prefix = f"{group.full_path.lower()}/"
+            tracked_count = sum(1 for path in tracked_paths if path.startswith(prefix))
+            items.append(
+                GitLabDiscoveredGroup(
+                    gitlab_group_id=group.gitlab_group_id,
+                    parent_gitlab_group_id=group.parent_gitlab_group_id,
+                    name=group.name,
+                    path=group.path,
+                    full_path=group.full_path,
+                    description=group.description,
+                    web_url=group.web_url,
+                    tracked_project_count=tracked_count,
+                )
+            )
+
+        return GitLabDiscoveredGroupListResponse(items=items)
+
+    async def track_gitlab_group(
+        self,
+        connection_id: uuid.UUID,
+        gitlab_group_id: int,
+        payload: GitLabTrackGroupRequest,
+    ) -> GitLabTrackGroupResponse:
+        """Bulk-track eligible repositories under a GitLab group and its optional subgroups."""
+        connection = await self._get_gitlab_connection(connection_id)
+        client = self.build_client_for_connection(connection)
+        remote_projects = await client.list_group_projects(
+            gitlab_group_id,
+            include_subgroups=payload.include_subgroups,
+        )
+
+        proj_repo = ProjectRepository(self._session)
+        existing_projects = await proj_repo.list_projects_by_connection(connection.id)
+        existing_by_gl_id = {p.gitlab_project_id: p for p in existing_projects}
+
+        created_ids: list[uuid.UUID] = []
+        already_tracked = 0
+        skipped = 0
+        color_offset = len(existing_projects)
+
+        for remote in remote_projects:
+            if remote.gitlab_project_id in existing_by_gl_id:
+                already_tracked += 1
+                continue
+            if payload.exclude_archived and remote.archived:
+                skipped += 1
+                continue
+            if payload.exclude_marked_for_deletion and remote.marked_for_deletion:
+                skipped += 1
+                continue
+
+            color = _PROJECT_COLOR_PALETTE[color_offset % len(_PROJECT_COLOR_PALETTE)]
+            color_offset += 1
+            created = await proj_repo.create(
+                connection_id=connection.id,
+                gitlab_project_id=remote.gitlab_project_id,
+                gitlab_group_id=remote.gitlab_group_id,
+                name=remote.name,
+                repository_path=remote.repository_path,
+                description=remote.description,
+                web_url=remote.web_url,
+                default_branch=remote.default_branch,
+                color=color,
+                is_active=True,
+                archived=remote.archived,
+                marked_for_deletion=remote.marked_for_deletion,
+            )
+            existing_by_gl_id[remote.gitlab_project_id] = created
+            created_ids.append(created.id)
+
+        await self._session.commit()
+        return GitLabTrackGroupResponse(
+            gitlab_group_id=gitlab_group_id,
+            tracked_count=len(created_ids),
+            already_tracked_count=already_tracked,
+            skipped_count=skipped,
+            created_project_ids=created_ids,
+        )
+
+    async def sync_connection_metadata(
+        self,
+        connection_id: uuid.UUID,
+    ) -> GitLabMetadataSyncResponse:
+        """Refresh GitLab groups and tracked project paths/group links for a connection."""
+        connection = await self._get_gitlab_connection(connection_id)
+        client = self.build_client_for_connection(connection)
+        proj_repo = ProjectRepository(self._session)
+
+        remote_groups = await client.list_groups()
+        groups_synced = await proj_repo.upsert_groups(connection.id, remote_groups)
+
+        tracked_projects = await proj_repo.list_projects_by_connection(connection.id)
+        if not tracked_projects:
+            await self._session.commit()
+            return GitLabMetadataSyncResponse(
+                connection_id=connection.id,
+                groups_synced=groups_synced,
+                projects_updated=0,
+                projects_moved=0,
+            )
+
+        remote_projects = await client.list_projects(max_pages=50)
+        remote_by_id: dict[int, GitLabProjectData] = {
+            item.gitlab_project_id: item for item in remote_projects
+        }
+
+        updated_count = 0
+        moved_count = 0
+        for project in tracked_projects:
+            remote = remote_by_id.get(project.gitlab_project_id)
+            if remote is None:
+                remote = await client.get_project(project.gitlab_project_id)
+            if remote is None:
+                continue
+
+            changed, moved = self.apply_remote_project_metadata(project, remote)
+            if changed:
+                updated_count += 1
+            if moved:
+                moved_count += 1
+
+        await self._session.commit()
+        return GitLabMetadataSyncResponse(
+            connection_id=connection.id,
+            groups_synced=groups_synced,
+            projects_updated=updated_count,
+            projects_moved=moved_count,
+        )
+
+    @staticmethod
+    def apply_remote_project_metadata(
+        project: Project,
+        remote: GitLabProjectData,
+    ) -> tuple[bool, bool]:
+        """Apply GitLab-owned metadata onto a Project without overwriting admin overrides.
+
+        Preserves admin-edited `name`, `color`, `description`, and `is_active`.
+        Returns `(changed, moved)` where `moved` is True when path or group changed.
+        """
+        moved = False
+        changed = False
+
+        new_path = remote.repository_path.strip()
+        if new_path and new_path != project.repository_path:
+            logger.info(
+                "GitLab project %d moved/renamed: %s -> %s",
+                project.gitlab_project_id,
+                project.repository_path,
+                new_path,
+            )
+            project.repository_path = new_path
+            moved = True
+            changed = True
+
+        if remote.gitlab_group_id != project.gitlab_group_id:
+            if project.gitlab_group_id is not None:
+                moved = True
+            project.gitlab_group_id = remote.gitlab_group_id
+            changed = True
+
+        new_url = remote.web_url.strip()
+        if new_url and new_url != project.web_url:
+            project.web_url = new_url
+            changed = True
+
+        new_branch = remote.default_branch.strip()
+        if new_branch and new_branch != project.default_branch:
+            project.default_branch = new_branch
+            changed = True
+
+        if remote.archived != project.archived:
+            project.archived = remote.archived
+            changed = True
+
+        if remote.marked_for_deletion != project.marked_for_deletion:
+            project.marked_for_deletion = remote.marked_for_deletion
+            changed = True
+
+        return changed, moved
 
     def build_client_for_connection(self, connection: IntegrationConnection) -> GitLabClient:
         """Decrypt the stored token and construct a GitLabClient for the connection."""

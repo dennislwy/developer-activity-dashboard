@@ -14,6 +14,7 @@ from app.db.base import ensure_utc
 from app.domains.integrations.gitlab.schemas import (
     GitLabAuthTestResult,
     GitLabCommitData,
+    GitLabGroupData,
     GitLabProjectData,
 )
 
@@ -200,20 +201,7 @@ class GitLabClient:
                 for item in payload:
                     if not isinstance(item, dict) or "id" not in item:
                         continue
-                    projects.append(
-                        GitLabProjectData(
-                            gitlab_project_id=int(item["id"]),
-                            name=str(item.get("name") or item.get("path") or item["id"]),
-                            repository_path=str(
-                                item.get("path_with_namespace") or item.get("path") or ""
-                            ),
-                            description=(
-                                str(item["description"]) if item.get("description") else None
-                            ),
-                            web_url=str(item.get("web_url") or ""),
-                            default_branch=str(item.get("default_branch") or "main"),
-                        )
-                    )
+                    projects.append(self._parse_project_item(item))
 
                 pages_read += 1
                 next_url, next_params = self._advance_page(
@@ -223,6 +211,155 @@ class GitLabClient:
                 )
 
         return projects
+
+    async def list_groups(
+        self,
+        *,
+        search: str | None = None,
+        max_pages: int = 20,
+    ) -> list[GitLabGroupData]:
+        """Discover accessible GitLab groups and subgroups following pagination links."""
+        groups: list[GitLabGroupData] = []
+        params: dict[str, Any] = {
+            "per_page": 100,
+            "order_by": "path",
+            "sort": "asc",
+        }
+        if search:
+            params["search"] = search.strip()
+
+        async with self._build_client() as client:
+            next_url: str | None = "/api/v4/groups"
+            next_params: dict[str, Any] | None = params
+            pages_read = 0
+
+            while next_url and pages_read < max_pages:
+                response = await self._request(client, "GET", next_url, params=next_params)
+                payload = response.json()
+                if not isinstance(payload, list):
+                    raise UpstreamError("Unexpected GitLab groups response format")
+
+                for item in payload:
+                    if not isinstance(item, dict) or "id" not in item:
+                        continue
+                    raw_parent = item.get("parent_id")
+                    parent_id = int(raw_parent) if isinstance(raw_parent, int) else None
+                    path = str(item.get("path") or item["id"])
+                    full_path = str(item.get("full_path") or path)
+                    groups.append(
+                        GitLabGroupData(
+                            gitlab_group_id=int(item["id"]),
+                            parent_gitlab_group_id=parent_id,
+                            name=str(item.get("name") or path),
+                            path=path,
+                            full_path=full_path,
+                            description=(
+                                str(item["description"]) if item.get("description") else None
+                            ),
+                            web_url=str(item.get("web_url") or ""),
+                        )
+                    )
+
+                pages_read += 1
+                next_url, next_params = self._advance_page(
+                    response=response,
+                    base_path="/api/v4/groups",
+                    base_params=params,
+                )
+
+        return groups
+
+    async def list_group_projects(
+        self,
+        gitlab_group_id: int,
+        *,
+        include_subgroups: bool = True,
+        max_pages: int = 20,
+    ) -> list[GitLabProjectData]:
+        """Discover repositories under a GitLab group (optionally including nested subgroups)."""
+        base_path = f"/api/v4/groups/{gitlab_group_id}/projects"
+        params: dict[str, Any] = {
+            "include_subgroups": "true" if include_subgroups else "false",
+            "simple": "true",
+            "per_page": 100,
+            "order_by": "path",
+            "sort": "asc",
+        }
+        projects: list[GitLabProjectData] = []
+
+        async with self._build_client() as client:
+            next_url: str | None = base_path
+            next_params: dict[str, Any] | None = params
+            pages_read = 0
+
+            while next_url and pages_read < max_pages:
+                response = await self._request(client, "GET", next_url, params=next_params)
+                payload = response.json()
+                if not isinstance(payload, list):
+                    raise UpstreamError("Unexpected GitLab group projects response format")
+
+                for item in payload:
+                    if not isinstance(item, dict) or "id" not in item:
+                        continue
+                    projects.append(self._parse_project_item(item))
+
+                pages_read += 1
+                next_url, next_params = self._advance_page(
+                    response=response,
+                    base_path=base_path,
+                    base_params=params,
+                )
+
+        return projects
+
+    async def get_project(self, gitlab_project_id: int) -> GitLabProjectData | None:
+        """Fetch live metadata for one GitLab project by numeric ID, returning None on 404."""
+        path = f"/api/v4/projects/{gitlab_project_id}"
+        async with self._build_client() as client:
+            try:
+                response = await self._request(client, "GET", path, params={"simple": "true"})
+            except UpstreamError as exc:
+                if "HTTP 404" in exc.message:
+                    return None
+                raise
+            payload = response.json()
+            if not isinstance(payload, dict) or "id" not in payload:
+                return None
+            return self._parse_project_item(payload)
+
+    @staticmethod
+    def _parse_project_item(item: dict[str, Any]) -> GitLabProjectData:
+        """Normalize a GitLab project JSON object including namespace and deletion status."""
+        namespace = item.get("namespace")
+        gitlab_group_id: int | None = None
+        namespace_full_path: str | None = None
+        if isinstance(namespace, dict):
+            raw_ns_id = namespace.get("id")
+            if namespace.get("kind") == "group" and isinstance(raw_ns_id, int):
+                gitlab_group_id = raw_ns_id
+            if namespace.get("full_path"):
+                namespace_full_path = str(namespace["full_path"])
+
+        raw_path = str(item.get("path") or "")
+        repo_path = str(item.get("path_with_namespace") or raw_path or "")
+        marked_for_deletion = bool(
+            item.get("marked_for_deletion_on")
+            or item.get("marked_for_deletion_at")
+            or "-deletion_scheduled-" in raw_path
+            or "-deletion_scheduled-" in repo_path
+        )
+        return GitLabProjectData(
+            gitlab_project_id=int(item["id"]),
+            gitlab_group_id=gitlab_group_id,
+            namespace_full_path=namespace_full_path,
+            name=str(item.get("name") or raw_path or item["id"]),
+            repository_path=repo_path,
+            description=str(item["description"]) if item.get("description") else None,
+            web_url=str(item.get("web_url") or ""),
+            default_branch=str(item.get("default_branch") or "main"),
+            archived=bool(item.get("archived", False)),
+            marked_for_deletion=marked_for_deletion,
+        )
 
     async def list_commits(
         self,

@@ -1,14 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
+  AlertTriangle,
+  Archive,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Eye,
   EyeOff,
+  Filter,
+  Folder,
   FolderGit2,
+  FolderOpen,
   GitBranch,
+  Layers,
+  List,
   Loader2,
   PauseCircle,
   Pencil,
@@ -19,10 +27,17 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useFilters } from "@/context/FilterContext";
-import { useDevelopers, useProjects } from "@/hooks/useCatalog";
+import { useDevelopers, useProjectGroups, useProjects } from "@/hooks/useCatalog";
 import { useAnalyticsSummary } from "@/hooks/useAnalytics";
 import { useUpdateProject } from "@/hooks/useIntegrations";
 import { ApiError } from "@/lib/api";
+import {
+  buildProjectGroupTree,
+  formatShortGroupPath,
+  resolveProjectGroupMeta,
+  type ProjectGroupNode,
+  type ProjectMetricsRow,
+} from "@/lib/projectGroups";
 import { cn, formatNumber, formatTimestampParts } from "@/lib/utils";
 import type { Project } from "@/types/api";
 import { FilterBar } from "@/components/filters/FilterBar";
@@ -45,12 +60,67 @@ type ProjectSortColumn =
   | "totalLines"
   | "lastActivityAt";
 
+type ComparisonViewMode = "grouped" | "flat";
+
 const COMPARISON_PAGE_SIZE = 12;
 
+function filterGroupTreeByQuery(
+  nodes: ProjectGroupNode[],
+  query: string,
+): ProjectGroupNode[] {
+  if (!query) {
+    return nodes;
+  }
+  const results: ProjectGroupNode[] = [];
+  for (const node of nodes) {
+    const groupMatches =
+      node.name.toLowerCase().includes(query) ||
+      node.fullPath.toLowerCase().includes(query) ||
+      node.shortPath.toLowerCase().includes(query);
+
+    if (groupMatches) {
+      results.push(node);
+      continue;
+    }
+
+    const matchingDirect = node.directProjects.filter(
+      (row) =>
+        row.project.name.toLowerCase().includes(query) ||
+        row.project.repository_path.toLowerCase().includes(query) ||
+        row.project.default_branch.toLowerCase().includes(query) ||
+        (row.project.description?.toLowerCase().includes(query) ?? false),
+    );
+    const matchingChildren = filterGroupTreeByQuery(node.children, query);
+
+    if (matchingDirect.length > 0 || matchingChildren.length > 0) {
+      results.push({
+        ...node,
+        directProjects: matchingDirect,
+        children: matchingChildren,
+      });
+    }
+  }
+  return results;
+}
+
+function collectAllGroupKeys(nodes: ProjectGroupNode[]): string[] {
+  const keys: string[] = [];
+  for (const node of nodes) {
+    keys.push(node.key);
+    keys.push(...collectAllGroupKeys(node.children));
+  }
+  return keys;
+}
+
+function countSubgroups(node: ProjectGroupNode): number {
+  return node.children.reduce((sum, child) => sum + 1 + countSubgroups(child), 0);
+}
+
 /**
- * Projects overview route displaying KPI totals, project cards, comparison table, and admin lifecycle actions.
+ * Projects overview route displaying KPI totals, group or repository summary cards,
+ * collapsible grouped / flat comparison table, and admin lifecycle actions.
  *
- * @returns Projects page wired to `/projects` and `/analytics/summary`.
+ * @returns Projects page wired to `/projects`, `/projects/groups`, and `/analytics/summary`.
  */
 export function ProjectsPage() {
   const navigate = useNavigate();
@@ -58,6 +128,7 @@ export function ProjectsPage() {
   const { buildParams, getEffectiveProjectIds } = useFilters();
   const developersQuery = useDevelopers();
   const projectsQuery = useProjects(isAdmin);
+  const projectGroupsQuery = useProjectGroups();
   const updateProject = useUpdateProject();
 
   const [showInactive, setShowInactive] = useState(false);
@@ -69,9 +140,13 @@ export function ProjectsPage() {
   const [sortColumn, setSortColumn] = useState<ProjectSortColumn>("totalLines");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [comparisonPage, setComparisonPage] = useState(1);
+  const [userViewMode, setUserViewMode] = useState<ComparisonViewMode | null>(null);
+  const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null);
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
 
   const developers = useMemo(() => developersQuery.data ?? [], [developersQuery.data]);
   const projects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data]);
+  const syncedGroups = useMemo(() => projectGroupsQuery.data ?? [], [projectGroupsQuery.data]);
   const activeProjects = useMemo(
     () => projects.filter((project) => project.is_active),
     [projects],
@@ -94,7 +169,7 @@ export function ProjectsPage() {
     [getEffectiveProjectIds, activeProjects],
   );
 
-  const projectRows = useMemo(() => {
+  const projectRows = useMemo<ProjectMetricsRow[]>(() => {
     const summaryById = new Map(
       (summaryQuery.data?.projects ?? []).map((item) => [item.project_id, item]),
     );
@@ -123,23 +198,79 @@ export function ProjectsPage() {
       );
   }, [projects, selectedProjectIds, isAdmin, showInactive, summaryQuery.data]);
 
-  const projectCardRows = useMemo(
-    () => projectRows.filter((row) => row.commits > 0),
+  const visibleRows = useMemo(
+    () => projectRows.filter((row) => row.commits > 0 || !row.project.is_active),
     [projectRows],
   );
 
+  const groupTree = useMemo(
+    () => buildProjectGroupTree(visibleRows, syncedGroups),
+    [visibleRows, syncedGroups],
+  );
+
+  const hasMultipleGroups = groupTree.distinctGroupCount > 1;
+  const selectedGroupNode = selectedGroupKey
+    ? (groupTree.byKey.get(selectedGroupKey) ?? null)
+    : null;
+
+  // Automatically clear stale group filter if filters changed and that group has no rows.
+  useEffect(() => {
+    if (selectedGroupKey && !groupTree.byKey.has(selectedGroupKey)) {
+      setSelectedGroupKey(null);
+    }
+  }, [selectedGroupKey, groupTree.byKey]);
+
+  const effectiveViewMode: ComparisonViewMode = useMemo(() => {
+    if (!hasMultipleGroups) {
+      return "flat";
+    }
+    return userViewMode ?? "grouped";
+  }, [hasMultipleGroups, userViewMode]);
+
+  const groupCardNodes = useMemo(
+    () => groupTree.roots.filter((node) => node.commits > 0),
+    [groupTree.roots],
+  );
+
+  const projectCardRows = useMemo(() => {
+    if (selectedGroupNode) {
+      const allowed = new Set(selectedGroupNode.allProjectIds);
+      return projectRows.filter((row) => row.commits > 0 && allowed.has(row.project.id));
+    }
+    return projectRows.filter((row) => row.commits > 0);
+  }, [projectRows, selectedGroupNode]);
+
+  const flatGroupOptions = useMemo(() => {
+    const list: ProjectGroupNode[] = [];
+    function walk(nodes: ProjectGroupNode[]) {
+      for (const node of nodes) {
+        list.push(node);
+        walk(node.children);
+      }
+    }
+    walk(groupTree.roots);
+    return list;
+  }, [groupTree.roots]);
+
+  const scopedComparisonRows = useMemo(() => {
+    if (!selectedGroupNode) {
+      return visibleRows;
+    }
+    const allowed = new Set(selectedGroupNode.allProjectIds);
+    return visibleRows.filter((row) => allowed.has(row.project.id));
+  }, [visibleRows, selectedGroupNode]);
+
   const comparisonRows = useMemo(() => {
-    const visibleRows = projectRows.filter((row) => row.commits > 0 || !row.project.is_active);
     const query = tableSearch.trim().toLowerCase();
     const filtered = query
-      ? visibleRows.filter(
+      ? scopedComparisonRows.filter(
           (row) =>
             row.project.name.toLowerCase().includes(query) ||
             row.project.repository_path.toLowerCase().includes(query) ||
             row.project.default_branch.toLowerCase().includes(query) ||
             (row.project.description?.toLowerCase().includes(query) ?? false),
         )
-      : visibleRows;
+      : scopedComparisonRows;
 
     const directionFactor = sortDirection === "asc" ? 1 : -1;
     return [...filtered].sort((a, b) => {
@@ -175,11 +306,32 @@ export function ProjectsPage() {
       }
       return a.project.name.localeCompare(b.project.name);
     });
-  }, [projectRows, tableSearch, sortColumn, sortDirection]);
+  }, [scopedComparisonRows, tableSearch, sortColumn, sortDirection]);
+
+  const filteredTreeRoots = useMemo(() => {
+    const baseRoots = selectedGroupNode ? [selectedGroupNode] : groupTree.roots;
+    return filterGroupTreeByQuery(baseRoots, tableSearch.trim().toLowerCase());
+  }, [groupTree.roots, selectedGroupNode, tableSearch]);
+
+  const allTreeGroupKeys = useMemo(
+    () => collectAllGroupKeys(filteredTreeRoots),
+    [filteredTreeRoots],
+  );
+  const isAllExpanded =
+    allTreeGroupKeys.length > 0 && allTreeGroupKeys.every((key) => expandedGroups.has(key));
 
   useEffect(() => {
     setComparisonPage(1);
-  }, [tableSearch, sortColumn, sortDirection, showInactive, filterParams.from, filterParams.to, filterParams.project_ids]);
+  }, [
+    tableSearch,
+    sortColumn,
+    sortDirection,
+    showInactive,
+    selectedGroupKey,
+    filterParams.from,
+    filterParams.to,
+    filterParams.project_ids,
+  ]);
 
   const totalComparisonPages = Math.max(1, Math.ceil(comparisonRows.length / COMPARISON_PAGE_SIZE));
   const safeComparisonPage = Math.min(comparisonPage, totalComparisonPages);
@@ -200,6 +352,26 @@ export function ProjectsPage() {
     } else {
       setSortColumn(column);
       setSortDirection(column === "name" ? "asc" : "desc");
+    }
+  }
+
+  function toggleGroupExpanded(key: string) {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }
+
+  function handleToggleExpandAll() {
+    if (isAllExpanded) {
+      setExpandedGroups(new Set());
+    } else {
+      setExpandedGroups(new Set(allTreeGroupKeys));
     }
   }
 
@@ -227,7 +399,258 @@ export function ProjectsPage() {
     }
   }
 
+  function renderProjectTableRow(row: ProjectMetricsRow, indentDepth = 0) {
+    const lastTs = row.lastActivityAt ? formatTimestampParts(row.lastActivityAt) : null;
+    const isToggling = togglingId === row.project.id;
+    const groupMeta = resolveProjectGroupMeta(row.project, syncedGroups, groupTree.commonRoot);
+    const leftPaddingPx = indentDepth > 0 ? 20 + indentDepth * 24 : 20;
+
+    return (
+      <tr
+        key={row.project.id}
+        onClick={() => navigate(`/projects/${row.project.id}`)}
+        className={cn(
+          "cursor-pointer transition-colors hover:bg-[#f8f8fd]",
+          !row.project.is_active && "opacity-75",
+        )}
+      >
+        <td className="py-3.5 pr-3" style={{ paddingLeft: leftPaddingPx }}>
+          <div className="flex items-center gap-2.5">
+            <span
+              className="h-2.5 w-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: row.project.color }}
+            />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold text-[#191c21]">{row.project.name}</span>
+                {!row.project.is_active && (
+                  <span className="rounded-full bg-[#eceef7] px-2 py-0.5 text-[10px] font-semibold text-[#5e5f6a]">
+                    Paused
+                  </span>
+                )}
+                {row.project.archived && (
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-[#eceef7] px-2 py-0.5 text-[10px] font-semibold text-[#5e5f6a]">
+                    <Archive className="h-2.5 w-2.5" aria-hidden="true" />
+                    Archived
+                  </span>
+                )}
+                {row.project.marked_for_deletion && (
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-[#ffdad6]/80 px-2 py-0.5 text-[10px] font-semibold text-[#93000a]">
+                    <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
+                    Deletion scheduled
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-[#777886]">
+                <span>{row.project.repository_path}</span>
+                {indentDepth === 0 && hasMultipleGroups && (
+                  <span className="rounded bg-[#f2f3ff] px-1.5 py-0.2 font-sans text-[10px] font-medium text-[#4d15c9]">
+                    {groupMeta.shortPath}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </td>
+        <td className="px-3 py-3.5 text-right text-[#191c21] tabular-nums">
+          {formatNumber(row.activeDevelopers)}
+        </td>
+        <td className="px-3 py-3.5 text-right text-[#191c21] tabular-nums">
+          {formatNumber(row.commits)}
+        </td>
+        <td className="px-3 py-3.5 text-right font-semibold text-[#0e6746] tabular-nums">
+          +{formatNumber(row.added)}
+        </td>
+        <td className="px-3 py-3.5 text-right font-semibold text-[#93000a] tabular-nums">
+          −{formatNumber(row.removed)}
+        </td>
+        <td className="px-3 py-3.5 text-right font-bold text-[#191c21] tabular-nums">
+          {formatNumber(row.totalLines)}
+        </td>
+        <td
+          className={cn(
+            "py-3.5 pl-3 text-right whitespace-nowrap text-[#5e5f6a] tabular-nums",
+            isAdmin ? "pr-3" : "pr-5",
+          )}
+        >
+          {lastTs ? (
+            <div>
+              <div className="text-xs font-medium text-[#191c21]">{lastTs.date}</div>
+              <div className="text-[11px] text-[#777886]">{lastTs.time}</div>
+            </div>
+          ) : (
+            <span className="text-xs text-[#777886]">—</span>
+          )}
+        </td>
+        {isAdmin && (
+          <td
+            className="py-3.5 pr-5 pl-3 text-right whitespace-nowrap"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="inline-flex items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`Edit row ${row.project.name}`}
+                onClick={() => setEditingProject(row.project)}
+                className="h-7 px-2 text-xs text-[#5e5f6a] hover:bg-[#f2f3ff] hover:text-[#4d15c9]"
+              >
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={isToggling}
+                aria-label={`${row.project.is_active ? "Pause" : "Activate"} row ${row.project.name}`}
+                onClick={() => handleToggleActive(row.project)}
+                className="h-7 px-2 text-xs text-[#5e5f6a] hover:bg-[#f2f3ff] hover:text-[#4d15c9]"
+              >
+                {isToggling ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : row.project.is_active ? (
+                  <PauseCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`Delete row ${row.project.name}`}
+                onClick={() => setPendingDelete(row.project)}
+                className="h-7 px-2 text-xs text-[#93000a] hover:bg-[#ffdad6]/50 hover:text-[#93000a]"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          </td>
+        )}
+      </tr>
+    );
+  }
+
+  function renderGroupTreeNodes(nodes: ProjectGroupNode[], visualDepth = 0) {
+    const forceExpand = tableSearch.trim().length > 0;
+    return nodes.map((node) => {
+      const isExpanded = forceExpand || expandedGroups.has(node.key);
+      const lastTs = node.lastActivityAt ? formatTimestampParts(node.lastActivityAt) : null;
+      const subgroupCount = countSubgroups(node);
+      const leftPaddingPx = 20 + visualDepth * 22;
+
+      return (
+        <Fragment key={node.key}>
+          <tr
+            onClick={() => toggleGroupExpanded(node.key)}
+            className="cursor-pointer bg-[#fafafe] transition-colors hover:bg-[#f2f3ff]/70"
+          >
+            <td className="py-3 pr-3" style={{ paddingLeft: leftPaddingPx }}>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label={`${isExpanded ? "Collapse" : "Expand"} ${node.name}`}
+                  aria-expanded={isExpanded}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleGroupExpanded(node.key);
+                  }}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#5e5f6a] hover:bg-[#e8e7fb] hover:text-[#4d15c9]"
+                >
+                  {isExpanded ? (
+                    <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+                {isExpanded ? (
+                  <FolderOpen className="h-4 w-4 shrink-0 text-[#4d15c9]" aria-hidden="true" />
+                ) : (
+                  <Folder className="h-4 w-4 shrink-0 text-[#4d15c9]" aria-hidden="true" />
+                )}
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      to={`/projects/groups/${node.key}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="font-bold text-[#191c21] hover:text-[#4d15c9] hover:underline"
+                    >
+                      {node.name}
+                    </Link>
+                    <span className="rounded-full bg-[#eceef7] px-2 py-0.5 text-[10px] font-semibold text-[#5e5f6a] tabular-nums">
+                      {node.activeRepoCount}/{node.trackedRepoCount}{" "}
+                      {node.trackedRepoCount === 1 ? "repo" : "repos"}
+                    </span>
+                    {subgroupCount > 0 && (
+                      <span className="rounded-full bg-[#f2f3ff] px-2 py-0.5 text-[10px] font-semibold text-[#4d15c9] tabular-nums">
+                        {subgroupCount} {subgroupCount === 1 ? "subgroup" : "subgroups"}
+                      </span>
+                    )}
+                  </div>
+                  <div className="font-mono text-[11px] text-[#777886]">
+                    {formatShortGroupPath(node.fullPath, groupTree.commonRoot)}
+                  </div>
+                </div>
+              </div>
+            </td>
+            <td className="px-3 py-3 text-right text-xs text-[#777886] tabular-nums">—</td>
+            <td className="px-3 py-3 text-right font-semibold text-[#191c21] tabular-nums">
+              {formatNumber(node.commits)}
+            </td>
+            <td className="px-3 py-3 text-right font-semibold text-[#0e6746] tabular-nums">
+              +{formatNumber(node.added)}
+            </td>
+            <td className="px-3 py-3 text-right font-semibold text-[#93000a] tabular-nums">
+              −{formatNumber(node.removed)}
+            </td>
+            <td className="px-3 py-3 text-right font-bold text-[#191c21] tabular-nums">
+              {formatNumber(node.totalLines)}
+            </td>
+            <td
+              className={cn(
+                "py-3 pl-3 text-right whitespace-nowrap text-[#5e5f6a] tabular-nums",
+                isAdmin ? "pr-3" : "pr-5",
+              )}
+            >
+              {lastTs ? (
+                <div>
+                  <div className="text-xs font-medium text-[#191c21]">{lastTs.date}</div>
+                  <div className="text-[11px] text-[#777886]">{lastTs.time}</div>
+                </div>
+              ) : (
+                <span className="text-xs text-[#777886]">—</span>
+              )}
+            </td>
+            {isAdmin && (
+              <td
+                className="py-3 pr-5 pl-3 text-right whitespace-nowrap"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <Link
+                  to={`/projects/groups/${node.key}`}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-[#4d15c9] hover:bg-[#f2f3ff]"
+                >
+                  Inspect
+                  <ChevronRight className="h-3 w-3" aria-hidden="true" />
+                </Link>
+              </td>
+            )}
+          </tr>
+
+          {isExpanded && (
+            <>
+              {renderGroupTreeNodes(node.children, visualDepth + 1)}
+              {node.directProjects.map((row) => renderProjectTableRow(row, visualDepth + 1))}
+            </>
+          )}
+        </Fragment>
+      );
+    });
+  }
+
   const loadError = projectsQuery.error ?? summaryQuery.error;
+  const showGroupSummaryCards = hasMultipleGroups && !selectedGroupNode;
 
   return (
     <div className="space-y-6">
@@ -235,7 +658,8 @@ export function ProjectsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-[-0.025em] text-[#191c21]">Projects</h1>
           <p className="mt-1 text-sm text-[#5e5f6a]">
-            Inspect tracked repositories, contributor coverage, and total lines changed.
+            Inspect tracked groups, nested repositories, contributor coverage, and total lines
+            changed.
           </p>
         </div>
 
@@ -332,6 +756,132 @@ export function ProjectsPage() {
               </div>
             ))}
           </div>
+        ) : showGroupSummaryCards ? (
+          groupCardNodes.length === 0 ? (
+            <div className="surface-card px-6 py-14 text-center text-sm text-[#5e5f6a]">
+              {projectRows.length === 0
+                ? "No projects match the current filter selection."
+                : "No projects recorded commits in the selected range."}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-[15px] font-bold tracking-[-0.015em] text-[#191c21]">
+                    Active product groups
+                  </h2>
+                  <p className="text-xs text-[#5e5f6a]">
+                    Rolled-up activity by GitLab group. Open any group for charts and member
+                    repositories.
+                  </p>
+                </div>
+                <span className="rounded-full bg-[#f2f3ff] px-2.5 py-0.5 text-xs font-semibold text-[#4d15c9] tabular-nums">
+                  {groupCardNodes.length} active{" "}
+                  {groupCardNodes.length === 1 ? "group" : "groups"}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {groupCardNodes.map((node) => {
+                  const lastTs = node.lastActivityAt
+                    ? formatTimestampParts(node.lastActivityAt)
+                    : null;
+                  const subgroupCount = countSubgroups(node);
+                  return (
+                    <article
+                      key={node.key}
+                      className="surface-card group flex flex-col justify-between transition-all hover:border-[#b9b2e6] hover:shadow-[0_8px_24px_rgba(77,21,201,0.08)]"
+                    >
+                      <Link
+                        to={`/projects/groups/${node.key}`}
+                        className="flex flex-1 flex-col justify-between p-5"
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#f2f3ff] text-[#4d15c9]">
+                                <Folder className="h-4 w-4" aria-hidden="true" />
+                              </span>
+                              <div className="min-w-0">
+                                <h3 className="truncate text-[15px] font-bold text-[#191c21] group-hover:text-[#4d15c9]">
+                                  {node.name}
+                                </h3>
+                                <div className="truncate font-mono text-[11px] text-[#777886]">
+                                  {node.shortPath}
+                                </div>
+                              </div>
+                            </div>
+                            <ChevronRight
+                              className="h-4 w-4 shrink-0 text-[#777886] transition-transform group-hover:translate-x-0.5 group-hover:text-[#4d15c9]"
+                              aria-hidden="true"
+                            />
+                          </div>
+
+                          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-full bg-[#eceef7] px-2 py-0.5 text-[10px] font-semibold text-[#5e5f6a] tabular-nums">
+                              {node.activeRepoCount}/{node.trackedRepoCount} active{" "}
+                              {node.trackedRepoCount === 1 ? "repo" : "repos"}
+                            </span>
+                            {subgroupCount > 0 && (
+                              <span className="rounded-full bg-[#f2f3ff] px-2 py-0.5 text-[10px] font-semibold text-[#4d15c9] tabular-nums">
+                                {subgroupCount} {subgroupCount === 1 ? "subgroup" : "subgroups"}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="mt-4 border-t border-[#f0f1f8] pt-3.5">
+                          <div className="flex items-baseline justify-between gap-2 tabular-nums">
+                            <div>
+                              <span className="text-xl font-bold text-[#191c21]">
+                                {formatNumber(node.totalLines)}
+                              </span>
+                              <span className="ml-1.5 text-xs text-[#777886]">lines</span>
+                            </div>
+                            <div className="space-x-2 text-xs font-semibold">
+                              <span className="text-[#0e6746]">+{formatNumber(node.added)}</span>
+                              <span className="text-[#93000a]">−{formatNumber(node.removed)}</span>
+                            </div>
+                          </div>
+
+                          <div className="mt-2 flex items-center justify-between text-[11px] text-[#5e5f6a]">
+                            <span>
+                              {formatNumber(node.commits)}{" "}
+                              {node.commits === 1 ? "commit" : "commits"}
+                            </span>
+                            <span className="text-[#777886]">
+                              {lastTs ? lastTs.date : "No activity"}
+                            </span>
+                          </div>
+                        </div>
+                      </Link>
+
+                      <div className="flex items-center justify-between gap-2 rounded-b-2xl border-t border-[#f0f1f8] bg-[#fafafe] px-4 py-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedGroupKey(node.key);
+                            setExpandedGroups((prev) => new Set(prev).add(node.key));
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#5e5f6a] hover:bg-[#f2f3ff] hover:text-[#4d15c9]"
+                        >
+                          <Filter className="h-3 w-3" aria-hidden="true" />
+                          Filter table
+                        </button>
+                        <Link
+                          to={`/projects/groups/${node.key}`}
+                          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-[#4d15c9] hover:bg-[#f2f3ff]"
+                        >
+                          Group details
+                          <ChevronRight className="h-3 w-3" aria-hidden="true" />
+                        </Link>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          )
         ) : projectCardRows.length === 0 ? (
           <div className="surface-card px-6 py-14 text-center text-sm text-[#5e5f6a]">
             {projectRows.length === 0
@@ -339,134 +889,178 @@ export function ProjectsPage() {
               : "No projects recorded commits in the selected range."}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {projectCardRows.map((row) => {
-              const lastTs = row.lastActivityAt ? formatTimestampParts(row.lastActivityAt) : null;
-              const isToggling = togglingId === row.project.id;
-              return (
-                <article
-                  key={row.project.id}
-                  className={cn(
-                    "surface-card group flex flex-col justify-between transition-all hover:border-[#b9b2e6] hover:shadow-[0_8px_24px_rgba(77,21,201,0.08)]",
-                    !row.project.is_active && "opacity-75",
-                  )}
-                >
+          <div className="space-y-3">
+            {selectedGroupNode && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#d9d2f7] bg-[#f8f8fd] px-4 py-2.5 text-xs">
+                <div className="flex items-center gap-2 text-[#5e5f6a]">
+                  <Folder className="h-3.5 w-3.5 text-[#4d15c9]" aria-hidden="true" />
+                  <span>
+                    Showing repositories in{" "}
+                    <strong className="font-semibold text-[#191c21]">
+                      {selectedGroupNode.name}
+                    </strong>{" "}
+                    <span className="font-mono text-[11px] text-[#777886]">
+                      ({selectedGroupNode.shortPath})
+                    </span>
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
                   <Link
-                    to={`/projects/${row.project.id}`}
-                    className="flex flex-1 flex-col justify-between p-5"
+                    to={`/projects/groups/${selectedGroupNode.key}`}
+                    className="font-semibold text-[#4d15c9] hover:underline"
                   >
-                    <div>
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <span
-                            className="h-3 w-3 shrink-0 rounded-full"
-                            style={{ backgroundColor: row.project.color }}
-                          />
-                          <h2 className="truncate text-[15px] font-bold text-[#191c21] group-hover:text-[#4d15c9]">
-                            {row.project.name}
-                          </h2>
-                          {!row.project.is_active && (
-                            <span className="shrink-0 rounded-full bg-[#eceef7] px-2 py-0.5 text-[10px] font-semibold text-[#5e5f6a]">
-                              Paused
-                            </span>
-                          )}
-                        </div>
-                        <ChevronRight
-                          className="h-4 w-4 shrink-0 text-[#777886] transition-transform group-hover:translate-x-0.5 group-hover:text-[#4d15c9]"
-                          aria-hidden="true"
-                        />
-                      </div>
-
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#777886]">
-                        <span className="truncate font-mono text-[11px]">
-                          {row.project.repository_path}
-                        </span>
-                        <span className="inline-flex items-center gap-1 rounded bg-[#f2f3ff] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#4d15c9]">
-                          <GitBranch className="h-2.5 w-2.5" aria-hidden="true" />
-                          {row.project.default_branch}
-                        </span>
-                      </div>
-
-                      {row.project.description && (
-                        <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-[#5e5f6a]">
-                          {row.project.description}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="mt-4 border-t border-[#f0f1f8] pt-3.5">
-                      <div className="flex items-baseline justify-between gap-2 tabular-nums">
-                        <div>
-                          <span className="text-xl font-bold text-[#191c21]">
-                            {formatNumber(row.totalLines)}
-                          </span>
-                          <span className="ml-1.5 text-xs text-[#777886]">lines</span>
-                        </div>
-                        <div className="space-x-2 text-xs font-semibold">
-                          <span className="text-[#0e6746]">+{formatNumber(row.added)}</span>
-                          <span className="text-[#93000a]">−{formatNumber(row.removed)}</span>
-                        </div>
-                      </div>
-
-                      <div className="mt-2 flex items-center justify-between text-[11px] text-[#5e5f6a]">
-                        <span>
-                          {formatNumber(row.commits)} {row.commits === 1 ? "commit" : "commits"} ·{" "}
-                          {row.activeDevelopers} active{" "}
-                          {row.activeDevelopers === 1 ? "dev" : "devs"}
-                        </span>
-                        <span className="text-[#777886]">
-                          {lastTs ? `${lastTs.date}` : "No activity"}
-                        </span>
-                      </div>
-                    </div>
+                    Open group page
                   </Link>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setSelectedGroupKey(null)}
+                    className="h-7 gap-1 px-2 text-xs"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                    All groups
+                  </Button>
+                </div>
+              </div>
+            )}
 
-                  {isAdmin && (
-                    <div className="flex items-center justify-end gap-1 border-t border-[#f0f1f8] bg-[#fafafe] px-4 py-2 rounded-b-2xl">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Edit ${row.project.name}`}
-                        onClick={() => setEditingProject(row.project)}
-                        className="h-7 gap-1 px-2 text-xs text-[#5e5f6a] hover:bg-[#f2f3ff] hover:text-[#4d15c9]"
-                      >
-                        <Pencil className="h-3 w-3" aria-hidden="true" />
-                        Edit
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={isToggling}
-                        aria-label={`${row.project.is_active ? "Pause" : "Activate"} ${row.project.name}`}
-                        onClick={() => handleToggleActive(row.project)}
-                        className="h-7 gap-1 px-2 text-xs text-[#5e5f6a] hover:bg-[#f2f3ff] hover:text-[#4d15c9]"
-                      >
-                        {isToggling ? (
-                          <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                        ) : row.project.is_active ? (
-                          <PauseCircle className="h-3 w-3" aria-hidden="true" />
-                        ) : (
-                          <PlayCircle className="h-3 w-3" aria-hidden="true" />
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {projectCardRows.map((row) => {
+                const lastTs = row.lastActivityAt
+                  ? formatTimestampParts(row.lastActivityAt)
+                  : null;
+                const isToggling = togglingId === row.project.id;
+                return (
+                  <article
+                    key={row.project.id}
+                    className={cn(
+                      "surface-card group flex flex-col justify-between transition-all hover:border-[#b9b2e6] hover:shadow-[0_8px_24px_rgba(77,21,201,0.08)]",
+                      !row.project.is_active && "opacity-75",
+                    )}
+                  >
+                    <Link
+                      to={`/projects/${row.project.id}`}
+                      className="flex flex-1 flex-col justify-between p-5"
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className="h-3 w-3 shrink-0 rounded-full"
+                              style={{ backgroundColor: row.project.color }}
+                            />
+                            <h2 className="truncate text-[15px] font-bold text-[#191c21] group-hover:text-[#4d15c9]">
+                              {row.project.name}
+                            </h2>
+                            {!row.project.is_active && (
+                              <span className="shrink-0 rounded-full bg-[#eceef7] px-2 py-0.5 text-[10px] font-semibold text-[#5e5f6a]">
+                                Paused
+                              </span>
+                            )}
+                            {row.project.marked_for_deletion && (
+                              <span className="shrink-0 rounded-full bg-[#ffdad6]/80 px-2 py-0.5 text-[10px] font-semibold text-[#93000a]">
+                                Deletion scheduled
+                              </span>
+                            )}
+                          </div>
+                          <ChevronRight
+                            className="h-4 w-4 shrink-0 text-[#777886] transition-transform group-hover:translate-x-0.5 group-hover:text-[#4d15c9]"
+                            aria-hidden="true"
+                          />
+                        </div>
+
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#777886]">
+                          <span className="truncate font-mono text-[11px]">
+                            {row.project.repository_path}
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded bg-[#f2f3ff] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#4d15c9]">
+                            <GitBranch className="h-2.5 w-2.5" aria-hidden="true" />
+                            {row.project.default_branch}
+                          </span>
+                        </div>
+
+                        {row.project.description && (
+                          <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-[#5e5f6a]">
+                            {row.project.description}
+                          </p>
                         )}
-                        {row.project.is_active ? "Pause" : "Activate"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Delete ${row.project.name}`}
-                        onClick={() => setPendingDelete(row.project)}
-                        className="h-7 px-2 text-xs text-[#93000a] hover:bg-[#ffdad6]/50 hover:text-[#93000a]"
-                      >
-                        <Trash2 className="h-3 w-3" aria-hidden="true" />
-                      </Button>
-                    </div>
-                  )}
-                </article>
-              );
-            })}
+                      </div>
+
+                      <div className="mt-4 border-t border-[#f0f1f8] pt-3.5">
+                        <div className="flex items-baseline justify-between gap-2 tabular-nums">
+                          <div>
+                            <span className="text-xl font-bold text-[#191c21]">
+                              {formatNumber(row.totalLines)}
+                            </span>
+                            <span className="ml-1.5 text-xs text-[#777886]">lines</span>
+                          </div>
+                          <div className="space-x-2 text-xs font-semibold">
+                            <span className="text-[#0e6746]">+{formatNumber(row.added)}</span>
+                            <span className="text-[#93000a]">−{formatNumber(row.removed)}</span>
+                          </div>
+                        </div>
+
+                        <div className="mt-2 flex items-center justify-between text-[11px] text-[#5e5f6a]">
+                          <span>
+                            {formatNumber(row.commits)}{" "}
+                            {row.commits === 1 ? "commit" : "commits"} · {row.activeDevelopers}{" "}
+                            active {row.activeDevelopers === 1 ? "dev" : "devs"}
+                          </span>
+                          <span className="text-[#777886]">
+                            {lastTs ? `${lastTs.date}` : "No activity"}
+                          </span>
+                        </div>
+                      </div>
+                    </Link>
+
+                    {isAdmin && (
+                      <div className="flex items-center justify-end gap-1 rounded-b-2xl border-t border-[#f0f1f8] bg-[#fafafe] px-4 py-2">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Edit ${row.project.name}`}
+                          onClick={() => setEditingProject(row.project)}
+                          className="h-7 gap-1 px-2 text-xs text-[#5e5f6a] hover:bg-[#f2f3ff] hover:text-[#4d15c9]"
+                        >
+                          <Pencil className="h-3 w-3" aria-hidden="true" />
+                          Edit
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={isToggling}
+                          aria-label={`${row.project.is_active ? "Pause" : "Activate"} ${row.project.name}`}
+                          onClick={() => handleToggleActive(row.project)}
+                          className="h-7 gap-1 px-2 text-xs text-[#5e5f6a] hover:bg-[#f2f3ff] hover:text-[#4d15c9]"
+                        >
+                          {isToggling ? (
+                            <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                          ) : row.project.is_active ? (
+                            <PauseCircle className="h-3 w-3" aria-hidden="true" />
+                          ) : (
+                            <PlayCircle className="h-3 w-3" aria-hidden="true" />
+                          )}
+                          {row.project.is_active ? "Pause" : "Activate"}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Delete ${row.project.name}`}
+                          onClick={() => setPendingDelete(row.project)}
+                          className="h-7 px-2 text-xs text-[#93000a] hover:bg-[#ffdad6]/50 hover:text-[#93000a]"
+                        >
+                          <Trash2 className="h-3 w-3" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
           </div>
         )}
       </section>
@@ -478,34 +1072,102 @@ export function ProjectsPage() {
               Project comparison
             </h2>
             <p className="mt-0.5 text-xs text-[#5e5f6a]">
-              Search, sort, or click any repository row to inspect contributor breakdown and commit
-              history
+              {effectiveViewMode === "grouped"
+                ? "Expand any group to inspect nested subgroups and member repositories, or switch to Flat to rank all repositories"
+                : "Search, sort, or click any repository row to inspect contributor breakdown and commit history"}
             </p>
           </div>
 
-          <div className="relative w-full sm:w-[320px]">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#777886]"
-              aria-hidden="true"
-            />
-            <Input
-              type="search"
-              aria-label="Search projects"
-              placeholder="Search project name, path, or branch…"
-              value={tableSearch}
-              onChange={(e) => setTableSearch(e.target.value)}
-              className="pr-9 pl-9"
-            />
-            {tableSearch && (
-              <button
-                type="button"
-                aria-label="Clear project search"
-                onClick={() => setTableSearch("")}
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-[#777886] hover:bg-[#f2f3ff] hover:text-[#4d15c9]"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {hasMultipleGroups && (
+              <>
+                <div
+                  role="group"
+                  aria-label="Comparison view mode"
+                  className="inline-flex rounded-lg border border-[#d6d7e4] bg-[#f8f8fd] p-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={effectiveViewMode === "grouped"}
+                    onClick={() => setUserViewMode("grouped")}
+                    className={cn(
+                      "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors",
+                      effectiveViewMode === "grouped"
+                        ? "bg-white text-[#4d15c9] shadow-xs"
+                        : "text-[#5e5f6a] hover:text-[#191c21]",
+                    )}
+                  >
+                    <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                    Grouped
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={effectiveViewMode === "flat"}
+                    onClick={() => setUserViewMode("flat")}
+                    className={cn(
+                      "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors",
+                      effectiveViewMode === "flat"
+                        ? "bg-white text-[#4d15c9] shadow-xs"
+                        : "text-[#5e5f6a] hover:text-[#191c21]",
+                    )}
+                  >
+                    <List className="h-3.5 w-3.5" aria-hidden="true" />
+                    Flat
+                  </button>
+                </div>
+
+                <select
+                  aria-label="Filter by group"
+                  value={selectedGroupKey ?? ""}
+                  onChange={(e) => setSelectedGroupKey(e.target.value || null)}
+                  className="h-9 max-w-[220px] rounded-lg border border-[#d6d7e4] bg-white px-2.5 text-xs font-medium text-[#191c21] focus:border-[#4d15c9] focus:outline-none"
+                >
+                  <option value="">All groups ({groupTree.distinctGroupCount})</option>
+                  {flatGroupOptions.map((opt) => (
+                    <option key={opt.key} value={opt.key}>
+                      {`${"— ".repeat(Math.max(0, opt.depth))}${opt.name} (${opt.trackedRepoCount})`}
+                    </option>
+                  ))}
+                </select>
+
+                {effectiveViewMode === "grouped" && allTreeGroupKeys.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleToggleExpandAll}
+                    className="h-9 px-2.5 text-xs"
+                  >
+                    {isAllExpanded ? "Collapse all" : "Expand all"}
+                  </Button>
+                )}
+              </>
             )}
+
+            <div className="relative w-full sm:w-[280px]">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#777886]"
+                aria-hidden="true"
+              />
+              <Input
+                type="search"
+                aria-label="Search projects"
+                placeholder="Search project, group, path, or branch…"
+                value={tableSearch}
+                onChange={(e) => setTableSearch(e.target.value)}
+                className="pr-9 pl-9"
+              />
+              {tableSearch && (
+                <button
+                  type="button"
+                  aria-label="Clear project search"
+                  onClick={() => setTableSearch("")}
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-[#777886] hover:bg-[#f2f3ff] hover:text-[#4d15c9]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -515,6 +1177,54 @@ export function ProjectsPage() {
               <Skeleton key={idx} className="h-10 w-full rounded-lg" />
             ))}
           </div>
+        ) : effectiveViewMode === "grouped" ? (
+          filteredTreeRoots.length === 0 ? (
+            <div className="px-6 py-10 text-center text-sm text-[#5e5f6a]">
+              {tableSearch.trim()
+                ? `No groups or projects match "${tableSearch.trim()}".`
+                : projectRows.length === 0
+                  ? "No projects to compare."
+                  : "No projects recorded commits in the selected range."}
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[#eceef7] bg-[#f8f8fd] text-[11px] font-semibold tracking-[0.06em] text-[#777886] uppercase">
+                      <th className="py-3 pr-3 pl-5">Group / Project</th>
+                      <th className="px-3 py-3 text-right">Active devs</th>
+                      <th className="px-3 py-3 text-right">Commits</th>
+                      <th className="px-3 py-3 text-right">Added</th>
+                      <th className="px-3 py-3 text-right">Removed</th>
+                      <th className="px-3 py-3 text-right">Total lines</th>
+                      <th className={cn("py-3 pl-3 text-right", isAdmin ? "pr-3" : "pr-5")}>
+                        Last activity
+                      </th>
+                      {isAdmin && <th className="py-3 pr-5 pl-3 text-right">Actions</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#f0f1f8]">
+                    {renderGroupTreeNodes(filteredTreeRoots, 0)}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eceef7] px-5 py-3 text-xs text-[#5e5f6a]">
+                <span className="tabular-nums">
+                  Showing{" "}
+                  <strong className="font-semibold text-[#191c21]">
+                    {formatNumber(filteredTreeRoots.length)}
+                  </strong>{" "}
+                  top-level {filteredTreeRoots.length === 1 ? "group" : "groups"} across{" "}
+                  <strong className="font-semibold text-[#191c21]">
+                    {formatNumber(comparisonRows.length)}
+                  </strong>{" "}
+                  {comparisonRows.length === 1 ? "project" : "projects"}
+                </span>
+              </div>
+            </>
+          )
         ) : comparisonRows.length === 0 ? (
           <div className="px-6 py-10 text-center text-sm text-[#5e5f6a]">
             {tableSearch.trim()
@@ -590,129 +1300,15 @@ export function ProjectsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#f0f1f8]">
-                  {paginatedComparisonRows.map((row) => {
-                  const lastTs = row.lastActivityAt
-                    ? formatTimestampParts(row.lastActivityAt)
-                    : null;
-                  const isToggling = togglingId === row.project.id;
-                  return (
-                    <tr
-                      key={row.project.id}
-                      onClick={() => navigate(`/projects/${row.project.id}`)}
-                      className={cn(
-                        "cursor-pointer transition-colors hover:bg-[#f8f8fd]",
-                        !row.project.is_active && "opacity-75",
-                      )}
-                    >
-                      <td className="py-3.5 pr-3 pl-5">
-                        <div className="flex items-center gap-2.5">
-                          <span
-                            className="h-2.5 w-2.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: row.project.color }}
-                          />
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="font-semibold text-[#191c21]">
-                                {row.project.name}
-                              </span>
-                              {!row.project.is_active && (
-                                <span className="rounded-full bg-[#eceef7] px-2 py-0.5 text-[10px] font-semibold text-[#5e5f6a]">
-                                  Paused
-                                </span>
-                              )}
-                            </div>
-                            <div className="font-mono text-[11px] text-[#777886]">
-                              {row.project.repository_path}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-3 py-3.5 text-right text-[#191c21] tabular-nums">
-                        {formatNumber(row.activeDevelopers)}
-                      </td>
-                      <td className="px-3 py-3.5 text-right text-[#191c21] tabular-nums">
-                        {formatNumber(row.commits)}
-                      </td>
-                      <td className="px-3 py-3.5 text-right font-semibold text-[#0e6746] tabular-nums">
-                        +{formatNumber(row.added)}
-                      </td>
-                      <td className="px-3 py-3.5 text-right font-semibold text-[#93000a] tabular-nums">
-                        −{formatNumber(row.removed)}
-                      </td>
-                      <td className="px-3 py-3.5 text-right font-bold text-[#191c21] tabular-nums">
-                        {formatNumber(row.totalLines)}
-                      </td>
-                      <td
-                        className={cn(
-                          "py-3.5 pl-3 text-right whitespace-nowrap text-[#5e5f6a] tabular-nums",
-                          isAdmin ? "pr-3" : "pr-5",
-                        )}
-                      >
-                        {lastTs ? (
-                          <div>
-                            <div className="text-xs font-medium text-[#191c21]">{lastTs.date}</div>
-                            <div className="text-[11px] text-[#777886]">{lastTs.time}</div>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-[#777886]">—</span>
-                        )}
-                      </td>
-                      {isAdmin && (
-                        <td
-                          className="py-3.5 pr-5 pl-3 text-right whitespace-nowrap"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <div className="inline-flex items-center gap-1">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`Edit row ${row.project.name}`}
-                              onClick={() => setEditingProject(row.project)}
-                              className="h-7 px-2 text-xs text-[#5e5f6a] hover:bg-[#f2f3ff] hover:text-[#4d15c9]"
-                            >
-                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              disabled={isToggling}
-                              aria-label={`${row.project.is_active ? "Pause" : "Activate"} row ${row.project.name}`}
-                              onClick={() => handleToggleActive(row.project)}
-                              className="h-7 px-2 text-xs text-[#5e5f6a] hover:bg-[#f2f3ff] hover:text-[#4d15c9]"
-                            >
-                              {isToggling ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                              ) : row.project.is_active ? (
-                                <PauseCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                              ) : (
-                                <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                              )}
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`Delete row ${row.project.name}`}
-                              onClick={() => setPendingDelete(row.project)}
-                              className="h-7 px-2 text-xs text-[#93000a] hover:bg-[#ffdad6]/50 hover:text-[#93000a]"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            </Button>
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                  })}
+                  {paginatedComparisonRows.map((row) => renderProjectTableRow(row, 0))}
                 </tbody>
               </table>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eceef7] px-5 py-3 text-xs text-[#5e5f6a]">
               <span className="tabular-nums">
-                Showing <strong className="font-semibold text-[#191c21]">{comparisonRangeStart}</strong>–
+                Showing{" "}
+                <strong className="font-semibold text-[#191c21]">{comparisonRangeStart}</strong>–
                 <strong className="font-semibold text-[#191c21]">{comparisonRangeEnd}</strong> of{" "}
                 <strong className="font-semibold text-[#191c21]">
                   {formatNumber(comparisonRows.length)}

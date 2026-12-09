@@ -101,12 +101,35 @@ export interface DeveloperListResponse {
 }
 
 /**
+ * Synced GitLab group or subgroup metadata returned by `GET /api/v1/projects/groups`.
+ */
+export interface ProjectGroup {
+  id: string;
+  connection_id: string;
+  gitlab_group_id: number;
+  parent_gitlab_group_id: number | null;
+  name: string;
+  path: string;
+  full_path: string;
+  description: string | null;
+  web_url: string;
+}
+
+/**
+ * Collection wrapper for `GET /api/v1/projects/groups`.
+ */
+export interface ProjectGroupListResponse {
+  items: ProjectGroup[];
+}
+
+/**
  * Tracked project metadata returned by `GET /api/v1/projects`.
  */
 export interface Project {
   id: string;
   connection_id: string;
   gitlab_project_id: number;
+  gitlab_group_id?: number | null;
   name: string;
   repository_path: string;
   description: string | null;
@@ -114,6 +137,8 @@ export interface Project {
   default_branch: string;
   color: string;
   is_active: boolean;
+  archived?: boolean;
+  marked_for_deletion?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -131,6 +156,7 @@ export interface ProjectListResponse {
 export interface ProjectCreateRequest {
   connection_id: string;
   gitlab_project_id: number;
+  gitlab_group_id?: number | null;
   name: string;
   repository_path: string;
   description?: string | null;
@@ -138,6 +164,8 @@ export interface ProjectCreateRequest {
   default_branch: string;
   color: string;
   is_active?: boolean;
+  archived?: boolean;
+  marked_for_deletion?: boolean;
 }
 
 /**
@@ -416,11 +444,14 @@ export interface GitLabConnectionTestResponse {
  */
 export interface GitLabDiscoveredProject {
   gitlab_project_id: number;
+  gitlab_group_id?: number | null;
   name: string;
   repository_path: string;
   description: string | null;
   web_url: string;
   default_branch: string;
+  archived?: boolean;
+  marked_for_deletion?: boolean;
   already_tracked: boolean;
 }
 
@@ -429,6 +460,57 @@ export interface GitLabDiscoveredProject {
  */
 export interface GitLabDiscoveredProjectListResponse {
   items: GitLabDiscoveredProject[];
+}
+
+/**
+ * Group or subgroup returned by `GET /api/v1/integrations/gitlab/{connection_id}/groups`.
+ */
+export interface GitLabDiscoveredGroup {
+  gitlab_group_id: number;
+  parent_gitlab_group_id: number | null;
+  name: string;
+  path: string;
+  full_path: string;
+  description: string | null;
+  web_url: string;
+  tracked_project_count: number;
+}
+
+/**
+ * Collection wrapper for discovered GitLab groups.
+ */
+export interface GitLabDiscoveredGroupListResponse {
+  items: GitLabDiscoveredGroup[];
+}
+
+/**
+ * Options sent to `POST /api/v1/integrations/gitlab/{connection_id}/groups/{gitlab_group_id}/track`.
+ */
+export interface GitLabTrackGroupRequest {
+  include_subgroups?: boolean;
+  exclude_archived?: boolean;
+  exclude_marked_for_deletion?: boolean;
+}
+
+/**
+ * Response returned after bulk-tracking repositories under a GitLab group.
+ */
+export interface GitLabTrackGroupResponse {
+  gitlab_group_id: number;
+  tracked_count: number;
+  already_tracked_count: number;
+  skipped_count: number;
+  created_project_ids: string[];
+}
+
+/**
+ * Response returned after syncing GitLab group and tracked project metadata.
+ */
+export interface GitLabMetadataSyncResponse {
+  connection_id: string;
+  groups_synced: number;
+  projects_updated: number;
+  projects_moved: number;
 }
 
 /**

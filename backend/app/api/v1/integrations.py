@@ -12,7 +12,11 @@ from app.domains.integrations.schemas import (
     GitLabConnectionResponse,
     GitLabConnectionTestResponse,
     GitLabConnectionUpdateRequest,
+    GitLabDiscoveredGroupListResponse,
     GitLabDiscoveredProjectListResponse,
+    GitLabMetadataSyncResponse,
+    GitLabTrackGroupRequest,
+    GitLabTrackGroupResponse,
     ProviderListResponse,
 )
 from app.domains.integrations.service import IntegrationService
@@ -117,3 +121,58 @@ async def discover_gitlab_projects(
     """Discover accessible GitLab repositories for tracking selection."""
     service = IntegrationService(session, settings, client_factory=client_factory)
     return await service.discover_gitlab_projects(connection_id, search=search)
+
+
+@router.get(
+    "/gitlab/{connection_id}/groups",
+    response_model=GitLabDiscoveredGroupListResponse,
+)
+async def discover_gitlab_groups(
+    connection_id: uuid.UUID,
+    session: DbSession,
+    settings: AppSettings,
+    _admin: CurrentAdmin,
+    client_factory: GitLabFactoryDep,
+    search: Annotated[str | None, Query(max_length=200)] = None,
+) -> GitLabDiscoveredGroupListResponse:
+    """Discover accessible GitLab groups and subgroups and cache them locally."""
+    service = IntegrationService(session, settings, client_factory=client_factory)
+    return await service.discover_gitlab_groups(connection_id, search=search)
+
+
+@router.post(
+    "/gitlab/{connection_id}/groups/{gitlab_group_id}/track",
+    response_model=GitLabTrackGroupResponse,
+)
+async def track_gitlab_group(
+    connection_id: uuid.UUID,
+    gitlab_group_id: int,
+    session: DbSession,
+    settings: AppSettings,
+    _admin: CurrentAdmin,
+    client_factory: GitLabFactoryDep,
+    payload: GitLabTrackGroupRequest | None = None,
+) -> GitLabTrackGroupResponse:
+    """Bulk-track eligible repositories inside a GitLab group and its optional subgroups."""
+    service = IntegrationService(session, settings, client_factory=client_factory)
+    return await service.track_gitlab_group(
+        connection_id,
+        gitlab_group_id,
+        payload or GitLabTrackGroupRequest(),
+    )
+
+
+@router.post(
+    "/gitlab/{connection_id}/sync-metadata",
+    response_model=GitLabMetadataSyncResponse,
+)
+async def sync_gitlab_metadata(
+    connection_id: uuid.UUID,
+    session: DbSession,
+    settings: AppSettings,
+    _admin: CurrentAdmin,
+    client_factory: GitLabFactoryDep,
+) -> GitLabMetadataSyncResponse:
+    """Refresh GitLab groups and update moved or renamed tracked project metadata."""
+    service = IntegrationService(session, settings, client_factory=client_factory)
+    return await service.sync_connection_metadata(connection_id)

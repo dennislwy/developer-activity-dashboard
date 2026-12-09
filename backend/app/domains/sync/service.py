@@ -190,6 +190,18 @@ class SyncService:
                 )
 
             client = self._integration_service.build_client_for_connection(connection)
+            # Best-effort refresh of GitLab-owned metadata so moved/renamed repos stay current.
+            try:
+                remote_meta = await client.get_project(project.gitlab_project_id)
+                if remote_meta is not None:
+                    self._integration_service.apply_remote_project_metadata(project, remote_meta)
+            except Exception as meta_exc:
+                logger.warning(
+                    "Project metadata refresh skipped for GitLab project %d: %s",
+                    project.gitlab_project_id,
+                    redact_secrets(str(meta_exc)),
+                )
+
             commits = await client.list_commits(
                 project.gitlab_project_id,
                 since=run.window_from,
@@ -300,3 +312,31 @@ class SyncService:
             if result is not None:
                 completed.append(result)
         return completed
+
+    async def sync_all_active_connections_metadata(self) -> int:
+        """Refresh GitLab groups and tracked project metadata for active GitLab connections."""
+        stmt = select(IntegrationConnection).where(
+            IntegrationConnection.provider == "gitlab",
+            IntegrationConnection.is_active.is_(True),
+        )
+        connections = list((await self._session.execute(stmt)).scalars().all())
+        synced = 0
+        for connection in connections:
+            try:
+                result = await self._integration_service.sync_connection_metadata(connection.id)
+                synced += 1
+                logger.info(
+                    "Synced GitLab metadata for '%s': %d group(s), %d updated, %d moved",
+                    connection.name,
+                    result.groups_synced,
+                    result.projects_updated,
+                    result.projects_moved,
+                )
+            except Exception as exc:
+                await self._session.rollback()
+                logger.warning(
+                    "Metadata sync failed for GitLab connection '%s': %s",
+                    connection.name,
+                    redact_secrets(str(exc)),
+                )
+        return synced

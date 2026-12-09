@@ -298,9 +298,9 @@ svg text { font-family: var(--font); fill: var(--text); }
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li>Schema reference <code>backend/docs/database.md</code>, ORM models in <code>backend/app/domains/*/models.py</code>, and Alembic migration <code>0001_initial_schema.py</code> (2026-12-03).</li>
+      <li>Schema reference <code>backend/docs/database.md</code>, ORM models in <code>backend/app/domains/*/models.py</code>, and Alembic migrations <code>0001_initial_schema.py</code> and <code>0002_gitlab_groups_and_metadata.py</code> (9 December 2026).</li>
       <li>This page covers stored database structure only. Read <code>backend/docs/endpoints.md</code> for REST endpoints and <code>backend/docs/how-sync-worker-works.md</code> for worker polling.</li>
-      <li>Verified against the SQLite test suite (<code>22</code> tests passing via <code>pytest</code>).</li>
+      <li>Verified against the SQLite test suite (<code>25</code> tests passing via <code>pytest</code>).</li>
     </ul>
   </div>
 </header>
@@ -308,8 +308,8 @@ svg text { font-family: var(--font); fill: var(--text); }
 <section id="key-points">
   <h2>1. Key points</h2>
   <ul>
-    <li>One SQLAlchemy 2.0 schema and one Alembic revision (<code>0001_initial_schema</code>) power both SQLite (<code>aiosqlite</code>) and PostgreSQL (<code>asyncpg</code>).</li>
-    <li>The database holds nine tables across five domain groups: users, integrations and projects, developers and identities, commits and branches, and sync state and runs.</li>
+    <li>One SQLAlchemy 2.0 schema and portable Alembic revisions (<code>0001_initial_schema</code> and <code>0002_gitlab_groups_and_metadata</code>) power both SQLite (<code>aiosqlite</code>) and PostgreSQL (<code>asyncpg</code>).</li>
+    <li>The database holds ten tables across five domain groups: users, integrations and projects (including <code>gitlab_groups</code>), developers and identities, commits and branches, and sync state and runs.</li>
     <li>Every timestamp column uses <code>UTCDateTime</code> so naive SQLite datetimes normalize to timezone-aware UTC on read and write.</li>
     <li>The <code>commits</code> table deduplicates repository history by <code>UNIQUE (project_id, sha)</code> and records <code>stats_complete</code> so failed diff fetches never count as zero lines.</li>
     <li>Foreign keys enforce <code>RESTRICT</code> on <code>integration_connections</code>, <code>SET NULL</code> on <code>developers -&gt; commits</code>, and <code>CASCADE</code> on project and commit children.</li>
@@ -338,11 +338,11 @@ svg text { font-family: var(--font); fill: var(--text); }
 
 <section id="relationships">
   <h2>3. Table relationships</h2>
-  <p>The diagram below shows all nine tables and the foreign-key delete rule on every link.</p>
+  <p>The diagram below shows all ten tables and the foreign-key delete rule on every link.</p>
   <div class="card">
     <div class="scroll">
-      <svg class="dg" id="erSvg" viewBox="0 0 920 420" width="100%" style="min-width:44rem" role="img"
-        aria-label="Entity relationship diagram for all nine database tables. integration_connections links to projects with RESTRICT. projects links to commits, project_sync_state, and sync_runs with CASCADE. commits links to commit_branches with CASCADE. developers links to developer_identities with CASCADE and to commits with SET NULL. users is a standalone authentication table."></svg>
+      <svg class="dg" id="erSvg" viewBox="0 0 920 440" width="100%" style="min-width:44rem" role="img"
+        aria-label="Entity relationship diagram for all ten database tables. integration_connections links to projects with RESTRICT and to gitlab_groups with CASCADE. projects links to commits, project_sync_state, and sync_runs with CASCADE. commits links to commit_branches with CASCADE. developers links to developer_identities with CASCADE and to commits with SET NULL. users is a standalone authentication table."></svg>
     </div>
     <p class="scroll-hint">Swipe sideways to see all of it.</p>
     <div class="toggle-row small">
@@ -359,7 +359,7 @@ svg text { font-family: var(--font); fill: var(--text); }
   <div class="callout">
     <span class="label">Rule</span>
     <ul>
-      <li>Deleting an <code>integration_connections</code> row fails with HTTP <code>409 connection_in_use</code> when any <code>projects</code> row references it (<code>RESTRICT</code>).</li>
+      <li>Deleting an <code>integration_connections</code> row fails with HTTP <code>409 connection_in_use</code> when any <code>projects</code> row references it (<code>RESTRICT</code>); when allowed, child <code>gitlab_groups</code> rows delete via <code>CASCADE</code>.</li>
       <li>Deleting a <code>projects</code> row deletes all child rows in <code>commits</code>, <code>commit_branches</code>, <code>project_sync_state</code>, and <code>sync_runs</code> (<code>CASCADE</code>).</li>
       <li>Deleting a <code>developers</code> row deletes all child <code>developer_identities</code> (<code>CASCADE</code>) and sets <code>commits.developer_id</code> to <code>NULL</code> (<code>SET NULL</code>); the API requires <code>?force=true</code> if commits exist.</li>
       <li>Deleting a <code>users</code> row has no child tables, but <code>UserAdminService</code> blocks self-deletion and deleting the last active admin (<code>409</code>).</li>
@@ -389,15 +389,15 @@ svg text { font-family: var(--font); fill: var(--text); }
   <p>Filter by domain group or search by table name, column name, or constraint.</p>
   <div class="card no-print" style="gap:0.75rem">
     <div class="toggle-row" role="group" aria-label="Filter tables by domain group">
-      <button type="button" data-group-filter="all" aria-pressed="true">All (9)</button>
+      <button type="button" data-group-filter="all" aria-pressed="true">All (10)</button>
       <button type="button" data-group-filter="auth" aria-pressed="false">Auth (1)</button>
-      <button type="button" data-group-filter="integrations" aria-pressed="false">Integrations &amp; Projects (2)</button>
+      <button type="button" data-group-filter="integrations" aria-pressed="false">Integrations &amp; Projects (3)</button>
       <button type="button" data-group-filter="developers" aria-pressed="false">Developers (2)</button>
       <button type="button" data-group-filter="commits" aria-pressed="false">Commits (2)</button>
       <button type="button" data-group-filter="sync" aria-pressed="false">Sync (2)</button>
       <input type="search" id="tableSearch" class="search-input" placeholder="Search tables, columns, indexes…" aria-label="Search tables and columns">
     </div>
-    <p class="small muted tabular" id="tableCount" aria-live="polite">Showing 9 of 9 tables.</p>
+    <p class="small muted tabular" id="tableCount" aria-live="polite">Showing 10 of 10 tables.</p>
   </div>
 
   <div class="table-group" data-group="auth">
@@ -453,12 +453,36 @@ svg text { font-family: var(--font); fill: var(--text); }
       </div>
     </div>
 
+    <div class="table-card" data-table="gitlab_groups">
+      <div class="table-head">
+        <strong><code>gitlab_groups</code></strong>
+        <span class="pill neutral">app/domains/projects/models.py</span>
+      </div>
+      <p class="small muted">Cached GitLab groups and nested subgroups synced per connection. Unique on <code>(connection_id, gitlab_group_id)</code>; indexed on <code>connection_id</code>, <code>parent_gitlab_group_id</code>, and <code>full_path</code>.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td><code>UUID</code></td><td>PK (<code>pk_gitlab_groups</code>)</td><td>Internal group identifier.</td></tr>
+            <tr><td><code>connection_id</code></td><td><code>UUID</code></td><td>FK → <code>integration_connections.id</code> (<code>CASCADE</code>), Indexed</td><td>Owning integration connection.</td></tr>
+            <tr><td><code>gitlab_group_id</code></td><td><code>BIGINT</code></td><td>NOT NULL</td><td>Numeric GitLab group ID (unique per connection).</td></tr>
+            <tr><td><code>parent_gitlab_group_id</code></td><td><code>BIGINT</code></td><td>Nullable, Indexed</td><td>Parent GitLab group ID for nested subgroups.</td></tr>
+            <tr><td><code>name</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Official GitLab display name.</td></tr>
+            <tr><td><code>path</code>, <code>full_path</code></td><td><code>TEXT</code></td><td>NOT NULL (<code>full_path</code> indexed)</td><td>Group slug and full slash-delimited namespace path.</td></tr>
+            <tr><td><code>description</code></td><td><code>TEXT</code></td><td>Nullable</td><td>Optional GitLab group description.</td></tr>
+            <tr><td><code>web_url</code></td><td><code>TEXT</code></td><td>NOT NULL, default <code>""</code></td><td>GitLab group browser URL.</td></tr>
+            <tr><td><code>created_at</code>, <code>updated_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL, default <code>utc_now</code></td><td>Audit and metadata sync timestamps in UTC.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <div class="table-card" data-table="projects">
       <div class="table-head">
         <strong><code>projects</code></strong>
         <span class="pill neutral">app/domains/projects/models.py</span>
       </div>
-      <p class="small muted">Tracked dashboard projects linked 1:1 to GitLab repositories. Unique on <code>(connection_id, gitlab_project_id)</code>; indexed on <code>connection_id</code>.</p>
+      <p class="small muted">Tracked dashboard projects linked 1:1 to GitLab repositories. Unique on <code>(connection_id, gitlab_project_id)</code>; indexed on <code>connection_id</code> and <code>gitlab_group_id</code>.</p>
       <div class="scroll">
         <table>
           <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
@@ -466,13 +490,16 @@ svg text { font-family: var(--font); fill: var(--text); }
             <tr><td><code>id</code></td><td><code>UUID</code></td><td>PK (<code>pk_projects</code>)</td><td>Internal project identifier.</td></tr>
             <tr><td><code>connection_id</code></td><td><code>UUID</code></td><td>FK → <code>integration_connections.id</code> (<code>RESTRICT</code>), Indexed</td><td>Owning integration connection.</td></tr>
             <tr><td><code>gitlab_project_id</code></td><td><code>BIGINT</code></td><td>NOT NULL</td><td>Numeric GitLab repository ID.</td></tr>
+            <tr><td><code>gitlab_group_id</code></td><td><code>BIGINT</code></td><td>Nullable, Indexed</td><td>Numeric GitLab group ID when in a group namespace.</td></tr>
             <tr><td><code>name</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Display name in reports and charts.</td></tr>
-            <tr><td><code>repository_path</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Full namespace/path (e.g., <code>acme/core-api</code>).</td></tr>
+            <tr><td><code>repository_path</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Full namespace/path (auto-refreshed on sync when moved).</td></tr>
             <tr><td><code>description</code></td><td><code>TEXT</code></td><td>Nullable</td><td>Optional repository description.</td></tr>
             <tr><td><code>web_url</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>GitLab repository browser URL.</td></tr>
             <tr><td><code>default_branch</code></td><td><code>TEXT</code></td><td>NOT NULL, default <code>"main"</code></td><td>Default Git branch name.</td></tr>
             <tr><td><code>color</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Fixed hex colour for stacked charts.</td></tr>
             <tr><td><code>is_active</code></td><td><code>BOOLEAN</code></td><td>NOT NULL, default <code>true</code></td><td>Controls inclusion in default report filters.</td></tr>
+            <tr><td><code>archived</code></td><td><code>BOOLEAN</code></td><td>NOT NULL, default <code>false</code></td><td>Flags repositories archived on GitLab.</td></tr>
+            <tr><td><code>marked_for_deletion</code></td><td><code>BOOLEAN</code></td><td>NOT NULL, default <code>false</code></td><td>Flags repositories scheduled for deletion on GitLab.</td></tr>
             <tr><td><code>created_at</code>, <code>updated_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL, default <code>utc_now</code></td><td>Audit timestamps in UTC.</td></tr>
           </tbody>
         </table>
@@ -640,7 +667,7 @@ svg text { font-family: var(--font); fill: var(--text); }
         <li>Run <code>uv run alembic upgrade head</code>.</li>
         <li>Run <code>uv run python -m app.db.seed --admin-only</code> for a fresh production database.</li>
       </ol>
-      <p class="small muted">Alembic creates all nine tables, indexes, and constraints cleanly on SQLite or PostgreSQL.</p>
+      <p class="small muted">Alembic creates all ten tables, indexes, and constraints cleanly on SQLite or PostgreSQL.</p>
     </div>
     <div class="card">
       <h3>To test schema changes across both engines</h3>
@@ -670,7 +697,7 @@ svg text { font-family: var(--font); fill: var(--text); }
       <tbody>
         <tr><td>Markdown source of truth</td><td><code>backend/docs/database.md</code></td></tr>
         <tr><td>Base metadata, naming convention, UTCDateTime, upserts</td><td><code>backend/app/db/base.py</code>, <code>backend/app/db/models.py</code></td></tr>
-        <tr><td>Alembic migration history</td><td><code>backend/alembic/versions/0001_initial_schema.py</code></td></tr>
+        <tr><td>Alembic migration history</td><td><code>backend/alembic/versions/0001_initial_schema.py</code>, <code>0002_gitlab_groups_and_metadata.py</code></td></tr>
         <tr><td>ORM model definitions</td><td><code>backend/app/domains/{auth,integrations,developers,projects,commits,sync}/models.py</code></td></tr>
       </tbody>
     </table>
@@ -686,24 +713,26 @@ svg text { font-family: var(--font); fill: var(--text); }
   // ---------- ER relationship diagram ----------
   const NS = 'http://www.w3.org/2000/svg';
   const NODES = {
-    users:    { x: 20,  y: 20,  w: 175, h: 66, t: 'users',                   s: 'PK id · UK email, username' },
-    conn:     { x: 20,  y: 135, w: 175, h: 72, t: 'integration_connections', s: 'PK id · encrypted token' },
-    projects: { x: 280, y: 135, w: 175, h: 72, t: 'projects',                s: 'PK id · FK connection_id' },
-    syncst:   { x: 560, y: 20,  w: 185, h: 66, t: 'project_sync_state',      s: 'PK/FK project_id · watermark' },
-    syncrun:  { x: 560, y: 112, w: 185, h: 66, t: 'sync_runs',               s: 'PK id · queue + counters' },
-    commits:  { x: 560, y: 214, w: 185, h: 74, t: 'commits',                 s: 'PK id · UK (project_id, sha)' },
-    branches: { x: 785, y: 218, w: 120, h: 66, t: 'commit_branches',         s: 'PK commit_id, branch' },
-    devs:     { x: 280, y: 318, w: 175, h: 72, t: 'developers',              s: 'PK id · colour + role' },
-    idents:   { x: 20,  y: 318, w: 175, h: 72, t: 'developer_identities',    s: 'PK id · UK email_normalized' },
+    users:    { x: 20,  y: 16,  w: 175, h: 62, t: 'users',                   s: 'PK id · UK email, username' },
+    conn:     { x: 20,  y: 112, w: 175, h: 68, t: 'integration_connections', s: 'PK id · encrypted token' },
+    groups:   { x: 20,  y: 224, w: 175, h: 64, t: 'gitlab_groups',           s: 'PK id · FK connection_id' },
+    projects: { x: 280, y: 112, w: 175, h: 68, t: 'projects',                s: 'PK id · FK connection_id' },
+    syncst:   { x: 560, y: 16,  w: 185, h: 64, t: 'project_sync_state',      s: 'PK/FK project_id · watermark' },
+    syncrun:  { x: 560, y: 106, w: 185, h: 64, t: 'sync_runs',               s: 'PK id · queue + counters' },
+    commits:  { x: 560, y: 208, w: 185, h: 72, t: 'commits',                 s: 'PK id · UK (project_id, sha)' },
+    branches: { x: 785, y: 212, w: 120, h: 64, t: 'commit_branches',         s: 'PK commit_id, branch' },
+    devs:     { x: 280, y: 332, w: 175, h: 70, t: 'developers',              s: 'PK id · colour + role' },
+    idents:   { x: 20,  y: 332, w: 175, h: 70, t: 'developer_identities',    s: 'PK id · UK email_normalized' },
   };
   const EDGES = [
-    { id: 'c-p',   from: 'conn',     to: 'projects', kind: 'restrict', d: 'M195 171 H277',        l: ['RESTRICT', 236, 160, 'middle'] },
-    { id: 'p-st',  from: 'projects', to: 'syncst',   kind: 'cascade',  d: 'M455 150 L557 54',     l: ['CASCADE', 494, 88, 'middle'] },
-    { id: 'p-sr',  from: 'projects', to: 'syncrun',  kind: 'cascade',  d: 'M455 166 L557 146',    l: ['CASCADE', 506, 145, 'middle'] },
-    { id: 'p-cm',  from: 'projects', to: 'commits',  kind: 'cascade',  d: 'M455 186 L557 242',    l: ['CASCADE', 506, 232, 'middle'] },
-    { id: 'cm-br', from: 'commits',  to: 'branches', kind: 'cascade',  d: 'M745 251 H782',        l: ['CASCADE', 764, 239, 'middle'] },
-    { id: 'd-id',  from: 'devs',     to: 'idents',   kind: 'cascade',  d: 'M280 354 H198',        l: ['CASCADE', 238, 342, 'middle'] },
-    { id: 'd-cm',  from: 'devs',     to: 'commits',  kind: 'setnull',  d: 'M455 344 L557 268',    l: ['SET NULL', 515, 322, 'middle'] },
+    { id: 'c-p',   from: 'conn',     to: 'projects', kind: 'restrict', d: 'M195 146 H277',        l: ['RESTRICT', 236, 136, 'middle'] },
+    { id: 'c-g',   from: 'conn',     to: 'groups',   kind: 'cascade',  d: 'M107 180 V221',        l: ['CASCADE', 142, 204, 'middle'] },
+    { id: 'p-st',  from: 'projects', to: 'syncst',   kind: 'cascade',  d: 'M455 130 L557 48',     l: ['CASCADE', 494, 78, 'middle'] },
+    { id: 'p-sr',  from: 'projects', to: 'syncrun',  kind: 'cascade',  d: 'M455 146 L557 138',    l: ['CASCADE', 506, 134, 'middle'] },
+    { id: 'p-cm',  from: 'projects', to: 'commits',  kind: 'cascade',  d: 'M455 166 L557 236',    l: ['CASCADE', 506, 224, 'middle'] },
+    { id: 'cm-br', from: 'commits',  to: 'branches', kind: 'cascade',  d: 'M745 244 H782',        l: ['CASCADE', 764, 232, 'middle'] },
+    { id: 'd-id',  from: 'devs',     to: 'idents',   kind: 'cascade',  d: 'M280 367 H198',        l: ['CASCADE', 238, 355, 'middle'] },
+    { id: 'd-cm',  from: 'devs',     to: 'commits',  kind: 'setnull',  d: 'M455 358 L557 264',    l: ['SET NULL', 515, 330, 'middle'] },
   ];
 
   const el = (tag, attrs, parent) => {
@@ -749,8 +778,8 @@ svg text { font-family: var(--font); fill: var(--text); }
     integration_connections: {
       cls: 'err', icon: '✕',
       head: 'Blocked by RESTRICT when tracked projects exist (HTTP 409 connection_in_use)',
-      body: 'Remove or reassign all child rows in projects first. Once zero projects reference the connection, DELETE succeeds with 204 No Content.',
-      nodes: ['conn', 'projects'], edges: ['c-p'],
+      body: 'Remove all child rows in projects first. Once zero projects reference the connection, DELETE cascades to cached gitlab_groups rows and returns 204 No Content.',
+      nodes: ['conn', 'projects', 'groups'], edges: ['c-p', 'c-g'],
     },
     projects: {
       cls: 'warn', icon: '!',

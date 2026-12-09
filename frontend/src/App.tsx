@@ -9,6 +9,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { LoginPage } from "@/pages/LoginPage";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { ProjectsPage } from "@/pages/ProjectsPage";
+import { ProjectGroupDetailPage } from "@/pages/ProjectGroupDetailPage";
 import { ProjectDetailPage } from "@/pages/ProjectDetailPage";
 import { DevelopersPage } from "@/pages/DevelopersPage";
 import { DeveloperDetailPage } from "@/pages/DeveloperDetailPage";
@@ -84,6 +85,7 @@ export function AppRoutes() {
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/projects/groups/:groupKey" element={<ProjectGroupDetailPage />} />
             <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
             <Route path="/developers" element={<DevelopersPage />} />
             <Route path="/developers/:developerId" element={<DeveloperDetailPage />} />

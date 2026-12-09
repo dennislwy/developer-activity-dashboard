@@ -105,11 +105,14 @@ class GitLabDiscoveredProject(BaseModel):
     """Repository returned by GitLab project discovery for admin selection."""
 
     gitlab_project_id: int
+    gitlab_group_id: int | None = None
     name: str
     repository_path: str
     description: str | None = None
     web_url: str
     default_branch: str
+    archived: bool = False
+    marked_for_deletion: bool = False
     already_tracked: bool = False
 
 
@@ -117,3 +120,49 @@ class GitLabDiscoveredProjectListResponse(BaseModel):
     """Collection wrapper for discovered GitLab repositories."""
 
     items: list[GitLabDiscoveredProject]
+
+
+class GitLabDiscoveredGroup(BaseModel):
+    """Group or subgroup discovered from GitLab with local tracking count."""
+
+    gitlab_group_id: int
+    parent_gitlab_group_id: int | None = None
+    name: str
+    path: str
+    full_path: str
+    description: str | None = None
+    web_url: str = ""
+    tracked_project_count: int = 0
+
+
+class GitLabDiscoveredGroupListResponse(BaseModel):
+    """Collection wrapper for discovered GitLab groups."""
+
+    items: list[GitLabDiscoveredGroup]
+
+
+class GitLabTrackGroupRequest(BaseModel):
+    """Options when bulk-tracking all repositories under a GitLab group."""
+
+    include_subgroups: bool = True
+    exclude_archived: bool = True
+    exclude_marked_for_deletion: bool = True
+
+
+class GitLabTrackGroupResponse(BaseModel):
+    """Summary returned after bulk-tracking repositories in a GitLab group."""
+
+    gitlab_group_id: int
+    tracked_count: int
+    already_tracked_count: int
+    skipped_count: int
+    created_project_ids: list[uuid.UUID]
+
+
+class GitLabMetadataSyncResponse(BaseModel):
+    """Summary returned after syncing GitLab groups and tracked project metadata."""
+
+    connection_id: uuid.UUID
+    groups_synced: int
+    projects_updated: int
+    projects_moved: int

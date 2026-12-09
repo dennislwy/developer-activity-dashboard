@@ -1,6 +1,13 @@
+import { useMemo } from "react";
 import { RotateCcw } from "lucide-react";
 import { useFilters } from "@/context/FilterContext";
+import { useProjectGroups } from "@/hooks/useCatalog";
 import { formatSummaryDate } from "@/lib/dates";
+import {
+  extractNamespacePath,
+  findCommonRootSegment,
+  resolveProjectGroupMeta,
+} from "@/lib/projectGroups";
 import { formatTimestampParts } from "@/lib/utils";
 import type { Developer, Project } from "@/types/api";
 import { Button } from "@/components/ui/button";
@@ -52,6 +59,13 @@ export function FilterBar({
   const effectiveDeveloperIds = getEffectiveDeveloperIds(allDeveloperIds);
   const effectiveProjectIds = getEffectiveProjectIds(allProjectIds);
 
+  const projectGroupsQuery = useProjectGroups();
+  const syncedGroups = useMemo(() => projectGroupsQuery.data ?? [], [projectGroupsQuery.data]);
+  const commonRoot = useMemo(
+    () => findCommonRootSegment(projects.map((p) => extractNamespacePath(p.repository_path))),
+    [projects],
+  );
+
   const developerOptions = developers.map((dev) => ({
     id: dev.id,
     label: dev.display_name,
@@ -59,12 +73,21 @@ export function FilterBar({
     subtitle: dev.role,
   }));
 
-  const projectOptions = projects.map((proj) => ({
-    id: proj.id,
-    label: proj.name,
-    color: proj.color,
-    subtitle: proj.repository_path,
-  }));
+  const projectOptions = useMemo(
+    () =>
+      projects.map((proj) => {
+        const groupMeta = resolveProjectGroupMeta(proj, syncedGroups, commonRoot);
+        return {
+          id: proj.id,
+          label: proj.name,
+          color: proj.color,
+          subtitle: proj.repository_path,
+          groupKey: groupMeta.fullPath.toLowerCase(),
+          groupLabel: groupMeta.shortPath,
+        };
+      }),
+    [projects, syncedGroups, commonRoot],
+  );
 
   const freshness = dataAsOf ? formatTimestampParts(dataAsOf) : null;
 

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Query, Response, status
 from app.api.deps import CurrentAdmin, CurrentUser, DbSession
 from app.domains.projects.schemas import (
     ProjectCreateRequest,
+    ProjectGroupListResponse,
     ProjectListResponse,
     ProjectResponse,
     ProjectUpdateRequest,
@@ -26,6 +27,16 @@ async def list_projects(
     """Return tracked projects with repository paths and chart colours."""
     service = ProjectService(session)
     return await service.list_projects(include_inactive=include_inactive)
+
+
+@router.get("/groups", response_model=ProjectGroupListResponse)
+async def list_project_groups(
+    session: DbSession,
+    _user: CurrentUser,
+) -> ProjectGroupListResponse:
+    """Return synced GitLab groups and subgroups for hierarchical project views."""
+    service = ProjectService(session)
+    return await service.list_groups()
 
 
 @router.post("", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)

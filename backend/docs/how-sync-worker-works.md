@@ -38,15 +38,19 @@ The standalone worker entrypoint is `python -m app.worker_main` (`app/worker_mai
 
 On startup, it creates a unique `worker_id` (`<hostname>-<8-char-hex>`), registers signal handlers for graceful shutdown (`SIGINT`/`SIGTERM`, with `KeyboardInterrupt` on Windows), and enters a continuous poll loop:
 
-1. **Enqueue due scheduled runs (`enqueue_due_scheduled_runs`)**:
+1. **Refresh GitLab groups & project metadata (`sync_all_active_connections_metadata`)**:
+   - Runs on worker startup and once every `SYNC_INTERVAL_SECONDS` (default: 15 minutes) for each active GitLab connection.
+   - Syncs `gitlab_groups` from `GET /api/v4/groups` and updates GitLab-owned fields (`repository_path`, `web_url`, `default_branch`, `gitlab_group_id`, `archived`, `marked_for_deletion`) when repositories are moved or renamed, preserving admin-edited `name`, `color`, and `is_active`.
+   - Individual sync runs (`execute_run`) also perform a best-effort single-project metadata refresh via `GET /api/v4/projects/{gitlab_project_id}?simple=true` before collecting commits.
+2. **Enqueue due scheduled runs (`enqueue_due_scheduled_runs`)**:
    - Reads all active projects (`projects.is_active = true`) alongside their `project_sync_state` row.
    - Skips any project that already has an open (`queued` or `running`) record in `sync_runs`.
    - Skips any project whose `last_success_at` is newer than `now - SYNC_INTERVAL_SECONDS` (default: 15 minutes).
    - Inserts a `scheduled` row into `sync_runs` for every remaining due project.
-2. **Process queued runs (`process_queued_runs`)**:
+3. **Process queued runs (`process_queued_runs`)**:
    - Selects up to 20 `queued` runs ordered oldest-first (`requested_at ASC`).
    - Executes each run sequentially via `SyncService.execute_run(run_id, worker_id=worker_id)`.
-3. **Sleep**:
+4. **Sleep**:
    - Waits `WORKER_POLL_INTERVAL_SECONDS` (default: 5 seconds) or exits immediately if shutdown was requested.
 
 > **First-run behavior:** When new active projects are added and have never synced (`last_success_at IS NULL`), the worker automatically enqueues a scheduled initial backfill run for every active project on its first poll cycle.

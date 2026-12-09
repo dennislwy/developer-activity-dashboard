@@ -5,6 +5,7 @@ import contextlib
 import logging
 import signal
 import socket
+import time
 import uuid
 
 import app.db.models  # noqa: F401
@@ -52,12 +53,20 @@ async def run_worker_loop(settings: Settings) -> None:
     engine = create_engine_from_url(settings.database_url, echo=settings.db_echo)
     session_factory = create_session_factory(engine)
     logger.info("GitLab sync worker started (worker_id=%s)", worker_id)
+    last_metadata_sync: float | None = None
 
     try:
         while not stop_event.is_set():
             try:
                 async with session_factory() as session:
                     service = SyncService(session=session, settings=settings)
+                    now_mono = time.monotonic()
+                    if (
+                        last_metadata_sync is None
+                        or now_mono - last_metadata_sync >= settings.sync_interval_seconds
+                    ):
+                        await service.sync_all_active_connections_metadata()
+                        last_metadata_sync = now_mono
                     await service.enqueue_due_scheduled_runs()
                     results = await service.process_queued_runs(worker_id=worker_id)
                     if results:

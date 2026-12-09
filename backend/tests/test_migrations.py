@@ -32,6 +32,7 @@ async def test_alembic_upgrade_and_downgrade_roundtrip(db_url: str) -> None:
             "developers",
             "developer_identities",
             "integration_connections",
+            "gitlab_groups",
             "projects",
             "commits",
             "commit_branches",
@@ -39,6 +40,13 @@ async def test_alembic_upgrade_and_downgrade_roundtrip(db_url: str) -> None:
             "sync_runs",
         }
         assert expected.issubset(tables)
+        async with engine.connect() as conn:
+            project_cols = await conn.run_sync(
+                lambda sync_conn: {
+                    col["name"] for col in inspect(sync_conn).get_columns("projects")
+                }
+            )
+        assert {"gitlab_group_id", "archived", "marked_for_deletion"}.issubset(project_cols)
     finally:
         await engine.dispose()
 

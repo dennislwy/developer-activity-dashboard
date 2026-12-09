@@ -5,15 +5,31 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 
+class GitLabGroupData(BaseModel):
+    """Normalized GitLab group or subgroup metadata."""
+
+    gitlab_group_id: int
+    parent_gitlab_group_id: int | None = None
+    name: str
+    path: str
+    full_path: str
+    description: str | None = None
+    web_url: str = ""
+
+
 class GitLabProjectData(BaseModel):
     """Normalized GitLab repository metadata."""
 
     gitlab_project_id: int
+    gitlab_group_id: int | None = None
+    namespace_full_path: str | None = None
     name: str
     repository_path: str
     description: str | None = None
     web_url: str
     default_branch: str = "main"
+    archived: bool = False
+    marked_for_deletion: bool = False
 
 
 class GitLabCommitData(BaseModel):

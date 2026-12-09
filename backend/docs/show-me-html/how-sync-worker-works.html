@@ -356,9 +356,9 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li><code>backend/docs/how-sync-worker-works.md</code> and backend code at commit <code>5fdd031</code> on branch <code>develop</code> (3 December 2026).</li>
+      <li><code>backend/docs/how-sync-worker-works.md</code> and backend code on branch <code>develop</code> (9 December 2026).</li>
       <li>This page does not cover the React frontend or the analytics report queries.</li>
-      <li>Automated tests verified ingestion, atomic claiming, watermarks, per-branch paging, and mocked GitLab retries against SQLite. Live PostgreSQL load testing has not run yet.</li>
+      <li>Automated tests verified ingestion, atomic claiming, watermarks, per-branch paging, group/project metadata refresh, and mocked GitLab retries against SQLite (25 passing tests in <code>pytest</code>).</li>
       <li>A live run against gitlab.com verified the per-branch fetch for one project with 7 branches.</li>
     </ul>
   </div>
@@ -489,6 +489,7 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
   <div class="callout">
     <span class="label">Rule</span>
     <ul>
+      <li>On startup and every 15 minutes (<code>SYNC_INTERVAL_SECONDS=900</code>), the worker refreshes <code>gitlab_groups</code> and tracked project metadata (<code>repository_path</code>, <code>web_url</code>, <code>default_branch</code>, <code>gitlab_group_id</code>, <code>archived</code>, <code>marked_for_deletion</code>) for each active GitLab connection.</li>
       <li>When a project has no watermark, the worker queues a sync run for the last 90 days (<code>SYNC_INITIAL_BACKFILL_DAYS=90</code>).</li>
       <li>When a project has a watermark and succeeded less than 15 minutes ago (<code>SYNC_INTERVAL_SECONDS=900</code>), the scheduler skips it.</li>
       <li>When 15 minutes or more have passed since the last success, the scheduler queues a sync run from <code>watermark_at - 1 hour</code> (<code>SYNC_OVERLAP_SECONDS=3600</code>) to now.</li>
@@ -537,6 +538,7 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
     <table>
       <thead><tr><th>Condition</th><th>Result</th></tr></thead>
       <tbody>
+        <tr><td>A repository moves to another GitLab group or is renamed.</td><td><span class="pill ok">Auto-updated</span> Metadata sync updates <code>repository_path</code>, <code>web_url</code>, <code>default_branch</code>, and <code>gitlab_group_id</code> while keeping admin-edited <code>name</code>, <code>color</code>, and <code>is_active</code>.</td></tr>
         <tr><td>A commit SHA appears again inside the overlap window.</td><td><span class="pill ok">Updated</span> The sync service updates the existing row by <code>(project_id, sha)</code> and adds zero duplicates.</td></tr>
         <tr><td>Two or more branches contain the same commit.</td><td><span class="pill ok">Stored once</span> The GitLab client keeps each SHA once per sync run.</td></tr>
         <tr><td>Only a tag reaches a commit, and no branch contains it.</td><td><span class="pill warn">Not fetched</span> The GitLab client reads branches only, so the sync run skips the commit.</td></tr>

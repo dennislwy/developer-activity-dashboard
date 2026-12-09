@@ -266,4 +266,120 @@ describe("IntegrationsPage", () => {
     expect(screen.getAllByRole("row")).toHaveLength(2);
     expect(getFirstRowText()).toContain("Beta Worker");
   });
+
+  it("supports syncing GitLab group metadata and bulk-tracking a group from Configure GitLab", async () => {
+    const user = userEvent.setup();
+    storeToken("admin-jwt", true);
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const method = init?.method ?? "GET";
+
+      if (url.endsWith("/me")) {
+        return mockJson({
+          id: "admin-1",
+          email: "admin@acme.com",
+          username: "admin",
+          display_name: "System Administrator",
+          role: "admin",
+          is_active: true,
+        });
+      }
+      if (url.includes("/integrations/providers")) {
+        return mockJson({
+          items: [
+            {
+              provider: "gitlab",
+              name: "GitLab",
+              category: "Developer Tools",
+              description: "Connect GitLab repositories.",
+              configured_count: 1,
+              connected_count: 1,
+              status: "connected",
+            },
+          ],
+        });
+      }
+      if (url.endsWith("/integrations/gitlab") && method === "GET") {
+        return mockJson({
+          items: [
+            {
+              id: "conn-1",
+              provider: "gitlab",
+              name: "GSF GitLab",
+              base_url: "https://gitlab.com",
+              status: "connected",
+              is_active: true,
+              last_verified_at: "2026-12-09T05:00:00Z",
+              last_error: null,
+              has_credential: true,
+              created_at: "2026-11-01T00:00:00Z",
+              updated_at: "2026-12-09T05:00:00Z",
+            },
+          ],
+        });
+      }
+      if (url.includes("/integrations/gitlab/conn-1/sync-metadata") && method === "POST") {
+        return mockJson({
+          connection_id: "conn-1",
+          groups_synced: 43,
+          projects_updated: 3,
+          projects_moved: 1,
+        });
+      }
+      if (url.includes("/integrations/gitlab/conn-1/groups") && method === "GET") {
+        return mockJson({
+          items: [
+            {
+              gitlab_group_id: 21,
+              parent_gitlab_group_id: 20,
+              name: "ecaCentral",
+              path: "ecacentral",
+              full_path: "gsftech/cloud/ecacentral",
+              description: null,
+              web_url: "https://gitlab.com/groups/gsftech/cloud/ecacentral",
+              tracked_project_count: 9,
+            },
+          ],
+        });
+      }
+      if (url.includes("/integrations/gitlab/conn-1/groups/21/track") && method === "POST") {
+        return mockJson({
+          gitlab_group_id: 21,
+          tracked_count: 1,
+          already_tracked_count: 9,
+          skipped_count: 0,
+          created_project_ids: ["new-proj-1"],
+        });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/integrations");
+
+    const configureBtn = await screen.findByRole("button", { name: /Configure/i });
+    await user.click(configureBtn);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Sync groups/i })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /Sync groups/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Synced 43 group\(s\) for GSF GitLab: 3 project\(s\) updated \(1 moved\)/i),
+      ).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /Groups & bulk tracking/i }));
+    await waitFor(() => {
+      expect(screen.getByText("ecaCentral")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /Track group/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Tracked 1 new repository from gsftech\/cloud\/ecacentral/i),
+      ).toBeInTheDocument();
+    });
+  });
 });

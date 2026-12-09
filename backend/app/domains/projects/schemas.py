@@ -6,6 +6,28 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class ProjectGroupResponse(BaseModel):
+    """Synced GitLab group or subgroup metadata returned to dashboard views."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    connection_id: uuid.UUID
+    gitlab_group_id: int
+    parent_gitlab_group_id: int | None = None
+    name: str
+    path: str
+    full_path: str
+    description: str | None = None
+    web_url: str = ""
+
+
+class ProjectGroupListResponse(BaseModel):
+    """Collection wrapper for synced GitLab groups."""
+
+    items: list[ProjectGroupResponse]
+
+
 class ProjectResponse(BaseModel):
     """Tracked project metadata returned to dashboard filters, tables, and legends."""
 
@@ -14,6 +36,7 @@ class ProjectResponse(BaseModel):
     id: uuid.UUID
     connection_id: uuid.UUID
     gitlab_project_id: int
+    gitlab_group_id: int | None = None
     name: str
     repository_path: str
     description: str | None = None
@@ -21,6 +44,8 @@ class ProjectResponse(BaseModel):
     default_branch: str
     color: str
     is_active: bool
+    archived: bool = False
+    marked_for_deletion: bool = False
     created_at: datetime
     updated_at: datetime
 
@@ -36,6 +61,7 @@ class ProjectCreateRequest(BaseModel):
 
     connection_id: uuid.UUID
     gitlab_project_id: int = Field(..., gt=0)
+    gitlab_group_id: int | None = Field(default=None, gt=0)
     name: str = Field(..., min_length=1, max_length=150)
     repository_path: str = Field(..., min_length=1, max_length=300)
     description: str | None = Field(default=None, max_length=500)
@@ -43,6 +69,8 @@ class ProjectCreateRequest(BaseModel):
     default_branch: str = Field(default="main", min_length=1, max_length=120)
     color: str = Field(..., pattern=r"^#[0-9a-fA-F]{6}$")
     is_active: bool = True
+    archived: bool = False
+    marked_for_deletion: bool = False
 
 
 class ProjectUpdateRequest(BaseModel):
