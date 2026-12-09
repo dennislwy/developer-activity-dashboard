@@ -236,6 +236,11 @@ describe("DashboardPage and role navigation", () => {
     expect(screen.getByRole("heading", { name: "Repository breakdown" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Developer contribution" })).not.toBeInTheDocument();
     expect(screen.getByText("acme/core-api")).toBeInTheDocument();
+    const linesLabel = screen.getByText("· 1,600 lines");
+    const activeDevsStack = screen.getByLabelText("1 active developer");
+    expect(
+      linesLabel.compareDocumentPosition(activeDevsStack) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     await waitFor(() => {
       const requested = fetchSpy.mock.calls.map(([input]) =>
         typeof input === "string" ? input : input instanceof URL ? input.href : input.url,

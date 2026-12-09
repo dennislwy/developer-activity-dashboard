@@ -1,7 +1,9 @@
 import { Link } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
+import type { ContributorAvatarItem } from "@/lib/contributors";
 import { formatNumber, formatPercent } from "@/lib/utils";
 import { DeveloperAvatar } from "@/components/reports/DeveloperAvatar";
+import { DeveloperAvatarStack } from "@/components/reports/DeveloperAvatarStack";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
@@ -30,6 +32,8 @@ export interface ContributionListItem {
   commits: number;
   /** Percentage share of total lines (0–100). */
   sharePercent: number;
+  /** Optional ordered active contributors shown as a compact avatar stack after lines changed. */
+  contributors?: ContributorAvatarItem[];
   /** Target route path when clicking the row. */
   to: string;
 }
@@ -149,15 +153,25 @@ export function ContributionList({
                   </div>
 
                   <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5e5f6a] tabular-nums">
-                    <span className="space-x-2">
-                      <span className="font-semibold text-[#0e6746]">
-                        +{formatNumber(item.added)}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="space-x-2">
+                        <span className="font-semibold text-[#0e6746]">
+                          +{formatNumber(item.added)}
+                        </span>
+                        <span className="font-semibold text-[#93000a]">
+                          −{formatNumber(item.removed)}
+                        </span>
+                        <span>· {formatNumber(item.totalLines)} lines</span>
                       </span>
-                      <span className="font-semibold text-[#93000a]">
-                        −{formatNumber(item.removed)}
-                      </span>
-                      <span>· {formatNumber(item.totalLines)} lines</span>
-                    </span>
+                      {item.contributors && item.contributors.length > 0 && (
+                        <DeveloperAvatarStack
+                          contributors={item.contributors}
+                          maxVisible={4}
+                          size="sm"
+                          interactive={false}
+                        />
+                      )}
+                    </div>
                     <span>
                       {formatNumber(item.commits)} {item.commits === 1 ? "commit" : "commits"}
                     </span>

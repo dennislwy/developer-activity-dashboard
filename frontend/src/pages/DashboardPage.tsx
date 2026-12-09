@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertCircle, FolderGit2, Users } from "lucide-react";
 import { useFilters } from "@/context/FilterContext";
+import { buildContributorsByProject } from "@/lib/contributors";
 import { cn } from "@/lib/utils";
 import { useDevelopers, useProjects } from "@/hooks/useCatalog";
 import {
@@ -161,6 +162,16 @@ export function DashboardPage() {
     return Array.from(rowsByDev.values()).sort((a, b) => b.totalLines - a.totalLines);
   }, [breakdownQuery.data, developers]);
 
+  const developersById = useMemo(
+    () => Object.fromEntries(developers.map((dev) => [dev.id, dev])),
+    [developers],
+  );
+
+  const contributorsByProject = useMemo(
+    () => buildContributorsByProject(breakdownQuery.data?.items ?? [], developersById),
+    [breakdownQuery.data?.items, developersById],
+  );
+
   const contributionItems = useMemo<ContributionListItem[]>(() => {
     if (stackBy === "project") {
       const projectMap = new Map(projects.map((p) => [p.id, p]));
@@ -181,6 +192,7 @@ export function DashboardPage() {
             totalLines: entry.total_lines,
             commits: entry.commits,
             sharePercent: totalLines > 0 ? (100 * entry.total_lines) / totalLines : 0,
+            contributors: contributorsByProject.get(proj.id) ?? [],
             to: `/projects/${proj.id}`,
           };
         })
@@ -212,7 +224,7 @@ export function DashboardPage() {
       })
       .filter((item): item is NonNullable<typeof item> => item !== null)
       .sort((a, b) => b.totalLines - a.totalLines);
-  }, [stackBy, summaryQuery.data, developers, projects]);
+  }, [stackBy, summaryQuery.data, developers, projects, contributorsByProject]);
 
   const loadError =
     summaryQuery.error ?? breakdownQuery.error ?? dailyQuery.error ?? timeDistQuery.error;

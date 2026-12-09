@@ -222,6 +222,11 @@ export function ProjectGroupDetailPage() {
     [timeDistQuery.data?.hours],
   );
 
+  const developersByProjectId = useMemo(
+    () => buildContributorsByProject(breakdownQuery.data?.items ?? [], developersById),
+    [breakdownQuery.data?.items, developersById],
+  );
+
   const contributionItems = useMemo<ContributionListItem[]>(() => {
     if (stackBy === "developer") {
       return (summaryQuery.data?.developers ?? [])
@@ -266,12 +271,13 @@ export function ProjectGroupDetailPage() {
           totalLines: entry.total_lines,
           commits: entry.commits,
           sharePercent: totalLines > 0 ? (entry.total_lines / totalLines) * 100 : 0,
+          contributors: developersByProjectId.get(proj.id) ?? [],
           to: `/projects/${proj.id}`,
         };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null)
       .sort((a, b) => b.totalLines - a.totalLines);
-  }, [stackBy, summaryQuery.data, developersById, projectsById]);
+  }, [stackBy, summaryQuery.data, developersById, projectsById, developersByProjectId]);
 
   function handleRepoSortChange(column: GroupRepoSortColumn) {
     if (repoSortColumn === column) {
@@ -281,11 +287,6 @@ export function ProjectGroupDetailPage() {
       setRepoSortDir(column === "name" ? "asc" : "desc");
     }
   }
-
-  const developersByProjectId = useMemo(
-    () => buildContributorsByProject(breakdownQuery.data?.items ?? [], developersById),
-    [breakdownQuery.data?.items, developersById],
-  );
 
   const activeMemberRepoRows = useMemo(() => {
     const summaryById = new Map(
