@@ -22,10 +22,11 @@ Developer Activity Dashboard ingests commit history and line-change statistics f
 
 ## Features
 
-- **Activity analytics**: KPI summary cards (lines changed, added, removed, commits), stacked project and developer contribution charts, zero-filled daily activity timelines, and ranked contribution breakdowns.
-- **Persistent global filters**: Monday-start calendar date range picker (11 presets including `Last 7 days`, `Last 30 days`, `This week`, `This month`, `This year`) and multi-select Developer and Project filters shared across reporting views.
-- **Commit explorer & CSV export**: Server-side searchable, sortable, and paginated commit log with a full commit detail modal (SHA copy, branch tags, parent count, GitLab deep link) and formula-safe full-dataset CSV export.
-- **Standalone GitLab sync worker**: Scheduled polling and on-demand/backfill sync jobs via GitLab REST API v4, multi-branch ingestion, commit stat fallback, per-host rate limiting with backoff, and automatic secret redaction in logs and error records.
+- **Activity analytics**: KPI summary cards (lines changed, added, removed, commits), stacked project and developer contribution charts, zero-filled daily timelines, weekday and local-hour activity distribution charts on project and developer detail pages, and ranked contribution breakdowns with developer avatar stacks.
+- **GitLab group & subgroup hierarchy**: Discover and bulk-track GitLab groups and nested subgroups (with optional archived and pending-deletion exclusions), browse collapsible group cards and dedicated group detail pages, and automatically refresh project paths and group assignments when repositories move across namespaces.
+- **Persistent global filters**: Monday-start calendar date range picker (11 presets including `Last 7 days`, `Last 30 days`, `This week`, `This month`, `This year`) and multi-select Developer and namespace-grouped Project filters shared across reporting views.
+- **Commit explorer, notifications & CSV export**: Server-side searchable, sortable, and paginated commit log, a topbar **Sync & Activity** popover for live sync health and recent commits, an interactive commit detail modal (clickable project and developer links, SHA copy, branch tags, parent count, GitLab deep link), and formula-safe full-dataset CSV export.
+- **Standalone GitLab sync worker**: Scheduled polling and on-demand/backfill sync jobs via GitLab REST API v4, multi-branch ingestion, commit stat fallback, automatic group/project metadata reconciliation, per-host rate limiting with backoff, and automatic secret redaction in logs and error records.
 - **Developer identity mapping**: Map multiple Git author emails to a single developer profile with automatic historical commit remapping and an admin view for unmapped authors.
 - **Administration & security**: Role-based access (`admin` and `viewer`) using Argon2id password hashing and HS256 JWT auth, Fernet-encrypted write-only GitLab access tokens, user management UI and CLI, and light/dark/system theme support.
 - **Dual-database portability**: Runs on SQLite (`aiosqlite`, WAL mode) by default or PostgreSQL (`asyncpg`) using one SQLAlchemy async codebase and one Alembic migration history.
@@ -239,15 +240,15 @@ developer-activity-dashboard/
 │   │   ├── cli.py            # Admin CLI for user management
 │   │   ├── main.py           # FastAPI app entry point
 │   │   └── worker_main.py    # Standalone GitLab sync worker loop
-│   ├── docs/                 # Backend architecture, schema, and endpoint docs
+│   ├── docs/                 # Backend architecture, schema, endpoint docs, and HTML handbooks
 │   └── tests/                # Pytest async integration & migration tests
 ├── frontend/                 # React + TypeScript + Vite SPA
 │   ├── src/
 │   │   ├── components/       # Charts, filters, layout, reports, Radix/shadcn UI primitives
 │   │   ├── context/          # Auth, global filter state, and theme contexts
 │   │   ├── hooks/            # TanStack Query hooks
-│   │   ├── pages/            # Dashboard, Projects, Developers, Commits, Integrations, Sync, Users
-│   │   └── lib/              # API client, date presets, formatting helpers
+│   │   ├── pages/            # Dashboard, Projects, Project Groups, Developers, Commits, Integrations, Sync, Users
+│   │   └── lib/              # API client, date presets, group/contributor helpers, formatting utilities
 │   ├── docs/                 # Frontend architecture documentation
 │   └── tests/                # Vitest + Testing Library suite
 ├── docs/                     # Design handoff and UI prototype assets
@@ -260,5 +261,6 @@ developer-activity-dashboard/
 
 - **Subproject guides**: [`backend/README.md`](backend/README.md) · [`frontend/README.md`](frontend/README.md)
 - **Backend internals**: [`how-backend-works.md`](backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](backend/docs/how-sync-worker-works.md) · [`database.md`](backend/docs/database.md) · [`endpoints.md`](backend/docs/endpoints.md)
+- **Visual HTML handbooks**: [`backend/docs/show-me-html/`](backend/docs/show-me-html/) (self-contained interactive guides for backend architecture, sync worker, database schema, and API endpoints)
 - **Frontend internals**: [`how-frontend-works.md`](frontend/docs/how-frontend-works.md)
 - **Interactive API docs** (when API is running): `/scalar` (Scalar) and `/docs` (Swagger UI)
