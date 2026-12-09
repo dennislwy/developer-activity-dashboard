@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { ApiError, downloadCommitsCsv } from "@/lib/api";
+import { getBrowserTimeZone } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -33,7 +34,13 @@ export function ExportCsvButton({
     setDownloading(true);
     setErrorMessage(null);
     try {
-      await downloadCommitsCsv(params, fallbackFilename);
+      await downloadCommitsCsv(
+        {
+          ...params,
+          tz: params.tz ?? getBrowserTimeZone(),
+        },
+        fallbackFilename,
+      );
     } catch (err) {
       setErrorMessage(
         err instanceof ApiError ? err.message : "Could not export commits to CSV.",

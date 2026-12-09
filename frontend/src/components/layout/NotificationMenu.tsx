@@ -18,7 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 export function NotificationMenu() {
   const [open, setOpen] = useState(false);
   const [selectedCommit, setSelectedCommit] = useState<CommitListItem | null>(null);
-  const { from, to } = useFilters();
+  const { from, to, timezone } = useFilters();
   const syncQuery = useSyncStatus(true);
   const developersQuery = useDevelopers(true);
   const projectsQuery = useProjects(true);
@@ -26,6 +26,7 @@ export function NotificationMenu() {
     {
       from,
       to,
+      tz: timezone,
       page: 1,
       page_size: 4,
     },

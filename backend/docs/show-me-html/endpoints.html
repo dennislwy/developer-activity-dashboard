@@ -429,10 +429,11 @@ svg text { font-family: var(--font); fill: var(--text); }
     <table>
       <thead><tr><th>Parameter</th><th>Type</th><th>Rule</th></tr></thead>
       <tbody>
-        <tr><td><code>from</code></td><td><code>YYYY-MM-DD</code></td><td>Inclusive local start date in <code>REPORTING_TIMEZONE</code>. Defaults to <code>to - 6 days</code>.</td></tr>
-        <tr><td><code>to</code></td><td><code>YYYY-MM-DD</code></td><td>Inclusive local end date in <code>REPORTING_TIMEZONE</code>. Defaults to today.</td></tr>
+        <tr><td><code>from</code></td><td><code>YYYY-MM-DD</code></td><td>Inclusive local start date in the active timezone (<code>tz</code> or <code>REPORTING_TIMEZONE</code>). Defaults to <code>to - 6 days</code>.</td></tr>
+        <tr><td><code>to</code></td><td><code>YYYY-MM-DD</code></td><td>Inclusive local end date in the active timezone (<code>tz</code> or <code>REPORTING_TIMEZONE</code>). Defaults to today.</td></tr>
         <tr><td><code>developer_ids</code></td><td>Comma-separated UUIDs</td><td>Omitted selects all active developers. An empty string (<code>developer_ids=</code>) selects zero developers and yields zero totals.</td></tr>
         <tr><td><code>project_ids</code></td><td>Comma-separated UUIDs</td><td>Omitted selects all active projects. An empty string (<code>project_ids=</code>) selects zero projects and yields zero totals.</td></tr>
+        <tr><td><code>tz</code></td><td>IANA timezone</td><td>Optional per-request IANA timezone (for example, <code>Asia/Kuala_Lumpur</code>, <code>America/New_York</code>, or <code>UTC</code>). Defaults to server <code>REPORTING_TIMEZONE</code>; invalid values return HTTP <code>422</code> (<code>invalid_timezone</code>).</td></tr>
       </tbody>
     </table>
   </div>
@@ -598,7 +599,7 @@ svg text { font-family: var(--font); fill: var(--text); }
           <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/summary</code></td><td><span class="pill ok">User</span></td><td>Return overall KPI totals (<code>added</code>, <code>removed</code>, <code>total_lines</code>, <code>commits</code>, <code>active_projects</code>, <code>active_developers</code>), per-developer rollups with <code>contribution_percent</code>, per-project rollups, and <code>data_as_of</code>.</td></tr>
           <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/breakdown</code></td><td><span class="pill ok">User</span></td><td>Return the canonical <code>(project_id, developer_id)</code> matrix for stacked bar charts.</td></tr>
           <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/daily</code></td><td><span class="pill ok">User</span></td><td>Return daily stacked buckets (<code>?stack_by=developer|project</code>) with every date in <code>[from, to]</code> zero-filled and weekday labels (<code>Mon</code>–<code>Sun</code>).</td></tr>
-          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/time-distribution</code></td><td><span class="pill ok">User</span></td><td>Return zero-filled Monday-start weekday (<code>Mon</code>–<code>Sun</code>) and local hour-of-day (<code>00:00</code>–<code>23:00</code>) stacked buckets (<code>?stack_by=developer|project</code>) in <code>REPORTING_TIMEZONE</code>.</td></tr>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/time-distribution</code></td><td><span class="pill ok">User</span></td><td>Return zero-filled Monday-start weekday (<code>Mon</code>–<code>Sun</code>) and local hour-of-day (<code>00:00</code>–<code>23:00</code>) stacked buckets (<code>?stack_by=developer|project</code>) in the active timezone (<code>tz</code> or <code>REPORTING_TIMEZONE</code>).</td></tr>
         </tbody>
       </table>
     </div>

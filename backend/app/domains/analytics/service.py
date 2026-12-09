@@ -1,7 +1,7 @@
 """Analytics business logic computing summaries, matrices, and zero-filled daily trends."""
 
 import uuid
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -195,7 +195,7 @@ class AnalyticsService:
         proj_ids = await self._repo.resolve_active_project_ids(scope.project_ids)
         series_ids = dev_ids if stack_by == "developer" else proj_ids
 
-        buckets: dict[tuple, tuple[int, int, int]] = {}
+        buckets: dict[tuple[date, uuid.UUID], tuple[int, int, int]] = {}
         if dev_ids and proj_ids:
             predicates = build_commit_predicates(
                 scope,
@@ -203,7 +203,23 @@ class AnalyticsService:
                 effective_developer_ids=dev_ids,
                 effective_project_ids=proj_ids,
             )
-            buckets = await self._repo.aggregate_daily(predicates, stack_by=stack_by)
+            if scope.timezone_name == self._settings.reporting_timezone:
+                buckets = await self._repo.aggregate_daily(predicates, stack_by=stack_by)
+            else:
+                facts = await self._repo.list_commit_time_facts(predicates, stack_by=stack_by)
+                tz = scope.timezone
+                daily_acc: dict[tuple[date, uuid.UUID], list[int]] = {}
+                for committed_at, entity_id, additions, deletions in facts:
+                    local_day = committed_at.astimezone(tz).date()
+                    key = (local_day, entity_id)
+                    counts = daily_acc.get(key)
+                    if counts is None:
+                        daily_acc[key] = [additions, deletions, 1]
+                    else:
+                        counts[0] += additions
+                        counts[1] += deletions
+                        counts[2] += 1
+                buckets = {k: (v[0], v[1], v[2]) for k, v in daily_acc.items()}
 
         days: list[DailyBucketItem] = []
         for day in all_dates:
@@ -285,7 +301,7 @@ class AnalyticsService:
                 effective_project_ids=proj_ids,
             )
             facts = await self._repo.list_commit_time_facts(predicates, stack_by=stack_by)
-            tz = self._settings.timezone
+            tz = scope.timezone
             # Convert UTC timestamps in Python via ZoneInfo so SQLite and PostgreSQL
             # produce identical IANA-timezone weekday and hour buckets.
             for committed_at, entity_id, additions, deletions in facts:

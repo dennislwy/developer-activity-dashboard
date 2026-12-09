@@ -127,12 +127,12 @@ class CommitService:
     ) -> str:
         """Generate a CSV export containing all commits matching filters and search."""
         if scope.is_explicitly_empty:
-            return render_commits_csv([], tz=self._settings.timezone)
+            return render_commits_csv([], tz=scope.timezone)
 
         dev_ids = await self._analytics_repo.resolve_active_developer_ids(scope.developer_ids)
         proj_ids = await self._analytics_repo.resolve_active_project_ids(scope.project_ids)
         if not dev_ids or not proj_ids:
-            return render_commits_csv([], tz=self._settings.timezone)
+            return render_commits_csv([], tz=scope.timezone)
 
         predicates = build_commit_predicates(
             scope,
@@ -146,4 +146,4 @@ class CommitService:
             sort_by=sort_by,
             sort_dir=sort_dir,
         )
-        return render_commits_csv(rows, tz=self._settings.timezone)
+        return render_commits_csv(rows, tz=scope.timezone)

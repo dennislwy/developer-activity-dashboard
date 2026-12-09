@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildReportFilterParams } from "@/context/FilterContext";
 import { buildQueryString } from "@/lib/api";
+import { getBrowserTimeZone } from "@/lib/utils";
 
 describe("report filter query parameter serialization", () => {
   const allDevs = ["dev-1", "dev-2", "dev-3"];
@@ -65,5 +66,23 @@ describe("report filter query parameter serialization", () => {
 
     expect(params.project_ids).toBe("proj-locked");
     expect(params.developer_ids).toBe("");
+  });
+
+  it("serializes optional browser IANA timezone when provided", () => {
+    const params = buildReportFilterParams({
+      from: "2026-11-26",
+      to: "2026-12-02",
+      selectedDeveloperIds: null,
+      selectedProjectIds: null,
+      allDeveloperIds: allDevs,
+      allProjectIds: allProjects,
+      tz: "America/New_York",
+    });
+
+    expect(params.tz).toBe("America/New_York");
+    expect(buildQueryString({ ...params })).toBe(
+      "?from=2026-11-26&to=2026-12-02&tz=America%2FNew_York",
+    );
+    expect(getBrowserTimeZone().length).toBeGreaterThan(0);
   });
 });

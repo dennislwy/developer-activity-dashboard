@@ -52,6 +52,7 @@ export function useCommits(
           to: params.to,
           developer_ids: params.developer_ids,
           project_ids: params.project_ids,
+          tz: params.tz,
           q: params.q?.trim() ? params.q.trim() : undefined,
           page: params.page ?? 1,
           page_size: params.page_size ?? 12,

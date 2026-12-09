@@ -80,15 +80,32 @@ export function avatarTint(color: string, explicitBg?: string | null): string {
 }
 
 /**
+ * Detects the browser's current IANA timezone identifier (for example, `Asia/Kuala_Lumpur` or `UTC`).
+ *
+ * @returns Resolved IANA timezone name, falling back to `UTC` if unavailable.
+ */
+export function getBrowserTimeZone(): string {
+  try {
+    const resolved = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (resolved && resolved.trim()) {
+      return resolved;
+    }
+  } catch {
+    // Fall back to UTC when browser Intl timezone detection is unavailable.
+  }
+  return "UTC";
+}
+
+/**
  * Formats an ISO UTC timestamp in the target IANA timezone into readable date and time parts.
  *
  * @param iso - ISO-8601 UTC timestamp string, or `null`/`undefined` when absent.
- * @param timeZone - IANA reporting timezone (defaults to `Asia/Kuala_Lumpur`).
+ * @param timeZone - IANA timezone identifier (defaults to the user's browser timezone).
  * @returns Formatted `date` (`fullDate` alias), `shortDate`, `fullDate`, and 24-hour `time` strings.
  */
 export function formatTimestampParts(
   iso: string | null | undefined,
-  timeZone = "Asia/Kuala_Lumpur",
+  timeZone = getBrowserTimeZone(),
 ): { date: string; shortDate: string; fullDate: string; time: string } {
   if (!iso) {
     return { date: "—", shortDate: "—", fullDate: "—", time: "" };

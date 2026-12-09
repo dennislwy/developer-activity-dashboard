@@ -336,3 +336,70 @@ async def test_analytics_time_distribution_weekdays_and_hours(
     assert len(empty_body["hours"]) == 24
     assert all(w["total_lines"] == 0 and w["series"] == [] for w in empty_body["weekdays"])
     assert all(h["total_lines"] == 0 and h["series"] == [] for h in empty_body["hours"])
+
+
+async def test_dynamic_timezone_override_across_analytics_and_exports(
+    api_client: httpx.AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    seeded_users: dict[str, dict[str, str]],
+) -> None:
+    """Verify optional ?tz= overrides date boundaries, daily/weekday/hour buckets, and CSV times."""
+    async with session_factory() as session:
+        await _seed_analytics_fixture(session, test_settings)
+
+    headers = seeded_users["viewer"]
+
+    # Commit 'a' (16:00:00Z, 900 lines) is 2026-11-26 00:00 MYT, but 2026-11-25 11:00 EST.
+    # Commit 'c' (15:59:59Z, 1000 lines) is 2026-11-25 23:59 MYT, and 2026-11-25 10:59 EST.
+    # Querying 2026-11-25..2026-11-26 in America/New_York puts both commits (1900 lines)
+    # on 2026-11-25 and zero lines on 2026-11-26.
+    ny_params = {"from": "2026-11-25", "to": "2026-11-26", "tz": "America/New_York"}
+
+    summary_resp = await api_client.get(
+        "/api/v1/analytics/summary", headers=headers, params=ny_params
+    )
+    assert summary_resp.status_code == 200
+    summary = summary_resp.json()
+    assert summary["timezone"] == "America/New_York"
+    assert summary["totals"]["total_lines"] == 1900
+    assert summary["totals"]["commits"] == 2
+
+    daily_resp = await api_client.get(
+        "/api/v1/analytics/daily",
+        headers=headers,
+        params={**ny_params, "stack_by": "developer"},
+    )
+    assert daily_resp.status_code == 200
+    daily = daily_resp.json()
+    assert daily["timezone"] == "America/New_York"
+    assert [d["date"] for d in daily["days"]] == ["2026-11-25", "2026-11-26"]
+    assert [d["total_lines"] for d in daily["days"]] == [1900, 0]
+
+    td_resp = await api_client.get(
+        "/api/v1/analytics/time-distribution",
+        headers=headers,
+        params={**ny_params, "stack_by": "developer"},
+    )
+    assert td_resp.status_code == 200
+    td = td_resp.json()
+    assert td["timezone"] == "America/New_York"
+    # 2026-11-25 is Wednesday (index 2): 1000 lines at 10:59 EST and 900 lines at 11:00 EST.
+    assert [w["total_lines"] for w in td["weekdays"]] == [0, 0, 1900, 0, 0, 0, 0]
+    assert td["hours"][10]["total_lines"] == 1000
+    assert td["hours"][11]["total_lines"] == 900
+    assert td["hours"][0]["total_lines"] == 0
+
+    csv_resp = await api_client.get("/api/v1/commits/export.csv", headers=headers, params=ny_params)
+    assert csv_resp.status_code == 200
+    assert "2026-11-25,11:00" in csv_resp.text
+    assert "2026-11-25,10:59" in csv_resp.text
+
+    # Invalid IANA timezone returns 422 with code 'invalid_timezone'.
+    bad_tz_resp = await api_client.get(
+        "/api/v1/analytics/summary",
+        headers=headers,
+        params={"from": "2026-11-25", "to": "2026-11-26", "tz": "Mars/Olympus"},
+    )
+    assert bad_tz_resp.status_code == 422
+    assert bad_tz_resp.json()["error"]["code"] == "invalid_timezone"

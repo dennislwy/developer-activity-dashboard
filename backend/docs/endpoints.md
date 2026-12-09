@@ -29,10 +29,11 @@ Used by `/analytics/summary`, `/analytics/breakdown`, `/analytics/daily`, `/anal
 
 | Parameter | Type | Description |
 | --- | --- | --- |
-| `from` | `YYYY-MM-DD` | Inclusive local start date in `REPORTING_TIMEZONE` (defaults to `to - 6 days`) |
-| `to` | `YYYY-MM-DD` | Inclusive local end date in `REPORTING_TIMEZONE` (defaults to today) |
+| `from` | `YYYY-MM-DD` | Inclusive local start date in the active timezone (`tz` or `REPORTING_TIMEZONE`, defaults to `to - 6 days`) |
+| `to` | `YYYY-MM-DD` | Inclusive local end date in the active timezone (`tz` or `REPORTING_TIMEZONE`, defaults to today) |
 | `developer_ids` | Comma-separated UUIDs | Omitted = all active developers. Empty (`developer_ids=`) = zero developers (zero totals) |
 | `project_ids` | Comma-separated UUIDs | Omitted = all active projects. Empty (`project_ids=`) = zero projects (zero totals) |
+| `tz` | IANA timezone | Optional per-request IANA timezone (e.g. `Asia/Kuala_Lumpur`, `America/New_York`, `UTC`). Defaults to server `REPORTING_TIMEZONE`; invalid values return `422` (`invalid_timezone`). |
 
 ---
 
@@ -119,7 +120,7 @@ All analytics endpoints query stored commits using the shared filter and qualifi
 | `GET` | `/api/v1/analytics/summary` | User | Overall KPI totals (`added`, `removed`, `total_lines`, `commits`, `active_projects`, `active_developers`), per-developer rollups with `contribution_percent`, per-project rollups, and `data_as_of`. |
 | `GET` | `/api/v1/analytics/breakdown` | User | Canonical `(project_id, developer_id)` matrix for categorical stacked bar charts. |
 | `GET` | `/api/v1/analytics/daily` | User | Daily stacked buckets (`?stack_by=developer\|project`) with every calendar date in `[from, to]` zero-filled and weekday labels (`Mon`–`Sun`). |
-| `GET` | `/api/v1/analytics/time-distribution` | User | Zero-filled Monday-start weekday (`Mon`–`Sun`) and local hour-of-day (`00:00`–`23:00`) stacked buckets (`?stack_by=developer\|project`) computed in `REPORTING_TIMEZONE`. |
+| `GET` | `/api/v1/analytics/time-distribution` | User | Zero-filled Monday-start weekday (`Mon`–`Sun`) and local hour-of-day (`00:00`–`23:00`) stacked buckets (`?stack_by=developer\|project`) computed in the active timezone (`tz` or `REPORTING_TIMEZONE`). |
 
 ---
 

@@ -70,6 +70,7 @@ def get_report_filter_scope(
     to_date: Annotated[date | None, Query(alias="to")] = None,
     developer_ids: Annotated[str | None, Query()] = None,
     project_ids: Annotated[str | None, Query()] = None,
+    tz: Annotated[str | None, Query(max_length=100)] = None,
 ) -> ReportFilterScope:
     """Parse shared reporting query parameters preserving omitted vs explicit empty lists."""
     return build_report_filter_scope(
@@ -78,6 +79,7 @@ def get_report_filter_scope(
         developer_ids_raw=developer_ids,
         project_ids_raw=project_ids,
         settings=settings,
+        tz_raw=tz,
     )
 
 

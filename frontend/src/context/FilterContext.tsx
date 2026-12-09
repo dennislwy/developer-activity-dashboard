@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { getTodayIsoDate, shiftIsoDate, type DateRange } from "@/lib/dates";
+import { getBrowserTimeZone } from "@/lib/utils";
 
 /**
  * Query parameter map shared by analytics, commits, and CSV export requests.
@@ -20,6 +21,8 @@ export interface ReportFilterParams {
   developer_ids?: string;
   /** Comma-separated project UUIDs, `""` for zero selected, or `undefined` for all. */
   project_ids?: string;
+  /** Optional IANA timezone sent to the backend for date boundaries and local buckets. */
+  tz?: string;
 }
 
 /**
@@ -42,6 +45,8 @@ export interface BuildReportFilterParamsInput {
   fixedDeveloperId?: string;
   /** Optional locked project UUID used on the Project detail route. */
   fixedProjectId?: string;
+  /** Optional IANA timezone identifier forwarded to the API. */
+  tz?: string;
 }
 
 /**
@@ -65,6 +70,7 @@ export function buildReportFilterParams(
     allProjectIds,
     fixedDeveloperId,
     fixedProjectId,
+    tz,
   } = input;
 
   let developerParam: string | undefined;
@@ -102,6 +108,7 @@ export function buildReportFilterParams(
     to,
     developer_ids: developerParam,
     project_ids: projectParam,
+    ...(tz ? { tz } : {}),
   };
 }
 
@@ -113,6 +120,8 @@ export interface FilterContextValue {
   from: string;
   /** Inclusive end date (`YYYY-MM-DD`). */
   to: string;
+  /** Active browser IANA timezone forwarded to reporting endpoints. */
+  timezone: string;
   /** Explicit developer selection, or `null` when all active developers are included. */
   selectedDeveloperIds: string[] | null;
   /** Explicit project selection, or `null` when all active projects are included. */
@@ -163,6 +172,7 @@ export interface FilterProviderProps {
  * @returns Context provider for global report filters.
  */
 export function FilterProvider({ children }: FilterProviderProps) {
+  const timezone = useMemo(() => getBrowserTimeZone(), []);
   const [range, setRange] = useState<DateRange>(() => createDefaultRange());
   const [selectedDeveloperIds, setSelectedDeveloperIds] = useState<string[] | null>(null);
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[] | null>(null);
@@ -215,14 +225,16 @@ export function FilterProvider({ children }: FilterProviderProps) {
         allProjectIds: options.allProjectIds,
         fixedDeveloperId: options.fixedDeveloperId,
         fixedProjectId: options.fixedProjectId,
+        tz: timezone,
       }),
-    [range.from, range.to, selectedDeveloperIds, selectedProjectIds],
+    [range.from, range.to, selectedDeveloperIds, selectedProjectIds, timezone],
   );
 
   const value = useMemo<FilterContextValue>(
     () => ({
       from: range.from,
       to: range.to,
+      timezone,
       selectedDeveloperIds,
       selectedProjectIds,
       setDateRange,
@@ -236,6 +248,7 @@ export function FilterProvider({ children }: FilterProviderProps) {
     [
       range.from,
       range.to,
+      timezone,
       selectedDeveloperIds,
       selectedProjectIds,
       setDateRange,

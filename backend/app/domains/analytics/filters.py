@@ -4,6 +4,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import ColumnElement, or_
 
@@ -23,6 +24,11 @@ class ReportFilterScope:
     developer_ids: list[uuid.UUID] | None
     project_ids: list[uuid.UUID] | None
     timezone_name: str
+
+    @property
+    def timezone(self) -> ZoneInfo:
+        """Return the resolved IANA ZoneInfo instance for this report scope."""
+        return ZoneInfo(self.timezone_name)
 
     @property
     def is_explicitly_empty(self) -> bool:
@@ -70,6 +76,35 @@ def parse_uuid_list_param(raw: str | None, *, field_name: str) -> list[uuid.UUID
     return parsed
 
 
+def resolve_report_timezone(
+    tz_raw: str | None,
+    settings: Settings,
+) -> tuple[str, ZoneInfo]:
+    """Resolve an optional caller-supplied IANA timezone with server default fallback.
+
+    Args:
+        tz_raw: Optional IANA timezone name (for example, `Asia/Kuala_Lumpur` or `UTC`).
+        settings: Application settings providing the fallback `reporting_timezone`.
+
+    Returns:
+        Tuple of `(timezone_name, ZoneInfo)`.
+
+    Raises:
+        ValidationAppError: If `tz_raw` is not a valid IANA timezone identifier.
+    """
+    if tz_raw is None or tz_raw.strip() == "":
+        return settings.reporting_timezone, settings.timezone
+
+    candidate = tz_raw.strip()
+    try:
+        return candidate, ZoneInfo(candidate)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValidationAppError(
+            f"Invalid IANA timezone in 'tz': {candidate}",
+            code="invalid_timezone",
+        ) from exc
+
+
 def build_report_filter_scope(
     *,
     from_date: date | None,
@@ -77,12 +112,13 @@ def build_report_filter_scope(
     developer_ids_raw: str | None,
     project_ids_raw: str | None,
     settings: Settings,
+    tz_raw: str | None = None,
 ) -> ReportFilterScope:
     """Validate and construct a ReportFilterScope with half-open UTC boundaries.
 
     Defaults to the last 7 inclusive local days when dates are omitted.
     """
-    tz = settings.timezone
+    timezone_name, tz = resolve_report_timezone(tz_raw, settings)
     today_local = datetime.now(tz).date()
 
     resolved_to = to_date or today_local
@@ -112,7 +148,7 @@ def build_report_filter_scope(
         end_utc=end_local.astimezone(UTC),
         developer_ids=parse_uuid_list_param(developer_ids_raw, field_name="developer_ids"),
         project_ids=parse_uuid_list_param(project_ids_raw, field_name="project_ids"),
-        timezone_name=settings.reporting_timezone,
+        timezone_name=timezone_name,
     )
 
 
