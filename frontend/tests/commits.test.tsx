@@ -205,4 +205,120 @@ describe("CommitsPage sortable Commit log", () => {
     expect(commitRequests.at(-1)?.searchParams.get("sort_by")).toBe("commit");
     expect(commitRequests.at(-1)?.searchParams.get("sort_dir")).toBe("asc");
   });
+
+  it("supports debounced search in Recent commits on ProjectDetailPage", async () => {
+    const user = userEvent.setup();
+    storeToken("viewer-jwt", true);
+
+    const commitRequests: URL[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const rawUrl =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const parsed = new URL(rawUrl, "http://127.0.0.1:5173");
+
+      if (parsed.pathname.endsWith("/me")) {
+        return mockJson({
+          id: "viewer-1",
+          email: "viewer@acme.com",
+          username: "viewer",
+          display_name: "Viewer User",
+          role: "viewer",
+          is_active: true,
+        });
+      }
+      if (parsed.pathname.endsWith("/projects")) {
+        return mockJson({
+          items: [
+            {
+              id: "proj-1",
+              connection_id: "conn-1",
+              gitlab_project_id: 101,
+              name: "Core API",
+              repository_path: "acme/core-api",
+              description: null,
+              web_url: "https://gitlab.com/acme/core-api",
+              default_branch: "main",
+              color: "#4d15c9",
+              is_active: true,
+              created_at: "2026-11-01T00:00:00Z",
+              updated_at: "2026-12-01T00:00:00Z",
+            },
+          ],
+        });
+      }
+      if (parsed.pathname.endsWith("/developers")) {
+        return mockJson({ items: [] });
+      }
+      if (parsed.pathname.endsWith("/commits")) {
+        commitRequests.push(parsed);
+        const q = (parsed.searchParams.get("q") ?? "").toLowerCase();
+        const items = [
+          {
+            project_id: "proj-1",
+            developer_id: null,
+            sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            short_sha: "aaaaaaa",
+            title: "Fix auth token refresh",
+            committed_at: "2026-12-01T08:00:00Z",
+            added: 20,
+            removed: 5,
+            total_lines: 25,
+            branches: ["main"],
+            web_url: "https://gitlab.com/acme/core-api/-/commit/aaaaaaa",
+          },
+          {
+            project_id: "proj-1",
+            developer_id: null,
+            sha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            short_sha: "bbbbbbb",
+            title: "Add metrics endpoint",
+            committed_at: "2026-12-02T08:00:00Z",
+            added: 80,
+            removed: 10,
+            total_lines: 90,
+            branches: ["develop"],
+            web_url: "https://gitlab.com/acme/core-api/-/commit/bbbbbbb",
+          },
+        ].filter((c) => !q || c.title.toLowerCase().includes(q));
+        return mockJson({ items, page: 1, page_size: 12, total: items.length });
+      }
+      if (parsed.pathname.endsWith("/analytics/summary")) {
+        return mockJson({
+          from: "2026-11-26",
+          to: "2026-12-02",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: 100,
+            removed: 15,
+            total_lines: 115,
+            commits: 2,
+            active_projects: 1,
+            active_developers: 0,
+          },
+          developers: [],
+          projects: [],
+          data_as_of: "2026-12-02T09:00:00Z",
+        });
+      }
+      if (parsed.pathname.endsWith("/analytics/daily")) {
+        return mockJson({ stack_by: "developer", timezone: "Asia/Kuala_Lumpur", days: [] });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/projects/proj-1");
+
+    await waitFor(() => {
+      expect(screen.getByText("Fix auth token refresh")).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByRole("searchbox", { name: /Search commits/i }), "metrics");
+
+    await waitFor(() => {
+      expect(commitRequests.some((req) => req.searchParams.get("q") === "metrics")).toBe(true);
+    });
+    expect(screen.getByText("Add metrics endpoint")).toBeInTheDocument();
+    expect(screen.queryByText("Fix auth token refresh")).not.toBeInTheDocument();
+  });
 });

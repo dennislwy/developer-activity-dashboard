@@ -14,6 +14,7 @@ import {
   Search,
   Settings2,
   Trash2,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useProjects } from "@/hooks/useCatalog";
@@ -32,7 +33,12 @@ import {
 } from "@/hooks/useIntegrations";
 import { ApiError } from "@/lib/api";
 import { cn, formatTimestampParts } from "@/lib/utils";
-import type { GitLabConnection, GitLabDiscoveredProject } from "@/types/api";
+import type {
+  GitLabConnection,
+  GitLabDiscoveredProject,
+  ProjectSyncStatusItem,
+} from "@/types/api";
+import { SortableTableHead, type SortDirection } from "@/components/reports/SortableTableHead";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -59,6 +65,18 @@ const PROJECT_COLOR_PALETTE = [
 
 function pickProjectColor(gitlabProjectId: number): string {
   return PROJECT_COLOR_PALETTE[Math.abs(gitlabProjectId) % PROJECT_COLOR_PALETTE.length];
+}
+
+type TrackedRepoSortColumn = "repository" | "status" | "lastSynced" | "latestError";
+
+function getSyncHealthRank(item: ProjectSyncStatusItem): number {
+  const isFailed = item.latest_run_status === "failed" || Boolean(item.latest_error);
+  if (isFailed) return 0;
+  const runStatus = item.latest_run_status?.toLowerCase() ?? "";
+  if (runStatus === "running") return 1;
+  if (runStatus === "queued") return 2;
+  if (item.last_success_at) return 3;
+  return 4;
 }
 
 function statusBadgeStyle(status: string): { label: string; className: string } {
@@ -127,6 +145,9 @@ export function IntegrationsPage() {
   const connections = useMemo(() => connectionsQuery.data ?? [], [connectionsQuery.data]);
   const [selectedConnectionId, setSelectedConnectionId] = useState<string | null>(null);
   const [repoSearch, setRepoSearch] = useState("");
+  const [trackedSearch, setTrackedSearch] = useState("");
+  const [trackedSortColumn, setTrackedSortColumn] = useState<TrackedRepoSortColumn>("repository");
+  const [trackedSortDir, setTrackedSortDir] = useState<SortDirection>("asc");
   const [syncBanner, setSyncBanner] = useState<{
     tone: "success" | "error";
     text: string;
@@ -172,6 +193,54 @@ export function IntegrationsPage() {
         repo.repository_path.toLowerCase().includes(query),
     );
   }, [discoveredQuery.data, repoSearch]);
+
+  const syncItems = useMemo(() => syncStatusQuery.data ?? [], [syncStatusQuery.data]);
+
+  const filteredSyncItems = useMemo(() => {
+    const query = trackedSearch.trim().toLowerCase();
+    const filtered = query
+      ? syncItems.filter(
+          (item) =>
+            item.project_name.toLowerCase().includes(query) ||
+            item.repository_path.toLowerCase().includes(query) ||
+            (item.latest_error?.toLowerCase().includes(query) ?? false) ||
+            (item.latest_run_status?.toLowerCase().includes(query) ?? false),
+        )
+      : syncItems;
+
+    const factor = trackedSortDir === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      switch (trackedSortColumn) {
+        case "repository":
+          cmp = a.project_name.localeCompare(b.project_name);
+          break;
+        case "status":
+          cmp = getSyncHealthRank(a) - getSyncHealthRank(b);
+          break;
+        case "lastSynced": {
+          const aTime = a.last_success_at ? Date.parse(a.last_success_at) : -1;
+          const bTime = b.last_success_at ? Date.parse(b.last_success_at) : -1;
+          cmp = aTime - bTime;
+          break;
+        }
+        case "latestError": {
+          const aHasErr = Boolean(a.latest_error);
+          const bHasErr = Boolean(b.latest_error);
+          if (aHasErr !== bHasErr) {
+            cmp = aHasErr ? 1 : -1;
+          } else {
+            cmp = (a.latest_error ?? "").localeCompare(b.latest_error ?? "");
+          }
+          break;
+        }
+      }
+      if (cmp !== 0) {
+        return cmp * factor;
+      }
+      return a.project_name.localeCompare(b.project_name);
+    });
+  }, [syncItems, trackedSearch, trackedSortColumn, trackedSortDir]);
 
   if (!isAdmin) {
     return <Navigate to="/dashboard" replace />;
@@ -350,7 +419,14 @@ export function IntegrationsPage() {
     }
   }
 
-  const syncItems = syncStatusQuery.data ?? [];
+  function handleTrackedSort(column: TrackedRepoSortColumn) {
+    if (trackedSortColumn === column) {
+      setTrackedSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setTrackedSortColumn(column);
+      setTrackedSortDir(column === "repository" || column === "status" ? "asc" : "desc");
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -492,20 +568,48 @@ export function IntegrationsPage() {
               Latest watermark and background sync status per tracked repository
             </p>
           </div>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setActionNotice(null);
-              setActiveTab("repositories");
-              setGitlabModalOpen(true);
-            }}
-            className="gap-1.5"
-          >
-            <FolderGit2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Manage repositories
-          </Button>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative w-full sm:w-[260px]">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#777886]"
+                aria-hidden="true"
+              />
+              <Input
+                type="search"
+                aria-label="Search tracked repositories"
+                placeholder="Search repository, path, or error…"
+                value={trackedSearch}
+                onChange={(e) => setTrackedSearch(e.target.value)}
+                className="h-9 pr-9 pl-9 text-xs"
+              />
+              {trackedSearch && (
+                <button
+                  type="button"
+                  aria-label="Clear tracked repository search"
+                  onClick={() => setTrackedSearch("")}
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-[#777886] hover:bg-[#f2f3ff] hover:text-[#4d15c9]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setActionNotice(null);
+                setActiveTab("repositories");
+                setGitlabModalOpen(true);
+              }}
+              className="h-9 gap-1.5"
+            >
+              <FolderGit2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Manage repositories
+            </Button>
+          </div>
         </div>
 
         {syncStatusQuery.isLoading ? (
@@ -518,20 +622,56 @@ export function IntegrationsPage() {
           <div className="px-6 py-12 text-center text-sm text-[#5e5f6a]">
             No repositories are tracked yet. Configure GitLab to discover and track repositories.
           </div>
+        ) : filteredSyncItems.length === 0 ? (
+          <div className="px-6 py-12 text-center text-sm text-[#5e5f6a]">
+            No tracked repositories match "{trackedSearch.trim()}".
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-[13px]">
               <thead>
                 <tr className="border-b border-[#eceef7] bg-[#f8f8fd] text-[11px] font-semibold tracking-[0.06em] text-[#777886] uppercase">
-                  <th className="py-3 pr-3 pl-5">Repository</th>
-                  <th className="px-3 py-3">Status</th>
-                  <th className="px-3 py-3">Last synced</th>
-                  <th className="px-3 py-3">Latest error</th>
+                  <SortableTableHead
+                    column="repository"
+                    label="Repository"
+                    activeColumn={trackedSortColumn}
+                    direction={trackedSortDir}
+                    onSort={handleTrackedSort}
+                    align="left"
+                    className="py-3 pr-3 pl-5"
+                  />
+                  <SortableTableHead
+                    column="status"
+                    label="Status"
+                    activeColumn={trackedSortColumn}
+                    direction={trackedSortDir}
+                    onSort={handleTrackedSort}
+                    align="left"
+                    className="px-3 py-3"
+                  />
+                  <SortableTableHead
+                    column="lastSynced"
+                    label="Last synced"
+                    activeColumn={trackedSortColumn}
+                    direction={trackedSortDir}
+                    onSort={handleTrackedSort}
+                    align="left"
+                    className="px-3 py-3"
+                  />
+                  <SortableTableHead
+                    column="latestError"
+                    label="Latest error"
+                    activeColumn={trackedSortColumn}
+                    direction={trackedSortDir}
+                    onSort={handleTrackedSort}
+                    align="left"
+                    className="px-3 py-3"
+                  />
                   <th className="py-3 pr-5 pl-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#f0f1f8]">
-                {syncItems.map((item) => {
+                {filteredSyncItems.map((item) => {
                   const lastTs = formatTimestampParts(item.last_success_at);
                   const isFailed =
                     item.latest_run_status === "failed" || Boolean(item.latest_error);

@@ -123,17 +123,23 @@ export function ProjectsPage() {
       );
   }, [projects, selectedProjectIds, isAdmin, showInactive, summaryQuery.data]);
 
+  const projectCardRows = useMemo(
+    () => projectRows.filter((row) => row.commits > 0),
+    [projectRows],
+  );
+
   const comparisonRows = useMemo(() => {
+    const visibleRows = projectRows.filter((row) => row.commits > 0 || !row.project.is_active);
     const query = tableSearch.trim().toLowerCase();
     const filtered = query
-      ? projectRows.filter(
+      ? visibleRows.filter(
           (row) =>
             row.project.name.toLowerCase().includes(query) ||
             row.project.repository_path.toLowerCase().includes(query) ||
             row.project.default_branch.toLowerCase().includes(query) ||
             (row.project.description?.toLowerCase().includes(query) ?? false),
         )
-      : projectRows;
+      : visibleRows;
 
     const directionFactor = sortDirection === "asc" ? 1 : -1;
     return [...filtered].sort((a, b) => {
@@ -316,7 +322,7 @@ export function ProjectsPage() {
       <KpiGrid totals={summaryQuery.data?.totals} isLoading={summaryQuery.isLoading} />
 
       <section aria-label="Tracked projects">
-        {projectsQuery.isLoading ? (
+        {projectsQuery.isLoading || summaryQuery.isLoading ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {Array.from({ length: 6 }, (_, idx) => (
               <div key={idx} className="surface-card p-5">
@@ -326,13 +332,15 @@ export function ProjectsPage() {
               </div>
             ))}
           </div>
-        ) : projectRows.length === 0 ? (
+        ) : projectCardRows.length === 0 ? (
           <div className="surface-card px-6 py-14 text-center text-sm text-[#5e5f6a]">
-            No projects match the current filter selection.
+            {projectRows.length === 0
+              ? "No projects match the current filter selection."
+              : "No projects recorded commits in the selected range."}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {projectRows.map((row) => {
+            {projectCardRows.map((row) => {
               const lastTs = row.lastActivityAt ? formatTimestampParts(row.lastActivityAt) : null;
               const isToggling = togglingId === row.project.id;
               return (
@@ -501,11 +509,19 @@ export function ProjectsPage() {
           </div>
         </div>
 
-        {comparisonRows.length === 0 ? (
+        {projectsQuery.isLoading || summaryQuery.isLoading ? (
+          <div className="space-y-2.5 p-5">
+            {Array.from({ length: 4 }, (_, idx) => (
+              <Skeleton key={idx} className="h-10 w-full rounded-lg" />
+            ))}
+          </div>
+        ) : comparisonRows.length === 0 ? (
           <div className="px-6 py-10 text-center text-sm text-[#5e5f6a]">
             {tableSearch.trim()
               ? `No projects match "${tableSearch.trim()}".`
-              : "No projects to compare."}
+              : projectRows.length === 0
+                ? "No projects to compare."
+                : "No projects recorded commits in the selected range."}
           </div>
         ) : (
           <>

@@ -170,4 +170,100 @@ describe("IntegrationsPage", () => {
       expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
     });
   });
+
+  it("supports searching and sorting Tracked repositories & sync health columns", async () => {
+    const user = userEvent.setup();
+    storeToken("admin-jwt", true);
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/me")) {
+        return mockJson({
+          id: "admin-1",
+          email: "admin@acme.local",
+          username: "admin",
+          display_name: "Admin User",
+          role: "admin",
+          is_active: true,
+        });
+      }
+      if (url.endsWith("/integrations/providers")) {
+        return mockJson({ items: [] });
+      }
+      if (url.endsWith("/integrations/gitlab")) {
+        return mockJson({ items: [] });
+      }
+      if (url.includes("/sync/status")) {
+        return mockJson({
+          items: [
+            {
+              project_id: "proj-a",
+              project_name: "Alpha API",
+              repository_path: "acme/alpha-api",
+              last_success_at: "2026-12-01T08:00:00Z",
+              watermark_at: "2026-12-01T07:55:00Z",
+              latest_run_id: "run-a",
+              latest_run_status: "succeeded",
+              latest_run_finished_at: "2026-12-01T08:00:00Z",
+              latest_error: null,
+            },
+            {
+              project_id: "proj-b",
+              project_name: "Beta Worker",
+              repository_path: "acme/beta-worker",
+              last_success_at: "2026-12-05T10:00:00Z",
+              watermark_at: "2026-12-05T09:55:00Z",
+              latest_run_id: "run-b",
+              latest_run_status: "succeeded",
+              latest_run_finished_at: "2026-12-05T10:00:00Z",
+              latest_error: null,
+            },
+            {
+              project_id: "proj-c",
+              project_name: "Gamma Sync",
+              repository_path: "acme/gamma-sync",
+              last_success_at: null,
+              watermark_at: null,
+              latest_run_id: "run-c",
+              latest_run_status: "failed",
+              latest_run_finished_at: "2026-12-04T10:00:00Z",
+              latest_error: "GitLab HTTP 429",
+            },
+          ],
+        });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/integrations");
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("row")).toHaveLength(4);
+    });
+
+    const getFirstRowText = () => screen.getAllByRole("row")[1]?.textContent ?? "";
+
+    // Default sort is Repository asc -> Alpha API is first.
+    expect(getFirstRowText()).toContain("Alpha API");
+
+    // Sort by Status -> Failed (Gamma Sync) moves first.
+    await user.click(screen.getByRole("button", { name: /^Status$/i }));
+    expect(getFirstRowText()).toContain("Gamma Sync");
+
+    // Sort by Last synced desc -> Beta Worker (5 Dec) moves first.
+    await user.click(screen.getByRole("button", { name: /^Last synced$/i }));
+    expect(getFirstRowText()).toContain("Beta Worker");
+
+    // Sort by Latest error desc -> Gamma Sync moves first.
+    await user.click(screen.getByRole("button", { name: /^Latest error$/i }));
+    expect(getFirstRowText()).toContain("Gamma Sync");
+
+    // Search filters down to Beta Worker only.
+    await user.type(
+      screen.getByRole("searchbox", { name: /Search tracked repositories/i }),
+      "beta-worker",
+    );
+    expect(screen.getAllByRole("row")).toHaveLength(2);
+    expect(getFirstRowText()).toContain("Beta Worker");
+  });
 });

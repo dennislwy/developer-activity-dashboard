@@ -2,6 +2,8 @@
  * Identifier for one of the Monday-based date range presets.
  */
 export type DatePresetId =
+  | "today"
+  | "yesterday"
   | "last7"
   | "last14"
   | "last30"
@@ -9,7 +11,8 @@ export type DatePresetId =
   | "this-month"
   | "this-year"
   | "last-week"
-  | "last-month";
+  | "last-month"
+  | "last-year";
 
 /**
  * Inclusive calendar date range represented as ISO `YYYY-MM-DD` strings.
@@ -109,10 +112,12 @@ export function getMondayOfWeek(iso: string): string {
  * @returns Ordered list of date presets matching the calendar UI.
  */
 export function buildDatePresets(todayIso: string): DatePreset[] {
+  const yesterdayIso = shiftIsoDate(todayIso, -1);
   const thisWeekStart = getMondayOfWeek(todayIso);
   const thisMonthStart = `${todayIso.slice(0, 7)}-01`;
   const thisYearStart = `${todayIso.slice(0, 4)}-01-01`;
   const todayUtc = parseIsoDateUtc(todayIso);
+  const prevYear = todayUtc.getUTCFullYear() - 1;
   const lastMonthStart = new Date(
     Date.UTC(todayUtc.getUTCFullYear(), todayUtc.getUTCMonth() - 1, 1),
   )
@@ -121,6 +126,8 @@ export function buildDatePresets(todayIso: string): DatePreset[] {
   const lastMonthEnd = shiftIsoDate(thisMonthStart, -1);
 
   return [
+    { id: "today", label: "Today", from: todayIso, to: todayIso },
+    { id: "yesterday", label: "Yesterday", from: yesterdayIso, to: yesterdayIso },
     { id: "last7", label: "Last 7 days", from: shiftIsoDate(todayIso, -6), to: todayIso },
     { id: "last14", label: "Last 14 days", from: shiftIsoDate(todayIso, -13), to: todayIso },
     { id: "last30", label: "Last 30 days", from: shiftIsoDate(todayIso, -29), to: todayIso },
@@ -134,6 +141,7 @@ export function buildDatePresets(todayIso: string): DatePreset[] {
       to: shiftIsoDate(thisWeekStart, -1),
     },
     { id: "last-month", label: "Last month", from: lastMonthStart, to: lastMonthEnd },
+    { id: "last-year", label: "Last year", from: `${prevYear}-01-01`, to: `${prevYear}-12-31` },
   ];
 }
 

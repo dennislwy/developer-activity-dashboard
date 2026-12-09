@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Mail } from "lucide-react";
+import { ArrowLeft, Mail, Search, X } from "lucide-react";
 import { useFilters } from "@/context/FilterContext";
 import { useDevelopers, useProjects } from "@/hooks/useCatalog";
 import { useAnalyticsDaily, useAnalyticsSummary } from "@/hooks/useAnalytics";
@@ -19,6 +19,7 @@ import { CommitDetailModal } from "@/components/reports/CommitDetailModal";
 import { ExportCsvButton } from "@/components/reports/ExportCsvButton";
 import type { SortDirection } from "@/components/reports/SortableTableHead";
 import type { StackedSeriesMeta } from "@/components/charts/StackedCategoryChart";
+import { Input } from "@/components/ui/input";
 
 /**
  * Developer detail route locked to one engineer with daily project chart, project distribution, and commits.
@@ -38,10 +39,19 @@ export function DeveloperDetailPage() {
     [developers, developerId],
   );
 
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [page, setPage] = useState(1);
   const [sortBy, setSortBy] = useState<CommitSortColumn>("committed_at");
   const [sortDir, setSortDir] = useState<SortDirection>("desc");
   const [selectedCommit, setSelectedCommit] = useState<CommitListItem | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(searchInput.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
   const filterParams = useMemo(
     () =>
@@ -55,7 +65,15 @@ export function DeveloperDetailPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [filterParams.from, filterParams.to, filterParams.project_ids, developerId, sortBy, sortDir]);
+  }, [
+    filterParams.from,
+    filterParams.to,
+    filterParams.project_ids,
+    developerId,
+    debouncedQuery,
+    sortBy,
+    sortDir,
+  ]);
 
   function handleSortChange(column: CommitSortColumn) {
     if (sortBy === column) {
@@ -73,6 +91,7 @@ export function DeveloperDetailPage() {
   const commitsQuery = useCommits(
     {
       ...filterParams,
+      q: debouncedQuery || undefined,
       page,
       page_size: 12,
       sort_by: sortBy,
@@ -197,6 +216,7 @@ export function DeveloperDetailPage() {
             to: filterParams.to,
             developer_ids: filterParams.developer_ids,
             project_ids: filterParams.project_ids,
+            q: debouncedQuery || undefined,
           }}
           fallbackFilename={`${developer?.display_name ?? "developer"}-commits.csv`}
         />
@@ -233,13 +253,40 @@ export function DeveloperDetailPage() {
       </div>
 
       <section className="surface-card overflow-hidden">
-        <div className="border-b border-[#eceef7] px-5 py-4">
-          <h2 className="text-[16px] font-bold tracking-[-0.015em] text-[#191c21]">
-            Recent commits
-          </h2>
-          <p className="mt-0.5 text-xs text-[#5e5f6a]">
-            Click any commit row to inspect full metadata, branches, and GitLab link
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eceef7] px-5 py-4">
+          <div>
+            <h2 className="text-[16px] font-bold tracking-[-0.015em] text-[#191c21]">
+              Recent commits
+            </h2>
+            <p className="mt-0.5 text-xs text-[#5e5f6a]">
+              Search by commit message, SHA, branch, or project, or click any row for details
+            </p>
+          </div>
+
+          <div className="relative w-full sm:w-[320px]">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#777886]"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              aria-label="Search commits"
+              placeholder="Search commits, SHA, project, branch…"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              className="pr-9 pl-9"
+            />
+            {searchInput && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearchInput("")}
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-[#777886] hover:bg-[#f2f3ff] hover:text-[#4d15c9]"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
         <CommitTable
           commits={commitsQuery.data?.items ?? []}

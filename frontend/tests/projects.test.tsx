@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -176,8 +176,10 @@ describe("ProjectsPage lifecycle controls", () => {
       expect(screen.getByText(/Paused "Core Platform API"/i)).toBeInTheDocument();
     });
 
-    // Permanently delete Legacy Worker via confirmation dialog.
-    await user.click(screen.getByRole("button", { name: "Delete Legacy Worker" }));
+    // Permanently delete Legacy Worker via confirmation dialog (managed from comparison table since it has 0 commits).
+    const cardsSection = screen.getByRole("region", { name: "Tracked projects" });
+    expect(within(cardsSection).queryByText("Legacy Worker")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete row Legacy Worker" }));
     expect(screen.getByText(/Delete permanently/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Delete permanently/i }));
 
@@ -228,16 +230,26 @@ describe("ProjectsPage lifecycle controls", () => {
           to: "2026-12-02",
           timezone: "Asia/Kuala_Lumpur",
           totals: {
-            added: 0,
-            removed: 0,
-            total_lines: 0,
-            commits: 0,
+            added: 200,
+            removed: 50,
+            total_lines: 250,
+            commits: 3,
             active_projects: 1,
-            active_developers: 0,
+            active_developers: 1,
           },
           developers: [],
-          projects: [],
-          data_as_of: null,
+          projects: [
+            {
+              project_id: "proj-1",
+              added: 200,
+              removed: 50,
+              total_lines: 250,
+              commits: 3,
+              active_developers: 1,
+              last_activity_at: "2026-12-02T08:00:00Z",
+            },
+          ],
+          data_as_of: "2026-12-02T09:00:00Z",
         });
       }
       return mockJson({ items: [] });
@@ -346,5 +358,126 @@ describe("ProjectsPage lifecycle controls", () => {
     await user.type(screen.getByRole("searchbox", { name: /Search projects/i }), "service-14");
     expect(screen.getAllByRole("row")).toHaveLength(2);
     expect(getFirstTableRowText()).toContain("Service 14");
+  });
+
+  it("hides zero-commit active projects from cards and Project comparison while showing paused projects when enabled", async () => {
+    const user = userEvent.setup();
+    storeToken("admin-jwt", true);
+
+    const projects: Project[] = [
+      {
+        id: "proj-active",
+        connection_id: "conn-1",
+        gitlab_project_id: 201,
+        name: "Active Service",
+        repository_path: "acme/active-service",
+        description: "Has recent commits",
+        web_url: "https://gitlab.com/acme/active-service",
+        default_branch: "main",
+        color: "#4d15c9",
+        is_active: true,
+        created_at: "2026-11-01T00:00:00Z",
+        updated_at: "2026-12-01T00:00:00Z",
+      },
+      {
+        id: "proj-idle",
+        connection_id: "conn-1",
+        gitlab_project_id: 202,
+        name: "Idle Service",
+        repository_path: "acme/idle-service",
+        description: "No commits in range",
+        web_url: "https://gitlab.com/acme/idle-service",
+        default_branch: "main",
+        color: "#2f6fed",
+        is_active: true,
+        created_at: "2026-11-01T00:00:00Z",
+        updated_at: "2026-12-01T00:00:00Z",
+      },
+      {
+        id: "proj-paused",
+        connection_id: "conn-1",
+        gitlab_project_id: 203,
+        name: "Paused Service",
+        repository_path: "acme/paused-service",
+        description: "Paused repository with no commits in range",
+        web_url: "https://gitlab.com/acme/paused-service",
+        default_branch: "main",
+        color: "#0e6746",
+        is_active: false,
+        created_at: "2026-11-01T00:00:00Z",
+        updated_at: "2026-12-01T00:00:00Z",
+      },
+    ];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/me")) {
+        return mockJson({
+          id: "admin-1",
+          email: "admin@acme.com",
+          username: "admin",
+          display_name: "System Administrator",
+          role: "admin",
+          is_active: true,
+        });
+      }
+      if (url.includes("/projects")) {
+        const includeInactive = url.includes("include_inactive=true");
+        return mockJson({
+          items: includeInactive ? projects : projects.filter((p) => p.is_active),
+        });
+      }
+      if (url.includes("/analytics/summary")) {
+        return mockJson({
+          from: "2026-12-08",
+          to: "2026-12-08",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: 120,
+            removed: 30,
+            total_lines: 150,
+            commits: 5,
+            active_projects: 1,
+            active_developers: 1,
+          },
+          developers: [],
+          projects: [
+            {
+              project_id: "proj-active",
+              added: 120,
+              removed: 30,
+              total_lines: 150,
+              commits: 5,
+              active_developers: 1,
+              last_activity_at: "2026-12-08T08:00:00Z",
+            },
+          ],
+          data_as_of: "2026-12-08T09:00:00Z",
+        });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/projects");
+
+    const cardsSection = await screen.findByRole("region", { name: "Tracked projects" });
+    await waitFor(() => {
+      expect(within(cardsSection).getByText("Active Service")).toBeInTheDocument();
+    });
+
+    // Zero-commit active project is excluded from both cards and Project comparison.
+    expect(within(cardsSection).queryByText("Idle Service")).not.toBeInTheDocument();
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("Active Service")).toBeInTheDocument();
+    expect(within(table).queryByText("Idle Service")).not.toBeInTheDocument();
+    expect(within(table).queryByText("Paused Service")).not.toBeInTheDocument();
+
+    // Enabling "Show paused" exposes paused projects in Project comparison (still hidden from cards).
+    await user.click(screen.getByRole("button", { name: /Show paused/i }));
+    await waitFor(() => {
+      expect(within(screen.getByRole("table")).getByText("Paused Service")).toBeInTheDocument();
+    });
+    expect(within(cardsSection).queryByText("Paused Service")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("table")).queryByText("Idle Service")).not.toBeInTheDocument();
   });
 });

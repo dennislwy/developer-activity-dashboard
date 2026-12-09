@@ -16,9 +16,11 @@ describe("date utilities", () => {
     expect(getMondayOfWeek("2026-12-06")).toBe("2026-11-30");
   });
 
-  it("builds all eight Monday-based presets relative to reference today", () => {
+  it("builds all eleven Monday-based presets relative to reference today", () => {
     const presets = buildDatePresets("2026-12-02");
     expect(presets.map((p) => p.id)).toEqual([
+      "today",
+      "yesterday",
       "last7",
       "last14",
       "last30",
@@ -27,9 +29,12 @@ describe("date utilities", () => {
       "this-year",
       "last-week",
       "last-month",
+      "last-year",
     ]);
 
     const byId = Object.fromEntries(presets.map((p) => [p.id, p]));
+    expect(byId.today).toMatchObject({ from: "2026-12-02", to: "2026-12-02" });
+    expect(byId.yesterday).toMatchObject({ from: "2026-12-01", to: "2026-12-01" });
     expect(byId.last7).toMatchObject({ from: "2026-11-26", to: "2026-12-02" });
     expect(byId.last14).toMatchObject({ from: "2026-11-19", to: "2026-12-02" });
     expect(byId.last30).toMatchObject({ from: "2026-11-03", to: "2026-12-02" });
@@ -38,6 +43,7 @@ describe("date utilities", () => {
     expect(byId["this-year"]).toMatchObject({ from: "2026-01-01", to: "2026-12-02" });
     expect(byId["last-week"]).toMatchObject({ from: "2026-11-23", to: "2026-11-29" });
     expect(byId["last-month"]).toMatchObject({ from: "2026-11-01", to: "2026-11-30" });
+    expect(byId["last-year"]).toMatchObject({ from: "2025-01-01", to: "2025-12-31" });
   });
 
   it("builds a 42-cell Monday-start calendar grid", () => {
