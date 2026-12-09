@@ -1,39 +1,256 @@
+<div align="center">
+
 # Developer Activity Dashboard
 
-GitLab commit activity dashboard: a FastAPI backend with a sync worker ([backend/](backend/README.md)) and a React frontend ([frontend/](frontend/README.md)).
+**GitLab commit analytics dashboard with an async FastAPI backend, standalone sync worker, and React + TypeScript UI.**
 
-## Run with Docker
+[Features](#features) · [Architecture](#architecture) · [Quick Start](#quick-start-docker-compose) · [Local Development](#local-development) · [Configuration](#configuration) · [Documentation](#documentation)
 
-The root `docker-compose.yml` starts the API, the sync worker and the frontend.
+</div>
 
-1. Copy the environment file:
+---
 
-   ```sh
-   cp .env.example .env
+Developer Activity Dashboard ingests commit history and line-change statistics from GitLab repositories into a local SQLite or PostgreSQL database, maps Git author emails to developer profiles, and exposes interactive reporting views and CSV exports.
+
+## Features
+
+- **Activity analytics**: KPI summary cards (lines changed, added, removed, commits), stacked project and developer contribution charts, zero-filled daily activity timelines, and ranked contribution breakdowns.
+- **Persistent global filters**: Monday-start calendar date range picker (11 presets including `Last 7 days`, `Last 30 days`, `This week`, `This month`, `This year`) and multi-select Developer and Project filters shared across reporting views.
+- **Commit explorer & CSV export**: Server-side searchable, sortable, and paginated commit log with a full commit detail modal (SHA copy, branch tags, parent count, GitLab deep link) and formula-safe full-dataset CSV export.
+- **Standalone GitLab sync worker**: Scheduled polling and on-demand/backfill sync jobs via GitLab REST API v4, multi-branch ingestion, commit stat fallback, per-host rate limiting with backoff, and automatic secret redaction in logs and error records.
+- **Developer identity mapping**: Map multiple Git author emails to a single developer profile with automatic historical commit remapping and an admin view for unmapped authors.
+- **Administration & security**: Role-based access (`admin` and `viewer`) using Argon2id password hashing and HS256 JWT auth, Fernet-encrypted write-only GitLab access tokens, user management UI and CLI, and light/dark/system theme support.
+- **Dual-database portability**: Runs on SQLite (`aiosqlite`, WAL mode) by default or PostgreSQL (`asyncpg`) using one SQLAlchemy async codebase and one Alembic migration history.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser["Browser"] --> Frontend["Frontend<br/>React + Vite / Nginx"]
+    Frontend -- "/api/v1" --> API["Backend API<br/>FastAPI + Uvicorn"]
+    API --> DB[("SQLite / PostgreSQL")]
+    Worker["Sync Worker<br/>asyncio polling loop"] --> DB
+    Worker -- "REST API v4" --> GitLab["GitLab"]
+```
+
+| Layer | Technologies |
+| --- | --- |
+| **Frontend** | React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4, Radix UI / shadcn/ui, Recharts, TanStack Query v5, React Router v7 (`pnpm`) |
+| **Backend API** | Python 3.14 (`>=3.13`), FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2 (async), Alembic, Scalar OpenAPI (`uv`) |
+| **Sync Worker** | Standalone `asyncio` worker (`app.worker_main`), `httpx`, GitLab REST API v4 |
+| **Database** | SQLite (`aiosqlite`, default) or PostgreSQL 17 (`asyncpg`) |
+| **Security** | Argon2id (`pwdlib`), HS256 JWT (`pyjwt`), Fernet token encryption (`cryptography`) |
+| **Deployment** | Docker Compose (`nginx:1.27-alpine` reverse proxy + Python 3.14 slim runtime) |
+
+## Quick Start (Docker Compose)
+
+### Prerequisites
+
+- Docker and Docker Compose
+
+### 1. Configure environment variables
+
+Copy the root template and generate the required secrets:
+
+```sh
+cp .env.example .env
+```
+
+Generate keys for `JWT_SECRET_KEY` and `CREDENTIAL_ENCRYPTION_KEY`, and set `SEED_ADMIN_PASSWORD` in `.env`:
+
+```sh
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+> [!IMPORTANT]
+> Keep `CREDENTIAL_ENCRYPTION_KEY` backed up and unchanged. It encrypts stored GitLab personal access tokens; rotating or losing it makes existing saved tokens unreadable. In `APP_ENV=production`, the backend refuses to encrypt or decrypt credentials if this key is empty.
+
+### 2. Build and start the stack
+
+```sh
+docker compose up -d --build
+```
+
+### 3. Seed the initial admin account
+
+Create the admin account from `SEED_ADMIN_*` in `.env`:
+
+```sh
+docker compose run --rm api python -m app.db.seed --admin-only
+```
+
+> [!TIP]
+> Omit `--admin-only` to also load demo developers, projects, and 32 days of sample commits for exploring the UI before connecting GitLab.
+
+### 4. Open the application
+
+- **Dashboard**: <http://localhost:8080>
+- **Scalar API Reference** (host only): <http://localhost:8000/scalar>
+- **Swagger UI** (host only): <http://localhost:8000/docs>
+
+| Service | Purpose | Host Port |
+| --- | --- | --- |
+| `frontend` | Nginx serves the React bundle and proxies `/api` to `api` | `FRONTEND_PORT` (`8080`) |
+| `api` | Runs `alembic upgrade head`, then serves FastAPI | `127.0.0.1:${API_PORT}` (`8000`) |
+| `worker` | Runs the GitLab sync worker after `api` passes health checks | — |
+| `postgres` | Optional PostgreSQL 17 service (`--profile postgres`) | — |
+
+### Optional: Use PostgreSQL in Docker
+
+By default, `api` and `worker` share a SQLite database in the `backend_data` volume. To use PostgreSQL instead:
+
+1. In `.env`, uncomment the PostgreSQL `DATABASE_URL`:
+
+   ```dotenv
+   DATABASE_URL=postgresql+asyncpg://app_user:app_password@postgres:5432/developer_activity
    ```
 
-2. In `.env`, set `JWT_SECRET_KEY`, `CREDENTIAL_ENCRYPTION_KEY` and `SEED_ADMIN_PASSWORD`. The commands for the keys are in `.env.example`.
-3. Build and start the stack:
+2. Start the stack with the `postgres` profile:
 
    ```sh
-   docker compose up -d --build
+   docker compose --profile postgres up -d --build
    ```
 
-4. Create the admin user from the `SEED_ADMIN_*` values in `.env`:
+## Local Development
 
-   ```sh
-   docker compose run --rm api python -m app.db.seed --admin-only
+### Prerequisites
+
+- **Python 3.14** (see `backend/.python-version`; `pyproject.toml` supports `>=3.13`) and [uv](https://docs.astral.sh/uv/)
+- **Node.js 22+** (or 20+) and [pnpm](https://pnpm.io/)
+
+### Option A: All-in-one script (Windows PowerShell)
+
+1. Prepare the backend environment and seed data once:
+
+   ```powershell
+   Copy-Item backend\.env.example backend\.env
+   cd backend
+   uv sync
+   uv run alembic upgrade head
+   uv run python -m app.db.seed
+   cd ..
    ```
 
-   Without `--admin-only`, the seed script also adds demo developers, projects and commits.
+2. Start the backend API, GitLab sync worker, and Vite dev server together:
 
-5. Open <http://localhost:8080>. On the Docker host, the Scalar API docs are on <http://localhost:8000/scalar>.
+   ```powershell
+   .\start_all.ps1
+   ```
 
-| Service | Purpose | Host port |
-|---|---|---|
-| `frontend` | nginx serves the built app and forwards `/api` to `api` | `FRONTEND_PORT` (8080) |
-| `api` | Runs Alembic migrations, then the FastAPI app | `API_PORT` (8000), on `127.0.0.1` only |
-| `worker` | GitLab sync worker; starts after `api` is healthy | – |
-| `postgres` | Optional; only with `--profile postgres` | – |
+   Useful flags: `-Install` (run `uv sync` and `pnpm install`), `-Migrate` (run `alembic upgrade head`), `-NoReload`, `-Open`, `-BackendPort`, `-FrontendPort`. Press `Ctrl+C` to cleanly stop all three process trees.
 
-SQLite data is kept in the `backend_data` volume, which the API and the worker share. To use PostgreSQL, set `DATABASE_URL` to the postgres URL in `.env` and run `docker compose --profile postgres up -d --build`.
+### Option B: Run each service manually
+
+**Backend API & Sync Worker** (two terminals, from `backend/`):
+
+```sh
+cd backend
+cp .env.example .env
+uv sync
+uv run alembic upgrade head
+uv run python -m app.db.seed
+
+# Terminal 1 — API server (http://127.0.0.1:8000)
+uv run uvicorn app.main:app --reload --reload-dir app --port 8000
+
+# Terminal 2 — GitLab sync worker
+uv run python -m app.worker_main
+```
+
+**Frontend** (third terminal, from `frontend/`):
+
+```sh
+cd frontend
+pnpm install
+pnpm dev
+```
+
+Open <http://localhost:5173>. The Vite dev server proxies `/api/*` requests to `http://127.0.0.1:8000`.
+
+> [!NOTE]
+> The default seeded development credentials from `backend/.env.example` are username `acmeadmin` (`admin@acme.com`) and password `changeme123`. Manage additional accounts or reset passwords at any time with `uv run python -m app.cli --help` inside `backend/`.
+
+## Configuration
+
+- **Docker Compose**: Root [`.env.example`](.env.example) (copied to `.env`).
+- **Local backend**: [`backend/.env.example`](backend/.env.example) (copied to `backend/.env`), which lists all 29 backend settings and defaults.
+- **Frontend**: [`frontend/.env.example`](frontend/.env.example) (`VITE_API_BASE_URL`, defaults to `/api/v1`).
+
+| Variable | Default (`config.py`) | Description |
+| --- | --- | --- |
+| `APP_ENV` | `development` | `development`, `test`, or `production` (Docker defaults to `production`) |
+| `DATABASE_URL` | `sqlite+aiosqlite:///./data/app.db` | Async SQLAlchemy URL (`sqlite+aiosqlite://` or `postgresql+asyncpg://`) |
+| `JWT_SECRET_KEY` | *(dev placeholder)* | Signing secret for HS256 JWTs — **required in production** |
+| `CREDENTIAL_ENCRYPTION_KEY` | `""` | Fernet key for GitLab tokens — **required in production** |
+| `REPORTING_TIMEZONE` | `Asia/Kuala_Lumpur` | IANA timezone used to bucket commits into `report_date` |
+| `EXCLUDE_MERGE_COMMITS` | `true` | Exclude commits with `parent_count > 1` from reports |
+| `UNKNOWN_AUTHOR_POLICY` | `exclude` | `exclude` or `include_unknown` for commits without a mapped developer |
+| `MAX_REPORT_DAYS` | `366` | Maximum allowed reporting window length in days |
+| `SYNC_INTERVAL_SECONDS` | `900` | Interval between scheduled sync runs per active project |
+| `SYNC_INITIAL_BACKFILL_DAYS` | `90` | Initial lookback window on a project's first sync |
+| `GITLAB_SYNC_ALL_REFS` | `true` | Sync commits across all repository branches instead of default branch only |
+| `GITLAB_COLLECT_BRANCH_REFS` | `true` | Fetch and record branch names per commit |
+| `VITE_API_BASE_URL` | `/api/v1` | Frontend API base path (build arg in Docker, env var in Vite) |
+
+## Testing & Code Quality
+
+### Backend (`backend/`)
+
+```sh
+cd backend
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy app
+```
+
+To run the backend test suite against PostgreSQL as well as SQLite, set `TEST_POSTGRES_URL` to a reachable `postgresql+asyncpg://...` database before running `uv run pytest`.
+
+### Frontend (`frontend/`)
+
+```sh
+cd frontend
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build
+```
+
+## Project Structure
+
+```text
+developer-activity-dashboard/
+├── backend/                  # FastAPI API, domain services, Alembic migrations, sync worker
+│   ├── alembic/              # Database migration history
+│   ├── app/
+│   │   ├── api/v1/           # Versioned REST endpoints (/api/v1)
+│   │   ├── core/             # Config, JWT auth, Fernet encryption, redacting logs
+│   │   ├── db/               # Async engine/session, ORM registry, seed script
+│   │   ├── domains/          # analytics, auth, commits, developers, integrations, projects, sync
+│   │   ├── cli.py            # Admin CLI for user management
+│   │   ├── main.py           # FastAPI app entry point
+│   │   └── worker_main.py    # Standalone GitLab sync worker loop
+│   ├── docs/                 # Backend architecture, schema, and endpoint docs
+│   └── tests/                # Pytest async integration & migration tests
+├── frontend/                 # React + TypeScript + Vite SPA
+│   ├── src/
+│   │   ├── components/       # Charts, filters, layout, reports, Radix/shadcn UI primitives
+│   │   ├── context/          # Auth, global filter state, and theme contexts
+│   │   ├── hooks/            # TanStack Query hooks
+│   │   ├── pages/            # Dashboard, Projects, Developers, Commits, Integrations, Sync, Users
+│   │   └── lib/              # API client, date presets, formatting helpers
+│   ├── docs/                 # Frontend architecture documentation
+│   └── tests/                # Vitest + Testing Library suite
+├── docs/                     # Design handoff and UI prototype assets
+├── docker-compose.yml        # Full-stack container orchestration
+├── start_all.ps1             # Windows all-in-one local dev launcher
+└── .env.example              # Docker Compose environment template
+```
+
+## Documentation
+
+- **Subproject guides**: [`backend/README.md`](backend/README.md) · [`frontend/README.md`](frontend/README.md)
+- **Backend internals**: [`how-backend-works.md`](backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](backend/docs/how-sync-worker-works.md) · [`database.md`](backend/docs/database.md) · [`endpoints.md`](backend/docs/endpoints.md)
+- **Frontend internals**: [`how-frontend-works.md`](frontend/docs/how-frontend-works.md)
+- **Interactive API docs** (when API is running): `/scalar` (Scalar) and `/docs` (Swagger UI)
