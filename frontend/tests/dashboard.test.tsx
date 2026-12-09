@@ -233,9 +233,16 @@ describe("DashboardPage and role navigation", () => {
 
     await user.click(byRepoBtn);
     expect(byRepoBtn).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("heading", { name: "Repository breakdown" })).toBeInTheDocument();
+    const repoBreakdownHeading = screen.getByRole("heading", { name: "Repository breakdown" });
+    const linesChangedAfterToggle = screen.getByRole("heading", { name: "Lines changed" });
+    expect(
+      repoBreakdownHeading.compareDocumentPosition(linesChangedAfterToggle) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Developer contribution" })).not.toBeInTheDocument();
     expect(screen.getByText("acme/core-api")).toBeInTheDocument();
+    expect(screen.getByText("1 repo")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: /Search repository breakdown/i })).toBeInTheDocument();
     const linesLabel = screen.getByText("· 1,600 lines");
     const activeDevsStack = screen.getByLabelText("1 active developer");
     expect(
@@ -269,6 +276,163 @@ describe("DashboardPage and role navigation", () => {
     expect(screen.queryByRole("link", { name: /Integrations/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^Sync$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^Users$/i })).not.toBeInTheDocument();
+  });
+
+  it("paginates and searches full-width Repository breakdown above Lines changed with collapsed legend", async () => {
+    const user = userEvent.setup();
+    storeToken("test-jwt", true);
+
+    const manyProjects = Array.from({ length: 11 }, (_, idx) => {
+      const n = idx + 1;
+      return {
+        id: `proj-${n}`,
+        connection_id: "conn-1",
+        gitlab_project_id: 200 + n,
+        name: `Repo ${String(n).padStart(2, "0")}`,
+        repository_path: `acme/repo-${String(n).padStart(2, "0")}`,
+        description: null,
+        web_url: `https://gitlab.com/acme/repo-${n}`,
+        default_branch: "main",
+        color: "#2f6fed",
+        is_active: true,
+        created_at: "2026-11-01T00:00:00Z",
+        updated_at: "2026-12-01T00:00:00Z",
+      };
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/me")) {
+        return mockJson({
+          id: "user-1",
+          email: "admin@acme.local",
+          username: "admin",
+          display_name: "Admin User",
+          role: "admin",
+          is_active: true,
+        });
+      }
+      if (url.includes("/developers")) {
+        return mockJson({
+          items: [
+            {
+              id: "dev-1",
+              display_name: "Alice Tan",
+              initials: "AT",
+              role: "Staff Engineer",
+              color: "#4d15c9",
+              avatar_color: "#4d15c9",
+              is_active: true,
+              identities: [],
+            },
+          ],
+        });
+      }
+      if (url.includes("/projects")) {
+        return mockJson({ items: manyProjects });
+      }
+      if (url.includes("/analytics/summary")) {
+        const projectStats = manyProjects.map((p, idx) => {
+          const added = (11 - idx) * 100;
+          return {
+            project_id: p.id,
+            added,
+            removed: 20,
+            total_lines: added + 20,
+            commits: 2,
+            active_developers: 1,
+            last_activity_at: "2026-12-02T08:00:00Z",
+          };
+        });
+        const totalLines = projectStats.reduce((sum, item) => sum + item.total_lines, 0);
+        return mockJson({
+          from: "2026-11-26",
+          to: "2026-12-02",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: totalLines - 220,
+            removed: 220,
+            total_lines: totalLines,
+            commits: 22,
+            active_projects: 11,
+            active_developers: 1,
+          },
+          developers: [
+            {
+              developer_id: "dev-1",
+              added: totalLines - 220,
+              removed: 220,
+              total_lines: totalLines,
+              commits: 22,
+              active_projects: 11,
+              contribution_percent: 100,
+            },
+          ],
+          projects: projectStats,
+          data_as_of: "2026-12-02T09:00:00Z",
+        });
+      }
+      if (url.includes("/analytics/breakdown")) {
+        return mockJson({
+          items: manyProjects.map((p, idx) => {
+            const added = (11 - idx) * 100;
+            return {
+              project_id: p.id,
+              developer_id: "dev-1",
+              added,
+              removed: 20,
+              total_lines: added + 20,
+              commits: 2,
+            };
+          }),
+        });
+      }
+      if (url.includes("/analytics/daily")) {
+        return mockJson({ stack_by: "project", timezone: "Asia/Kuala_Lumpur", days: [] });
+      }
+      if (url.includes("/analytics/time-distribution")) {
+        return mockJson({
+          stack_by: "project",
+          timezone: "Asia/Kuala_Lumpur",
+          weekdays: [],
+          hours: [],
+        });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/dashboard");
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /By repository/i })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /By repository/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("11 repos")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Showing 1–9 of 11")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    expect(screen.getByText("acme/repo-01")).toBeInTheDocument();
+    expect(screen.queryByText("acme/repo-11")).not.toBeInTheDocument();
+
+    // Collapsible legend on Lines changed collapses beyond 10 series.
+    const expandLegendBtn = screen.getByRole("button", { name: "+1 more" });
+    await user.click(expandLegendBtn);
+    expect(screen.getByRole("button", { name: "Show less" })).toBeInTheDocument();
+
+    // Paginate to page 2.
+    await user.click(screen.getByRole("button", { name: /Next/i }));
+    expect(screen.getByText("Showing 10–11 of 11")).toBeInTheDocument();
+    expect(screen.getByText("acme/repo-11")).toBeInTheDocument();
+
+    // Filter with inline search resets to page 1 and narrows results.
+    const searchInput = screen.getByRole("searchbox", { name: /Search repository breakdown/i });
+    await user.type(searchInput, "repo-11");
+    expect(screen.getByText("1 repo")).toBeInTheDocument();
+    expect(screen.getByText("acme/repo-11")).toBeInTheDocument();
+    expect(screen.queryByText("Page 1 of 2")).not.toBeInTheDocument();
   });
 
   it("formats contribution percentages with 1 decimal place", () => {

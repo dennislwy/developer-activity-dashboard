@@ -296,33 +296,48 @@ export function DashboardPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-        <StackedCategoryChart
-          title="Lines changed"
-          subtitle={
-            stackBy === "project"
-              ? "Total lines added and removed per developer, stacked by repository"
-              : "Total lines added and removed per repository, stacked by developer"
-          }
-          rows={stackBy === "project" ? developerRows : projectRows}
-          series={activeActivitySeries}
-          isLoading={breakdownQuery.isLoading}
-          onCategoryClick={(entityId) =>
-            navigate(stackBy === "project" ? `/developers/${entityId}` : `/projects/${entityId}`)
-          }
-        />
+      {stackBy === "project" ? (
+        <div className="space-y-5">
+          <ContributionList
+            title="Repository breakdown"
+            subtitle="Ranked share of total lines changed across selected repositories"
+            items={contributionItems}
+            isLoading={summaryQuery.isLoading}
+            layout="grid"
+            searchable
+            searchPlaceholder="Search repositories…"
+            pageSize={9}
+            itemLabel={{ singular: "repo", plural: "repos" }}
+          />
 
-        <ContributionList
-          title={stackBy === "project" ? "Repository breakdown" : "Developer contribution"}
-          subtitle={
-            stackBy === "project"
-              ? "Ranked share of total lines changed across selected repositories"
-              : "Ranked share of total lines changed across selected developers"
-          }
-          items={contributionItems}
-          isLoading={summaryQuery.isLoading}
-        />
-      </div>
+          <StackedCategoryChart
+            title="Lines changed"
+            subtitle="Total lines added and removed per developer, stacked by repository"
+            rows={developerRows}
+            series={activeActivitySeries}
+            isLoading={breakdownQuery.isLoading}
+            onCategoryClick={(entityId) => navigate(`/developers/${entityId}`)}
+          />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+          <StackedCategoryChart
+            title="Lines changed"
+            subtitle="Total lines added and removed per repository, stacked by developer"
+            rows={projectRows}
+            series={activeActivitySeries}
+            isLoading={breakdownQuery.isLoading}
+            onCategoryClick={(entityId) => navigate(`/projects/${entityId}`)}
+          />
+
+          <ContributionList
+            title="Developer contribution"
+            subtitle="Ranked share of total lines changed across selected developers"
+            items={contributionItems}
+            isLoading={summaryQuery.isLoading}
+          />
+        </div>
+      )}
 
       <DailyActivityChart
         title="Code activity (Daily)"

@@ -193,6 +193,8 @@ function StackedTooltip({ active, payload, series, hoveredSeriesId }: CustomTool
  * @param props - Chart heading, category rows, series definitions, loading state, and click handler.
  * @returns Styled card containing a responsive stacked bar chart and legend.
  */
+const COLLAPSED_LEGEND_LIMIT = 10;
+
 export function StackedCategoryChart({
   title,
   subtitle,
@@ -204,6 +206,7 @@ export function StackedCategoryChart({
 }: StackedCategoryChartProps) {
   const { isDark } = useTheme();
   const [hoveredSeriesId, setHoveredSeriesId] = useState<string | null>(null);
+  const [legendExpanded, setLegendExpanded] = useState(false);
   const nonEmptyRows = useMemo(() => rows.filter((row) => row.totalLines > 0), [rows]);
   const activeSeries = useMemo(
     () =>
@@ -212,6 +215,23 @@ export function StackedCategoryChart({
       ),
     [nonEmptyRows, series],
   );
+  const legendSeries = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const s of activeSeries) {
+      let sum = 0;
+      for (const row of nonEmptyRows) {
+        sum += row.segments[s.id]?.totalLines ?? 0;
+      }
+      totals.set(s.id, sum);
+    }
+    return [...activeSeries].sort((a, b) => (totals.get(b.id) ?? 0) - (totals.get(a.id) ?? 0));
+  }, [activeSeries, nonEmptyRows]);
+  const canCollapseLegend = legendSeries.length > COLLAPSED_LEGEND_LIMIT;
+  const visibleLegendSeries =
+    canCollapseLegend && !legendExpanded
+      ? legendSeries.slice(0, COLLAPSED_LEGEND_LIMIT)
+      : legendSeries;
+  const hiddenLegendCount = legendSeries.length - visibleLegendSeries.length;
 
   const chartData: ChartDatum[] = useMemo(
     () =>
@@ -366,7 +386,7 @@ export function StackedCategoryChart({
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-[#f0f1f8] pt-3">
-            {activeSeries.map((s) => {
+            {visibleLegendSeries.map((s) => {
               const isTargeted = hoveredSeriesId === s.id;
               const isDimmed = hoveredSeriesId !== null && !isTargeted;
               return (
@@ -393,6 +413,15 @@ export function StackedCategoryChart({
                 </div>
               );
             })}
+            {canCollapseLegend && (
+              <button
+                type="button"
+                onClick={() => setLegendExpanded((prev) => !prev)}
+                className="rounded-full border border-[#d6d7e4] px-2.5 py-0.5 text-xs font-semibold text-[#4d15c9] transition-colors hover:bg-[#f2f3ff]"
+              >
+                {legendExpanded ? "Show less" : `+${hiddenLegendCount} more`}
+              </button>
+            )}
           </div>
         </>
       )}
