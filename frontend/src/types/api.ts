@@ -14,6 +14,7 @@ export interface UserProfile {
  * Full user account metadata returned by `GET /api/v1/users`.
  */
 export interface ManagedUser extends UserProfile {
+  last_login_at?: string | null;
   created_at: string;
   updated_at: string;
 }

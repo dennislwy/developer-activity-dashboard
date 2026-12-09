@@ -985,6 +985,14 @@ describe("ProjectsPage lifecycle controls", () => {
       expect(screen.getAllByText("Unified Security Platform").length).toBeGreaterThanOrEqual(1);
     });
 
+    // Product group cards show last commit date & time, active devs avatar stack, and no duplicate Group details link.
+    const cardsRegion = screen.getByRole("region", { name: "Tracked projects" });
+    expect(within(cardsRegion).queryByRole("link", { name: /Group details/i })).not.toBeInTheDocument();
+    expect(within(cardsRegion).getAllByText(/\d{1,2} \w+ \d{4} · \d{2}:\d{2}/).length).toBeGreaterThanOrEqual(1);
+    await waitFor(() => {
+      expect(within(cardsRegion).getByLabelText("2 active developers")).toBeInTheDocument();
+    });
+
     // Grouped Project comparison renders deduplicated group avatar stack before expanding.
     const projectsTable = screen.getByRole("table");
     await waitFor(() => {

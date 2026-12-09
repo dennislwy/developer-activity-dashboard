@@ -1,12 +1,14 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, FolderGit2, Users } from "lucide-react";
 import { useFilters } from "@/context/FilterContext";
+import { cn } from "@/lib/utils";
 import { useDevelopers, useProjects } from "@/hooks/useCatalog";
 import {
   useAnalyticsBreakdown,
   useAnalyticsDaily,
   useAnalyticsSummary,
+  useAnalyticsTimeDistribution,
 } from "@/hooks/useAnalytics";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { KpiGrid } from "@/components/reports/KpiGrid";
@@ -17,6 +19,8 @@ import {
   type StackedSeriesMeta,
 } from "@/components/charts/StackedCategoryChart";
 import { DailyActivityChart } from "@/components/charts/DailyActivityChart";
+import { BucketedActivityChart } from "@/components/charts/BucketedActivityChart";
+import { mapHourBuckets, mapWeekdayBuckets } from "@/components/charts/timeBuckets";
 import {
   ContributionList,
   type ContributionListItem,
@@ -45,9 +49,21 @@ export function DashboardPage() {
     [buildParams, developers, projects],
   );
 
+  const [stackBy, setStackBy] = useState<"developer" | "project">("developer");
+
   const summaryQuery = useAnalyticsSummary(filterParams);
   const breakdownQuery = useAnalyticsBreakdown(filterParams);
-  const dailyQuery = useAnalyticsDaily(filterParams, "developer");
+  const dailyQuery = useAnalyticsDaily(filterParams, stackBy);
+  const timeDistQuery = useAnalyticsTimeDistribution(filterParams, stackBy);
+
+  const weekdayBuckets = useMemo(
+    () => mapWeekdayBuckets(timeDistQuery.data?.weekdays ?? []),
+    [timeDistQuery.data],
+  );
+  const hourBuckets = useMemo(
+    () => mapHourBuckets(timeDistQuery.data?.hours ?? []),
+    [timeDistQuery.data],
+  );
 
   const developerSeries = useMemo<StackedSeriesMeta[]>(
     () =>
@@ -58,6 +74,18 @@ export function DashboardPage() {
       })),
     [developers],
   );
+
+  const projectSeries = useMemo<StackedSeriesMeta[]>(
+    () =>
+      projects.map((proj) => ({
+        id: proj.id,
+        name: proj.name,
+        color: proj.color,
+      })),
+    [projects],
+  );
+
+  const activeActivitySeries = stackBy === "project" ? projectSeries : developerSeries;
 
   const projectRows = useMemo<StackedCategoryRow[]>(() => {
     const projectMap = new Map(projects.map((p) => [p.id, p]));
@@ -96,7 +124,70 @@ export function DashboardPage() {
     return Array.from(rowsByProject.values()).sort((a, b) => b.totalLines - a.totalLines);
   }, [breakdownQuery.data, projects]);
 
-  const developerContributions = useMemo<ContributionListItem[]>(() => {
+  const developerRows = useMemo<StackedCategoryRow[]>(() => {
+    const devMap = new Map(developers.map((d) => [d.id, d]));
+    const rowsByDev = new Map<string, StackedCategoryRow>();
+
+    for (const item of breakdownQuery.data?.items ?? []) {
+      const dev = devMap.get(item.developer_id);
+      if (!dev) {
+        continue;
+      }
+      let row = rowsByDev.get(item.developer_id);
+      if (!row) {
+        row = {
+          id: dev.id,
+          label: dev.display_name,
+          totalLines: 0,
+          segments: {},
+        };
+        rowsByDev.set(item.developer_id, row);
+      }
+      const existing: StackedSegmentMetrics = row.segments[item.project_id] ?? {
+        added: 0,
+        removed: 0,
+        totalLines: 0,
+        commits: 0,
+      };
+      row.segments[item.project_id] = {
+        added: existing.added + item.added,
+        removed: existing.removed + item.removed,
+        totalLines: existing.totalLines + item.total_lines,
+        commits: existing.commits + item.commits,
+      };
+      row.totalLines += item.total_lines;
+    }
+
+    return Array.from(rowsByDev.values()).sort((a, b) => b.totalLines - a.totalLines);
+  }, [breakdownQuery.data, developers]);
+
+  const contributionItems = useMemo<ContributionListItem[]>(() => {
+    if (stackBy === "project") {
+      const projectMap = new Map(projects.map((p) => [p.id, p]));
+      const totalLines = summaryQuery.data?.totals.total_lines ?? 0;
+      return (summaryQuery.data?.projects ?? [])
+        .map((entry) => {
+          const proj = projectMap.get(entry.project_id);
+          if (!proj || entry.commits <= 0) {
+            return null;
+          }
+          return {
+            id: proj.id,
+            name: proj.name,
+            subtitle: proj.repository_path,
+            color: proj.color,
+            added: entry.added,
+            removed: entry.removed,
+            totalLines: entry.total_lines,
+            commits: entry.commits,
+            sharePercent: totalLines > 0 ? (100 * entry.total_lines) / totalLines : 0,
+            to: `/projects/${proj.id}`,
+          };
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null)
+        .sort((a, b) => b.totalLines - a.totalLines);
+    }
+
     const devMap = new Map(developers.map((d) => [d.id, d]));
     return (summaryQuery.data?.developers ?? [])
       .map((entry) => {
@@ -121,9 +212,10 @@ export function DashboardPage() {
       })
       .filter((item): item is NonNullable<typeof item> => item !== null)
       .sort((a, b) => b.totalLines - a.totalLines);
-  }, [summaryQuery.data, developers]);
+  }, [stackBy, summaryQuery.data, developers, projects]);
 
-  const loadError = summaryQuery.error ?? breakdownQuery.error ?? dailyQuery.error;
+  const loadError =
+    summaryQuery.error ?? breakdownQuery.error ?? dailyQuery.error ?? timeDistQuery.error;
 
   return (
     <div className="space-y-6">
@@ -152,31 +244,118 @@ export function DashboardPage() {
 
       <KpiGrid totals={summaryQuery.data?.totals} isLoading={summaryQuery.isLoading} />
 
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-medium text-[#5e5f6a]">
+          Stack charts by developer or by repository
+        </p>
+        <div
+          role="group"
+          aria-label="Chart stack dimension"
+          className="inline-flex rounded-lg border border-[#d6d7e4] bg-white p-0.5"
+        >
+          <button
+            type="button"
+            aria-pressed={stackBy === "developer"}
+            onClick={() => setStackBy("developer")}
+            className={cn(
+              "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors",
+              stackBy === "developer"
+                ? "bg-[#f2f3ff] text-[#4d15c9]"
+                : "text-[#5e5f6a] hover:text-[#191c21]",
+            )}
+          >
+            <Users className="h-3.5 w-3.5" aria-hidden="true" />
+            By developer
+          </button>
+          <button
+            type="button"
+            aria-pressed={stackBy === "project"}
+            onClick={() => setStackBy("project")}
+            className={cn(
+              "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors",
+              stackBy === "project"
+                ? "bg-[#f2f3ff] text-[#4d15c9]"
+                : "text-[#5e5f6a] hover:text-[#191c21]",
+            )}
+          >
+            <FolderGit2 className="h-3.5 w-3.5" aria-hidden="true" />
+            By repository
+          </button>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <StackedCategoryChart
-          title="Lines changed by project"
-          subtitle="Total lines added and removed per repository, stacked by developer"
-          rows={projectRows}
-          series={developerSeries}
+          title="Lines changed"
+          subtitle={
+            stackBy === "project"
+              ? "Total lines added and removed per developer, stacked by repository"
+              : "Total lines added and removed per repository, stacked by developer"
+          }
+          rows={stackBy === "project" ? developerRows : projectRows}
+          series={activeActivitySeries}
           isLoading={breakdownQuery.isLoading}
-          onCategoryClick={(projectId) => navigate(`/projects/${projectId}`)}
+          onCategoryClick={(entityId) =>
+            navigate(stackBy === "project" ? `/developers/${entityId}` : `/projects/${entityId}`)
+          }
         />
 
         <ContributionList
-          title="Developer contribution"
-          subtitle="Ranked share of total lines changed across selected repositories"
-          items={developerContributions}
+          title={stackBy === "project" ? "Repository breakdown" : "Developer contribution"}
+          subtitle={
+            stackBy === "project"
+              ? "Ranked share of total lines changed across selected repositories"
+              : "Ranked share of total lines changed across selected developers"
+          }
+          items={contributionItems}
           isLoading={summaryQuery.isLoading}
         />
       </div>
 
       <DailyActivityChart
         title="Code activity (Daily)"
-        subtitle="Lines changed each calendar day, stacked by developer"
+        subtitle={
+          stackBy === "project"
+            ? "Lines changed each calendar day, stacked by repository"
+            : "Lines changed each calendar day, stacked by developer"
+        }
         days={dailyQuery.data?.days ?? []}
-        series={developerSeries}
+        series={activeActivitySeries}
         isLoading={dailyQuery.isLoading}
       />
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]">
+        <BucketedActivityChart
+          title="Code activity (Weekday)"
+          subtitle={
+            stackBy === "project"
+              ? "Lines changed across selected repositories by day of week, stacked by repository"
+              : "Lines changed across selected repositories by day of week, stacked by developer"
+          }
+          buckets={weekdayBuckets}
+          series={activeActivitySeries}
+          isLoading={timeDistQuery.isLoading}
+          emptyMessage="No weekday activity recorded for the selected filters."
+          emptyBucketMessage="No commits recorded on this weekday."
+        />
+
+        <BucketedActivityChart
+          title="Code activity (Hour)"
+          subtitle={
+            stackBy === "project"
+              ? "Lines changed across selected repositories by hour of day, stacked by repository"
+              : "Lines changed across selected repositories by hour of day, stacked by developer"
+          }
+          buckets={hourBuckets}
+          series={activeActivitySeries}
+          badge={timeDistQuery.data?.timezone}
+          isLoading={timeDistQuery.isLoading}
+          emptyMessage="No hourly activity recorded for the selected filters."
+          emptyBucketMessage="No commits recorded during this hour."
+          compactBarLabels
+          minScrollWidth={740}
+        />
+      </div>
     </div>
   );
 }

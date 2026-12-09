@@ -15,20 +15,26 @@ export interface DeveloperAvatarStackProps {
   maxVisible?: number;
   /** CSS variable or colour used for the ring separating overlapping circles. */
   ringColor?: string;
+  /** Avatar circle size (`md` for tables, `sm` for compact card footers). */
+  size?: "sm" | "md";
+  /** Render interactive developer links (`true` by default; set `false` inside card `<Link>`s). */
+  interactive?: boolean;
 }
 
 /**
  * Compact overlapping developer avatar stack with hover tooltips, `+N` overflow indicator,
- * and direct drill-down links to `/developers/:developerId`.
+ * and optional direct drill-down links to `/developers/:developerId`.
  *
  * @param props - Contributor list, fallback count, and optional display limits.
- * @returns Right-aligned avatar stack or numeric fallback span.
+ * @returns Overlapping avatar stack or numeric fallback span.
  */
 export function DeveloperAvatarStack({
   contributors,
   fallbackCount = 0,
   maxVisible = 4,
   ringColor = "var(--lowest)",
+  size = "md",
+  interactive = true,
 }: DeveloperAvatarStackProps) {
   if (contributors.length === 0) {
     return (
@@ -40,34 +46,53 @@ export function DeveloperAvatarStack({
 
   const visible = contributors.slice(0, maxVisible);
   const overflow = contributors.slice(maxVisible);
+  const avatarSizeClass = size === "sm" ? "h-5 w-5 text-[9px]" : "h-7 w-7 text-[10px]";
 
   return (
     <div
       className="inline-flex items-center justify-end -space-x-1.5"
       aria-label={`${contributors.length} active ${contributors.length === 1 ? "developer" : "developers"}`}
     >
-      {visible.map(({ developer, totalLines, commits }) => (
-        <Link
-          key={developer.id}
-          to={`/developers/${developer.id}`}
-          title={`${developer.display_name} — ${formatNumber(totalLines)} lines (${commits} ${commits === 1 ? "commit" : "commits"})`}
-          aria-label={developer.display_name}
-          className="relative inline-flex rounded-full transition-transform hover:z-10 hover:scale-110"
-        >
+      {visible.map(({ developer, totalLines, commits }) => {
+        const tooltip = `${developer.display_name} — ${formatNumber(totalLines)} lines (${commits} ${commits === 1 ? "commit" : "commits"})`;
+        const avatar = (
           <DeveloperAvatar
             name={developer.display_name}
             initials={developer.initials}
             color={developer.color}
             avatarUrl={developer.avatar_url}
-            className="h-7 w-7 text-[10px]"
+            className={avatarSizeClass}
             style={{ boxShadow: `0 0 0 2px ${ringColor}` }}
           />
-        </Link>
-      ))}
+        );
+        if (!interactive) {
+          return (
+            <span
+              key={developer.id}
+              title={tooltip}
+              aria-label={developer.display_name}
+              className="relative inline-flex rounded-full"
+            >
+              {avatar}
+            </span>
+          );
+        }
+        return (
+          <Link
+            key={developer.id}
+            to={`/developers/${developer.id}`}
+            title={tooltip}
+            aria-label={developer.display_name}
+            className="relative inline-flex rounded-full transition-transform hover:z-10 hover:scale-110"
+          >
+            {avatar}
+          </Link>
+        );
+      })}
       {overflow.length > 0 && (
         <span
           title={overflow.map((entry) => entry.developer.display_name).join(", ")}
-          className="relative inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#eceef7] text-[10px] font-bold text-[#5e5f6a] tabular-nums"
+          className={`relative inline-flex ${avatarSizeClass} items-center justify-center rounded-full bg-[#eceef7] font-bold text-[#5e5f6a] tabular-nums`}
           style={{ boxShadow: `0 0 0 2px ${ringColor}` }}
         >
           +{overflow.length}

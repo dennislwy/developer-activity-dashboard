@@ -40,12 +40,20 @@ async def test_users_crud_and_role_guards(
     assert created["username"] == "alice.tan"
     assert created["role"] == "admin"
     assert created["is_active"] is True
+    assert created["last_login_at"] is None
 
     login_resp = await api_client.post(
         "/api/v1/auth/login",
         json={"email": "alice.tan", "password": "StrongPassword123!"},
     )
     assert login_resp.status_code == 200
+
+    after_first_list = await api_client.get("/api/v1/users", headers=seeded_users["admin"])
+    alice_after_first = next(
+        u for u in after_first_list.json()["items"] if u["id"] == created["id"]
+    )
+    first_login_at = alice_after_first["last_login_at"]
+    assert first_login_at is not None
 
     # Duplicate email or username returns 409.
     dup_email = await api_client.post(
@@ -105,6 +113,7 @@ async def test_users_crud_and_role_guards(
     assert patch_resp.status_code == 200
     assert patch_resp.json()["display_name"] == "Alice T."
     assert patch_resp.json()["role"] == "viewer"
+    assert patch_resp.json()["last_login_at"] == first_login_at
 
     old_pw = await api_client.post(
         "/api/v1/auth/login",
@@ -112,11 +121,22 @@ async def test_users_crud_and_role_guards(
     )
     assert old_pw.status_code == 401
 
+    after_fail_list = await api_client.get("/api/v1/users", headers=seeded_users["admin"])
+    alice_after_fail = next(u for u in after_fail_list.json()["items"] if u["id"] == created["id"])
+    assert alice_after_fail["last_login_at"] == first_login_at
+
     new_pw = await api_client.post(
         "/api/v1/auth/login",
         json={"email": "alice@acme.com", "password": "NewPassword456!"},
     )
     assert new_pw.status_code == 200
+
+    after_login_list = await api_client.get("/api/v1/users", headers=seeded_users["admin"])
+    alice_after_login = next(
+        u for u in after_login_list.json()["items"] if u["id"] == created["id"]
+    )
+    assert alice_after_login["last_login_at"] is not None
+    assert alice_after_login["last_login_at"] >= first_login_at
 
     # Delete created user cleanly.
     del_resp = await api_client.delete(

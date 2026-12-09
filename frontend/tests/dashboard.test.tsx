@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppRoutes } from "@/App";
@@ -150,6 +151,33 @@ function setupDashboardFetchMock(role: "admin" | "viewer") {
         ],
       });
     }
+    if (url.includes("/analytics/time-distribution")) {
+      const weekdayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+      return mockJson({
+        stack_by: "developer",
+        timezone: "Asia/Kuala_Lumpur",
+        weekdays: weekdayLabels.map((weekday, idx) => ({
+          weekday_index: idx,
+          weekday,
+          total_lines: idx === 2 ? 1600 : 0,
+          commits: idx === 2 ? 14 : 0,
+          series:
+            idx === 2
+              ? [{ id: "dev-1", added: 1250, removed: 350, total_lines: 1600, commits: 14 }]
+              : [],
+        })),
+        hours: Array.from({ length: 24 }, (_, hour) => ({
+          hour,
+          label: `${String(hour).padStart(2, "0")}:00`,
+          total_lines: hour === 10 ? 1600 : 0,
+          commits: hour === 10 ? 14 : 0,
+          series:
+            hour === 10
+              ? [{ id: "dev-1", added: 1250, removed: 350, total_lines: 1600, commits: 14 }]
+              : [],
+        })),
+      });
+    }
     if (url.includes("/sync/status")) {
       return mockJson({ items: [] });
     }
@@ -172,8 +200,9 @@ function renderAt(path: string) {
 
 describe("DashboardPage and role navigation", () => {
   it("renders KPI totals, developer contribution, and admin Integrations link", async () => {
+    const user = userEvent.setup();
     storeToken("test-jwt", true);
-    setupDashboardFetchMock("admin");
+    const fetchSpy = setupDashboardFetchMock("admin");
 
     renderAt("/dashboard");
 
@@ -185,11 +214,41 @@ describe("DashboardPage and role navigation", () => {
     expect(screen.getAllByText("−350").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("Alice Tan").length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText("Bob Idle")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Lines changed" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Developer contribution" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Code activity (Daily)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Code activity (Weekday)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Code activity (Hour)" })).toBeInTheDocument();
     expect(screen.getByText("100.0%")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Integrations/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^Sync$/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^Users$/i })).toBeInTheDocument();
+
+    // Switching chart stack dimension to By repository switches to Repository breakdown and stack_by=project.
+    const byRepoBtn = screen.getByRole("button", { name: /By repository/i });
+    const linesChangedHeading = screen.getByRole("heading", { name: "Lines changed" });
+    expect(
+      byRepoBtn.compareDocumentPosition(linesChangedHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    await user.click(byRepoBtn);
+    expect(byRepoBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("heading", { name: "Repository breakdown" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Developer contribution" })).not.toBeInTheDocument();
+    expect(screen.getByText("acme/core-api")).toBeInTheDocument();
+    await waitFor(() => {
+      const requested = fetchSpy.mock.calls.map(([input]) =>
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+      );
+      expect(
+        requested.some((u) => u.includes("/analytics/daily") && u.includes("stack_by=project")),
+      ).toBe(true);
+      expect(
+        requested.some(
+          (u) => u.includes("/analytics/time-distribution") && u.includes("stack_by=project"),
+        ),
+      ).toBe(true);
+    });
   });
 
   it("hides System Integrations and Sync links for viewer role", async () => {

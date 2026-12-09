@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.exceptions import ConflictError, NotFoundError, UnauthorizedError
 from app.core.security import create_access_token, hash_password, verify_password
+from app.db.base import utc_now
 from app.domains.auth.models import User
 from app.domains.auth.repository import UserRepository
 from app.domains.auth.schemas import (
@@ -25,6 +26,7 @@ class AuthService:
     """Coordinates credential verification and JWT issuance."""
 
     def __init__(self, session: AsyncSession, settings: Settings) -> None:
+        self._session = session
         self._repo = UserRepository(session)
         self._settings = settings
 
@@ -45,6 +47,9 @@ class AuthService:
             raise UnauthorizedError("Invalid email or password", code="invalid_credentials")
         if not user.is_active:
             raise UnauthorizedError("User account is disabled", code="account_disabled")
+
+        user.last_login_at = utc_now()
+        await self._session.commit()
 
         expires_delta = (
             timedelta(days=7)

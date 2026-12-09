@@ -39,6 +39,7 @@ describe("UsersPage", () => {
         display_name: "System Administrator",
         role: "admin",
         is_active: true,
+        last_login_at: "2026-12-09T08:30:00Z",
         created_at: "2026-12-01T00:00:00Z",
         updated_at: "2026-12-01T00:00:00Z",
       },
@@ -49,6 +50,7 @@ describe("UsersPage", () => {
         display_name: "Read Only Viewer",
         role: "viewer",
         is_active: true,
+        last_login_at: null,
         created_at: "2026-12-01T00:00:00Z",
         updated_at: "2026-12-01T00:00:00Z",
       },
@@ -79,6 +81,7 @@ describe("UsersPage", () => {
           display_name: body.display_name,
           role: body.role,
           is_active: body.is_active ?? true,
+          last_login_at: null,
           created_at: "2026-12-03T00:00:00Z",
           updated_at: "2026-12-03T00:00:00Z",
         };
@@ -94,6 +97,9 @@ describe("UsersPage", () => {
       expect(screen.getByText("admin@acme.com")).toBeInTheDocument();
     });
 
+    expect(screen.getByRole("columnheader", { name: /Last login/i })).toBeInTheDocument();
+    expect(screen.getByText(/9 Dec 2026 · \d{2}:\d{2}/)).toBeInTheDocument();
+    expect(screen.getByText("Never")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Delete acmeadmin/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Delete acmeviewer/i })).toBeEnabled();
 

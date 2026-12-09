@@ -378,6 +378,7 @@ export function UsersPage() {
                   <th className="px-3 py-3">Email</th>
                   <th className="px-3 py-3">Role</th>
                   <th className="px-3 py-3">Status</th>
+                  <th className="px-3 py-3">Last login</th>
                   <th className="px-3 py-3">Created</th>
                   <th className="py-3 pr-5 pl-3 text-right">Actions</th>
                 </tr>
@@ -386,6 +387,9 @@ export function UsersPage() {
                 {filteredUsers.map((account) => {
                   const isSelf = currentUser?.id === account.id;
                   const createdTs = formatTimestampParts(account.created_at);
+                  const lastLoginTs = account.last_login_at
+                    ? formatTimestampParts(account.last_login_at)
+                    : null;
                   const isAccountAdmin = account.role === "admin";
 
                   return (
@@ -440,6 +444,15 @@ export function UsersPage() {
                           <span className="inline-flex items-center rounded-full bg-[#ffdad6] px-2.5 py-0.5 text-[11px] font-semibold text-[#93000a]">
                             Disabled
                           </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3.5 text-xs whitespace-nowrap tabular-nums">
+                        {lastLoginTs ? (
+                          <span className="text-[#191c21]">
+                            {lastLoginTs.date} · {lastLoginTs.time}
+                          </span>
+                        ) : (
+                          <span className="text-[#777886]">Never</span>
                         )}
                       </td>
                       <td className="px-3 py-3.5 text-xs whitespace-nowrap text-[#5e5f6a] tabular-nums">

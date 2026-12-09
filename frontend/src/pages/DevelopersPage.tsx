@@ -141,13 +141,14 @@ export function DevelopersPage() {
           contributionPercent: stats?.contribution_percent ?? 0,
         };
       })
+      .filter((row) => (!row.developer.is_active && isAdmin && showInactive) || row.commits > 0)
       .sort(
         (a, b) =>
           Number(b.developer.is_active) - Number(a.developer.is_active) ||
           b.totalLines - a.totalLines ||
           a.developer.display_name.localeCompare(b.developer.display_name),
       );
-  }, [visibleCatalogDevelopers, selectedDeveloperIds, summaryQuery.data]);
+  }, [visibleCatalogDevelopers, selectedDeveloperIds, summaryQuery.data, isAdmin, showInactive]);
 
   const cardDeveloperRows = useMemo(
     () => developerRows.filter((row) => row.commits > 0),
@@ -651,7 +652,7 @@ export function DevelopersPage() {
 
         {developerRows.length === 0 ? (
           <div className="px-6 py-10 text-center text-sm text-[#5e5f6a]">
-            No developers to compare.
+            No developers with commits in the selected date range.
           </div>
         ) : (
           <div className="overflow-x-auto">

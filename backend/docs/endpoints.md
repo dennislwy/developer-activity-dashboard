@@ -59,7 +59,7 @@ Used by `/analytics/summary`, `/analytics/breakdown`, `/analytics/daily`, `/anal
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/users` | Admin | List dashboard user accounts (`?include_inactive=true` by default) with role, active flag, and timestamps. |
+| `GET` | `/api/v1/users` | Admin | List dashboard user accounts (`?include_inactive=true` by default) with role, active flag, `last_login_at`, and timestamps. |
 | `POST` | `/api/v1/users` | Admin | Create a dashboard user account (`email`, `username`, `display_name`, `role`, `password` min 8 chars, `is_active`). Returns `201` (`409` on duplicate email/username). |
 | `PATCH` | `/api/v1/users/{user_id}` | Admin | Update profile fields, role, active state, or optional new password (omitted/`null` keeps existing password; non-null password requires min 8 chars). Prevents self-lockout and removing the last active admin (`409`). |
 | `DELETE` | `/api/v1/users/{user_id}` | Admin | Delete a user account. Prevents self-deletion and deleting the last active admin (`409`). Returns `204`. |

@@ -44,6 +44,7 @@ Dashboard application accounts used for JWT login (`POST /api/v1/auth/login`), C
 | `role` | `TEXT` | No | `"viewer"` | Access role (`"admin"` or `"viewer"`). |
 | `password_hash` | `TEXT` | No | — | Argon2 password hash (`pwdlib`). |
 | `is_active` | `BOOLEAN` | No | `true` | Disabled accounts cannot authenticate. |
+| `last_login_at` | `UTCDateTime` | Yes | `NULL` | Most recent successful sign-in timestamp (UTC). |
 | `created_at` | `UTCDateTime` | No | `utc_now` | Account creation timestamp (UTC). |
 | `updated_at` | `UTCDateTime` | No | `utc_now` (on update) | Last modification timestamp (UTC). |
 

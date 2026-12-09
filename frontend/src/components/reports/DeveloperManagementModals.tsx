@@ -35,15 +35,24 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-const DEVELOPER_COLOR_SWATCHES = [
-  "#4d15c9",
-  "#0e8a6d",
-  "#2f6fed",
-  "#d95d1a",
-  "#b4236c",
-  "#0b7a99",
-  "#7b42d4",
-  "#b86b00",
+const DEVELOPER_COLOR_SWATCHES: ReadonlyArray<{ hex: string; label: string }> = [
+  // Okabe-Ito & Paul Tol color-blind-friendly qualitative palette
+  { hex: "#0072b2", label: "Ocean Blue" },
+  { hex: "#e69f00", label: "Amber Gold" },
+  { hex: "#009e73", label: "Bluish Green" },
+  { hex: "#d55e00", label: "Vermilion" },
+  { hex: "#cc79a7", label: "Rose Magenta" },
+  { hex: "#56b4e9", label: "Sky Blue" },
+  { hex: "#4d15c9", label: "Indigo Violet" },
+  { hex: "#882255", label: "Wine" },
+  { hex: "#332288", label: "Deep Indigo" },
+  { hex: "#117733", label: "Forest Green" },
+  { hex: "#44aa99", label: "Teal" },
+  { hex: "#ddcc77", label: "Warm Sand" },
+  { hex: "#aa4499", label: "Plum" },
+  { hex: "#ee6677", label: "Coral Rose" },
+  { hex: "#6699cc", label: "Steel Blue" },
+  { hex: "#666666", label: "Slate Grey" },
 ];
 
 const MAX_AVATAR_BYTES = 200 * 1024;
@@ -128,7 +137,7 @@ export function CreateDeveloperDialog({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [displayName, setDisplayName] = useState(initialName);
   const [role, setRole] = useState("Software Developer");
-  const [color, setColor] = useState(DEVELOPER_COLOR_SWATCHES[0]);
+  const [color, setColor] = useState(DEVELOPER_COLOR_SWATCHES[0].hex);
   const [emailsInput, setEmailsInput] = useState(initialEmail);
   const [pendingAvatarDataUrl, setPendingAvatarDataUrl] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -137,7 +146,7 @@ export function CreateDeveloperDialog({
     if (open) {
       setDisplayName(initialName);
       setRole("Software Developer");
-      setColor(DEVELOPER_COLOR_SWATCHES[0]);
+      setColor(DEVELOPER_COLOR_SWATCHES[0].hex);
       setEmailsInput(initialEmail);
       setPendingAvatarDataUrl(null);
       setErrorMessage(null);
@@ -317,16 +326,17 @@ export function CreateDeveloperDialog({
             <div className="flex flex-wrap items-center gap-2">
               {DEVELOPER_COLOR_SWATCHES.map((swatch) => (
                 <button
-                  key={swatch}
+                  key={swatch.hex}
                   type="button"
-                  aria-label={`Select colour ${swatch}`}
-                  onClick={() => setColor(swatch)}
+                  title={`${swatch.label} (${swatch.hex})`}
+                  aria-label={`Select colour ${swatch.label} (${swatch.hex})`}
+                  onClick={() => setColor(swatch.hex)}
                   className="h-7 w-7 rounded-full transition-transform hover:scale-110"
                   style={{
-                    backgroundColor: swatch,
+                    backgroundColor: swatch.hex,
                     boxShadow:
-                      color.toLowerCase() === swatch.toLowerCase()
-                        ? `0 0 0 2px var(--lowest), 0 0 0 4px ${swatch}`
+                      color.toLowerCase() === swatch.hex.toLowerCase()
+                        ? `0 0 0 2px var(--lowest), 0 0 0 4px ${swatch.hex}`
                         : undefined,
                   }}
                 />
@@ -409,10 +419,9 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
 
   const [displayName, setDisplayName] = useState("");
   const [role, setRole] = useState("");
-  const [color, setColor] = useState(DEVELOPER_COLOR_SWATCHES[0]);
+  const [color, setColor] = useState(DEVELOPER_COLOR_SWATCHES[0].hex);
   const [isActive, setIsActive] = useState(true);
   const [profileError, setProfileError] = useState<string | null>(null);
-  const [profileSaved, setProfileSaved] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
 
@@ -428,7 +437,6 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
       setColor(developer.color);
       setIsActive(developer.is_active);
       setProfileError(null);
-      setProfileSaved(false);
       setAvatarError(null);
       setAvatarNotice(null);
       setNewEmail("");
@@ -518,8 +526,18 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
       return;
     }
 
+    const hasProfileChanges =
+      trimmedName !== developer.display_name ||
+      trimmedRole !== developer.role ||
+      color.toLowerCase() !== developer.color.toLowerCase() ||
+      isActive !== developer.is_active;
+
+    if (!hasProfileChanges) {
+      onClose();
+      return;
+    }
+
     setProfileError(null);
-    setProfileSaved(false);
     try {
       await updateMutation.mutateAsync({
         id: developer.id,
@@ -530,7 +548,7 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
           is_active: isActive,
         },
       });
-      setProfileSaved(true);
+      onClose();
     } catch (err) {
       setProfileError(err instanceof ApiError ? err.message : "Could not update developer.");
     }
@@ -702,7 +720,11 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
               )}
             </div>
 
-            <form onSubmit={handleSaveProfile} className="space-y-3.5">
+            <form
+              id="edit-developer-profile-form"
+              onSubmit={handleSaveProfile}
+              className="space-y-3.5"
+            >
               <div className="text-[11px] font-semibold tracking-wider text-[#777886] uppercase">
                 Profile details
               </div>
@@ -713,12 +735,6 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
                   className="rounded-lg border border-[#f5c2be] bg-[#ffdad6]/70 px-3 py-2 text-xs text-[#93000a]"
                 >
                   {profileError}
-                </div>
-              )}
-
-              {profileSaved && (
-                <div className="rounded-lg border border-[#b7e4cf] bg-[#e9f8f0] px-3 py-2 text-xs font-medium text-[#0e6746]">
-                  Profile changes saved.
                 </div>
               )}
 
@@ -733,10 +749,7 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
                   <Input
                     id="edit-dev-name"
                     value={displayName}
-                    onChange={(e) => {
-                      setDisplayName(e.target.value);
-                      setProfileSaved(false);
-                    }}
+                    onChange={(e) => setDisplayName(e.target.value)}
                     required
                   />
                 </div>
@@ -751,10 +764,7 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
                   <Input
                     id="edit-dev-role"
                     value={role}
-                    onChange={(e) => {
-                      setRole(e.target.value);
-                      setProfileSaved(false);
-                    }}
+                    onChange={(e) => setRole(e.target.value)}
                   />
                 </div>
               </div>
@@ -766,19 +776,17 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
                 <div className="flex flex-wrap items-center gap-2">
                   {DEVELOPER_COLOR_SWATCHES.map((swatch) => (
                     <button
-                      key={swatch}
+                      key={swatch.hex}
                       type="button"
-                      aria-label={`Select colour ${swatch}`}
-                      onClick={() => {
-                        setColor(swatch);
-                        setProfileSaved(false);
-                      }}
+                      title={`${swatch.label} (${swatch.hex})`}
+                      aria-label={`Select colour ${swatch.label} (${swatch.hex})`}
+                      onClick={() => setColor(swatch.hex)}
                       className="h-6 w-6 rounded-full transition-transform hover:scale-110"
                       style={{
-                        backgroundColor: swatch,
+                        backgroundColor: swatch.hex,
                         boxShadow:
-                          color.toLowerCase() === swatch.toLowerCase()
-                            ? `0 0 0 2px var(--lowest), 0 0 0 4px ${swatch}`
+                          color.toLowerCase() === swatch.hex.toLowerCase()
+                            ? `0 0 0 2px var(--lowest), 0 0 0 4px ${swatch.hex}`
                             : undefined,
                       }}
                     />
@@ -788,10 +796,7 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
                       type="color"
                       aria-label="Custom developer colour"
                       value={color}
-                      onChange={(e) => {
-                        setColor(e.target.value);
-                        setProfileSaved(false);
-                      }}
+                      onChange={(e) => setColor(e.target.value)}
                       className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0"
                     />
                     {color}
@@ -799,26 +804,16 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3 pt-1">
+              <div className="pt-1">
                 <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[#191c21]">
                   <input
                     type="checkbox"
                     checked={isActive}
-                    onChange={(e) => {
-                      setIsActive(e.target.checked);
-                      setProfileSaved(false);
-                    }}
+                    onChange={(e) => setIsActive(e.target.checked)}
                     className="h-4 w-4 rounded border-[#d6d7e4] text-[#4d15c9] focus:ring-[#4d15c9]"
                   />
                   Active in dashboard reports
                 </label>
-
-                <Button type="submit" size="sm" disabled={updateMutation.isPending} className="gap-1.5">
-                  {updateMutation.isPending && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  )}
-                  Save profile
-                </Button>
               </div>
             </form>
 
@@ -924,7 +919,18 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
 
             <DialogFooter>
               <Button type="button" variant="secondary" onClick={onClose}>
-                Done
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="edit-developer-profile-form"
+                disabled={updateMutation.isPending}
+                className="gap-1.5"
+              >
+                {updateMutation.isPending && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                )}
+                Save changes
               </Button>
             </DialogFooter>
           </div>

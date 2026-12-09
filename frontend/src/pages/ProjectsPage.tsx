@@ -816,6 +816,10 @@ export function ProjectsPage() {
                     ? formatTimestampParts(node.lastActivityAt)
                     : null;
                   const subgroupCount = countSubgroups(node);
+                  const groupContributors = aggregateGroupContributors(
+                    node.allProjectIds,
+                    contributorsByProject,
+                  );
                   return (
                     <article
                       key={node.key}
@@ -873,19 +877,29 @@ export function ProjectsPage() {
                             </div>
                           </div>
 
-                          <div className="mt-2 flex items-center justify-between text-[11px] text-[#5e5f6a]">
-                            <span>
-                              {formatNumber(node.commits)}{" "}
-                              {node.commits === 1 ? "commit" : "commits"}
-                            </span>
-                            <span className="text-[#777886]">
-                              {lastTs ? lastTs.date : "No activity"}
+                          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5e5f6a]">
+                            <div className="flex items-center gap-2">
+                              <span>
+                                {formatNumber(node.commits)}{" "}
+                                {node.commits === 1 ? "commit" : "commits"}
+                              </span>
+                              {groupContributors.length > 0 && (
+                                <DeveloperAvatarStack
+                                  contributors={groupContributors}
+                                  maxVisible={4}
+                                  size="sm"
+                                  interactive={false}
+                                />
+                              )}
+                            </div>
+                            <span className="text-[#777886] tabular-nums">
+                              {lastTs ? `${lastTs.date} · ${lastTs.time}` : "No activity"}
                             </span>
                           </div>
                         </div>
                       </Link>
 
-                      <div className="flex items-center justify-between gap-2 rounded-b-2xl border-t border-[#f0f1f8] bg-[#fafafe] px-4 py-2">
+                      <div className="flex items-center justify-start gap-2 rounded-b-2xl border-t border-[#f0f1f8] bg-[#fafafe] px-4 py-2">
                         <button
                           type="button"
                           onClick={() => {
@@ -897,13 +911,6 @@ export function ProjectsPage() {
                           <Filter className="h-3 w-3" aria-hidden="true" />
                           Filter table
                         </button>
-                        <Link
-                          to={`/projects/groups/${node.key}`}
-                          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-[#4d15c9] hover:bg-[#f2f3ff]"
-                        >
-                          Group details
-                          <ChevronRight className="h-3 w-3" aria-hidden="true" />
-                        </Link>
                       </div>
                     </article>
                   );
@@ -960,6 +967,7 @@ export function ProjectsPage() {
                   ? formatTimestampParts(row.lastActivityAt)
                   : null;
                 const isToggling = togglingId === row.project.id;
+                const projectContributors = contributorsByProject.get(row.project.id) ?? [];
                 return (
                   <article
                     key={row.project.id}
@@ -1030,14 +1038,28 @@ export function ProjectsPage() {
                           </div>
                         </div>
 
-                        <div className="mt-2 flex items-center justify-between text-[11px] text-[#5e5f6a]">
-                          <span>
-                            {formatNumber(row.commits)}{" "}
-                            {row.commits === 1 ? "commit" : "commits"} · {row.activeDevelopers}{" "}
-                            active {row.activeDevelopers === 1 ? "dev" : "devs"}
-                          </span>
-                          <span className="text-[#777886]">
-                            {lastTs ? `${lastTs.date}` : "No activity"}
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5e5f6a]">
+                          <div className="flex items-center gap-2">
+                            <span>
+                              {formatNumber(row.commits)}{" "}
+                              {row.commits === 1 ? "commit" : "commits"}
+                            </span>
+                            {projectContributors.length > 0 ? (
+                              <DeveloperAvatarStack
+                                contributors={projectContributors}
+                                maxVisible={4}
+                                size="sm"
+                                interactive={false}
+                              />
+                            ) : row.activeDevelopers > 0 ? (
+                              <span>
+                                · {row.activeDevelopers} active{" "}
+                                {row.activeDevelopers === 1 ? "dev" : "devs"}
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className="text-[#777886] tabular-nums">
+                            {lastTs ? `${lastTs.date} · ${lastTs.time}` : "No activity"}
                           </span>
                         </div>
                       </div>

@@ -34,6 +34,7 @@ class UserResponse(BaseModel):
 class UserAdminResponse(UserResponse):
     """Full user account metadata returned by admin user-management endpoints."""
 
+    last_login_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 

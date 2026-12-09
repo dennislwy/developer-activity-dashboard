@@ -399,7 +399,15 @@ describe("DevelopersPage comparison sorting", () => {
             active_projects: 1,
             active_developers: developers.length,
           },
-          developers: [],
+          developers: developers.map((dev) => ({
+            developer_id: dev.id,
+            added: 50,
+            removed: 10,
+            total_lines: 60,
+            commits: 1,
+            active_projects: 1,
+            contribution_percent: 100 / developers.length,
+          })),
           projects: [],
           data_as_of: "2026-12-02T09:00:00Z",
         });
@@ -584,9 +592,10 @@ describe("DevelopersPage comparison sorting", () => {
     const roleInput = within(editDialog).getByLabelText(/^Role$/i);
     await user.clear(roleInput);
     await user.type(roleInput, "Staff Engineer");
-    await user.click(within(editDialog).getByRole("button", { name: /Save profile/i }));
-    expect(await within(editDialog).findByText(/Profile changes saved/i)).toBeInTheDocument();
-    await user.click(within(editDialog).getByRole("button", { name: /^Done$/i }));
+    await user.click(within(editDialog).getByRole("button", { name: /Save changes/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
 
     await user.click(screen.getByRole("button", { name: "Delete Zara Lim" }));
     const deleteDialog = await screen.findByRole("dialog");
@@ -660,7 +669,17 @@ describe("DevelopersPage comparison sorting", () => {
             active_projects: 0,
             active_developers: 1,
           },
-          developers: [],
+          developers: [
+            {
+              developer_id: "dev-1",
+              added: 40,
+              removed: 10,
+              total_lines: 50,
+              commits: 1,
+              active_projects: 1,
+              contribution_percent: 100,
+            },
+          ],
           projects: [],
           data_as_of: null,
         });
@@ -884,7 +903,7 @@ describe("DevelopersPage comparison sorting", () => {
     expect(gitlabImg).toHaveAttribute("src", "/api/v1/developers/dev-1/avatar?v=99999");
   });
 
-  it("hides developer cards that have 0 commits while keeping active contributors visible", async () => {
+  it("hides developers with 0 commits from cards and Developer comparison while keeping active contributors visible", async () => {
     storeToken("viewer-jwt", true);
 
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -972,5 +991,9 @@ describe("DevelopersPage comparison sorting", () => {
       expect(within(cardsSection).getByText("Active Dev")).toBeInTheDocument();
     });
     expect(within(cardsSection).queryByText("Quiet Dev")).not.toBeInTheDocument();
+
+    const comparisonTable = screen.getByRole("table");
+    expect(within(comparisonTable).getByText("Active Dev")).toBeInTheDocument();
+    expect(within(comparisonTable).queryByText("Quiet Dev")).not.toBeInTheDocument();
   });
 });
