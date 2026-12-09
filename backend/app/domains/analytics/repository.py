@@ -152,6 +152,26 @@ class AnalyticsRepository:
             if row[1] is not None
         }
 
+    async def list_commit_time_facts(
+        self,
+        predicates: list[ColumnElement[Any]],
+        *,
+        stack_by: Literal["developer", "project"],
+    ) -> list[tuple[datetime, uuid.UUID, int, int]]:
+        """Return (committed_at, entity_id, additions, deletions) for local TZ bucketing."""
+        stack_column = Commit.developer_id if stack_by == "developer" else Commit.project_id
+        extra = [Commit.developer_id.is_not(None)] if stack_by == "developer" else []
+        stmt = select(
+            Commit.committed_at,
+            stack_column,
+            Commit.additions,
+            Commit.deletions,
+        ).where(*predicates, *extra)
+        result = await self._session.execute(stmt)
+        return [
+            (row[0], row[1], int(row[2]), int(row[3])) for row in result.all() if row[1] is not None
+        ]
+
     async def get_latest_sync_timestamp(self, project_ids: list[uuid.UUID]) -> datetime | None:
         """Return the most recent successful sync timestamp across scoped projects."""
         if not project_ids:

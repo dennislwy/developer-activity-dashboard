@@ -5,6 +5,7 @@ import type {
   AnalyticsBreakdownResponse,
   AnalyticsDailyResponse,
   AnalyticsSummaryResponse,
+  AnalyticsTimeDistributionResponse,
 } from "@/types/api";
 
 /**
@@ -78,6 +79,37 @@ export function useAnalyticsDaily(
     queryKey: ["analytics", "daily", stackBy, params],
     queryFn: ({ signal }) =>
       apiRequest<AnalyticsDailyResponse>("/analytics/daily", {
+        params: {
+          from: params.from,
+          to: params.to,
+          developer_ids: params.developer_ids,
+          project_ids: params.project_ids,
+          stack_by: stackBy,
+        },
+        signal,
+      }),
+    enabled,
+  });
+}
+
+/**
+ * Fetches weekday (`Mon`–`Sun`) and hour-of-day (`00`–`23`) stacked distributions from
+ * `GET /api/v1/analytics/time-distribution`.
+ *
+ * @param params - Active date range and entity filter parameters.
+ * @param stackBy - Dimension to stack each bucket's bar by (`developer` or `project`).
+ * @param enabled - Whether the query should execute (defaults to `true`).
+ * @returns TanStack Query result with weekday and hourly distribution buckets.
+ */
+export function useAnalyticsTimeDistribution(
+  params: ReportFilterParams,
+  stackBy: "developer" | "project",
+  enabled = true,
+): UseQueryResult<AnalyticsTimeDistributionResponse> {
+  return useQuery({
+    queryKey: ["analytics", "time-distribution", stackBy, params],
+    queryFn: ({ signal }) =>
+      apiRequest<AnalyticsTimeDistributionResponse>("/analytics/time-distribution", {
         params: {
           from: params.from,
           to: params.to,

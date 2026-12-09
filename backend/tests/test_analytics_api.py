@@ -253,3 +253,86 @@ async def test_explicit_empty_filter_returns_zero_totals(
         params={"from": "2026-11-29", "to": "2026-11-26"},
     )
     assert bad_resp.status_code == 422
+
+
+async def test_analytics_time_distribution_weekdays_and_hours(
+    api_client: httpx.AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    seeded_users: dict[str, dict[str, str]],
+) -> None:
+    """Verify weekday (Mon-Sun) and hour (00-23) bucketing in reporting TZ and filter scoping."""
+    async with session_factory() as session:
+        ids = await _seed_analytics_fixture(session, test_settings)
+
+    headers = seeded_users["viewer"]
+    params = {"from": "2026-11-26", "to": "2026-11-28"}
+
+    resp = await api_client.get(
+        "/api/v1/analytics/time-distribution",
+        headers=headers,
+        params={**params, "stack_by": "developer"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["stack_by"] == "developer"
+    assert body["timezone"] == "Asia/Kuala_Lumpur"
+
+    weekdays = body["weekdays"]
+    assert [w["weekday"] for w in weekdays] == ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    assert [w["weekday_index"] for w in weekdays] == [0, 1, 2, 3, 4, 5, 6]
+    # 2026-11-26 is Thursday (index 3, 900 lines), 2026-11-28 is Saturday (index 5, 600 lines).
+    assert [w["total_lines"] for w in weekdays] == [0, 0, 0, 900, 0, 600, 0]
+    assert [w["commits"] for w in weekdays] == [0, 0, 0, 1, 0, 1, 0]
+
+    hours = body["hours"]
+    assert len(hours) == 24
+    assert hours[0]["label"] == "00:00"
+    assert hours[23]["label"] == "23:00"
+    # Commit 'a' is 2026-11-25T16:00:00Z -> 00:00 +08:00; commit 'b' is 15:59:59Z -> 23:59 +08:00.
+    assert hours[0]["total_lines"] == 900
+    assert hours[0]["commits"] == 1
+    assert hours[23]["total_lines"] == 600
+    assert hours[23]["commits"] == 1
+    assert sum(h["total_lines"] for h in hours[1:23]) == 0
+
+    # Project detail scope: stack_by=developer locked to proj1.
+    proj_resp = await api_client.get(
+        "/api/v1/analytics/time-distribution",
+        headers=headers,
+        params={**params, "stack_by": "developer", "project_ids": ids["proj1"]},
+    )
+    assert proj_resp.status_code == 200
+    proj_body = proj_resp.json()
+    assert [w["total_lines"] for w in proj_body["weekdays"]] == [0, 0, 0, 900, 0, 0, 0]
+    assert proj_body["hours"][0]["total_lines"] == 900
+    assert proj_body["hours"][23]["total_lines"] == 0
+
+    # Developer detail scope: stack_by=project locked to dev2.
+    dev_resp = await api_client.get(
+        "/api/v1/analytics/time-distribution",
+        headers=headers,
+        params={**params, "stack_by": "project", "developer_ids": ids["dev2"]},
+    )
+    assert dev_resp.status_code == 200
+    dev_body = dev_resp.json()
+    assert dev_body["stack_by"] == "project"
+    assert [w["total_lines"] for w in dev_body["weekdays"]] == [0, 0, 0, 0, 0, 600, 0]
+    assert dev_body["hours"][23]["total_lines"] == 600
+    sat_series = {item["id"]: item for item in dev_body["weekdays"][5]["series"]}
+    assert sat_series[ids["proj2"]]["added"] == 400
+    assert sat_series[ids["proj2"]]["removed"] == 200
+    assert sat_series[ids["proj2"]]["commits"] == 1
+
+    # Explicit empty selection returns zero-filled weekday & hour shells with empty series.
+    empty_resp = await api_client.get(
+        "/api/v1/analytics/time-distribution",
+        headers=headers,
+        params={**params, "stack_by": "developer", "developer_ids": ""},
+    )
+    assert empty_resp.status_code == 200
+    empty_body = empty_resp.json()
+    assert len(empty_body["weekdays"]) == 7
+    assert len(empty_body["hours"]) == 24
+    assert all(w["total_lines"] == 0 and w["series"] == [] for w in empty_body["weekdays"])
+    assert all(h["total_lines"] == 0 and h["series"] == [] for h in empty_body["hours"])

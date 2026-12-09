@@ -252,6 +252,38 @@ export interface AnalyticsDailyResponse {
 }
 
 /**
+ * Single Monday-start weekday bucket returned by `GET /api/v1/analytics/time-distribution`.
+ */
+export interface WeekdayBucketItem {
+  weekday_index: number;
+  weekday: string;
+  total_lines: number;
+  commits: number;
+  series: DailySeriesItem[];
+}
+
+/**
+ * Single local hour-of-day bucket (`0`–`23`) returned by `GET /api/v1/analytics/time-distribution`.
+ */
+export interface HourBucketItem {
+  hour: number;
+  label: string;
+  total_lines: number;
+  commits: number;
+  series: DailySeriesItem[];
+}
+
+/**
+ * Response returned by `GET /api/v1/analytics/time-distribution`.
+ */
+export interface AnalyticsTimeDistributionResponse {
+  stack_by: "developer" | "project";
+  timezone: string;
+  weekdays: WeekdayBucketItem[];
+  hours: HourBucketItem[];
+}
+
+/**
  * Commit summary row returned by `GET /api/v1/commits`.
  */
 export interface CommitListItem {

@@ -1,5 +1,6 @@
 """Analytics business logic computing summaries, matrices, and zero-filled daily trends."""
 
+import uuid
 from datetime import timedelta
 from typing import Literal
 
@@ -12,12 +13,15 @@ from app.domains.analytics.schemas import (
     AnalyticsBreakdownResponse,
     AnalyticsDailyResponse,
     AnalyticsSummaryResponse,
+    AnalyticsTimeDistributionResponse,
     AnalyticsTotals,
     BreakdownItem,
     DailyBucketItem,
     DailySeriesItem,
     DeveloperSummaryItem,
+    HourBucketItem,
     ProjectSummaryItem,
+    WeekdayBucketItem,
 )
 
 _WEEKDAY_LABELS: tuple[str, ...] = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -231,4 +235,146 @@ class AnalyticsService:
             stack_by=stack_by,
             timezone=scope.timezone_name,
             days=days,
+        )
+
+    async def get_time_distribution(
+        self,
+        scope: ReportFilterScope,
+        *,
+        stack_by: Literal["developer", "project"] = "developer",
+    ) -> AnalyticsTimeDistributionResponse:
+        """Compute weekday (Mon-Sun) and hour (00-23) stacked distributions in reporting TZ."""
+        if scope.is_explicitly_empty:
+            return AnalyticsTimeDistributionResponse(
+                stack_by=stack_by,
+                timezone=scope.timezone_name,
+                weekdays=[
+                    WeekdayBucketItem(
+                        weekday_index=idx,
+                        weekday=label,
+                        total_lines=0,
+                        commits=0,
+                        series=[],
+                    )
+                    for idx, label in enumerate(_WEEKDAY_LABELS)
+                ],
+                hours=[
+                    HourBucketItem(
+                        hour=hour,
+                        label=f"{hour:02d}:00",
+                        total_lines=0,
+                        commits=0,
+                        series=[],
+                    )
+                    for hour in range(24)
+                ],
+            )
+
+        dev_ids = await self._repo.resolve_active_developer_ids(scope.developer_ids)
+        proj_ids = await self._repo.resolve_active_project_ids(scope.project_ids)
+        series_ids = dev_ids if stack_by == "developer" else proj_ids
+
+        weekday_acc: dict[tuple[int, uuid.UUID], list[int]] = {}
+        hour_acc: dict[tuple[int, uuid.UUID], list[int]] = {}
+
+        if dev_ids and proj_ids:
+            predicates = build_commit_predicates(
+                scope,
+                self._settings,
+                effective_developer_ids=dev_ids,
+                effective_project_ids=proj_ids,
+            )
+            facts = await self._repo.list_commit_time_facts(predicates, stack_by=stack_by)
+            tz = self._settings.timezone
+            # Convert UTC timestamps in Python via ZoneInfo so SQLite and PostgreSQL
+            # produce identical IANA-timezone weekday and hour buckets.
+            for committed_at, entity_id, additions, deletions in facts:
+                local_dt = committed_at.astimezone(tz)
+                wd_key = (local_dt.weekday(), entity_id)
+                wd_counts = weekday_acc.get(wd_key)
+                if wd_counts is None:
+                    weekday_acc[wd_key] = [additions, deletions, 1]
+                else:
+                    wd_counts[0] += additions
+                    wd_counts[1] += deletions
+                    wd_counts[2] += 1
+
+                hr_key = (local_dt.hour, entity_id)
+                hr_counts = hour_acc.get(hr_key)
+                if hr_counts is None:
+                    hour_acc[hr_key] = [additions, deletions, 1]
+                else:
+                    hr_counts[0] += additions
+                    hr_counts[1] += deletions
+                    hr_counts[2] += 1
+
+        weekdays: list[WeekdayBucketItem] = []
+        for idx, label in enumerate(_WEEKDAY_LABELS):
+            series: list[DailySeriesItem] = []
+            bucket_lines = 0
+            bucket_commits = 0
+            for entity_id in series_ids:
+                counts = weekday_acc.get((idx, entity_id))
+                added = counts[0] if counts else 0
+                removed = counts[1] if counts else 0
+                commits = counts[2] if counts else 0
+                total = added + removed
+                bucket_lines += total
+                bucket_commits += commits
+                series.append(
+                    DailySeriesItem(
+                        id=entity_id,
+                        added=added,
+                        removed=removed,
+                        total_lines=total,
+                        commits=commits,
+                    )
+                )
+            weekdays.append(
+                WeekdayBucketItem(
+                    weekday_index=idx,
+                    weekday=label,
+                    total_lines=bucket_lines,
+                    commits=bucket_commits,
+                    series=series,
+                )
+            )
+
+        hours: list[HourBucketItem] = []
+        for hour in range(24):
+            series = []
+            bucket_lines = 0
+            bucket_commits = 0
+            for entity_id in series_ids:
+                counts = hour_acc.get((hour, entity_id))
+                added = counts[0] if counts else 0
+                removed = counts[1] if counts else 0
+                commits = counts[2] if counts else 0
+                total = added + removed
+                bucket_lines += total
+                bucket_commits += commits
+                series.append(
+                    DailySeriesItem(
+                        id=entity_id,
+                        added=added,
+                        removed=removed,
+                        total_lines=total,
+                        commits=commits,
+                    )
+                )
+            hours.append(
+                HourBucketItem(
+                    hour=hour,
+                    label=f"{hour:02d}:00",
+                    total_lines=bucket_lines,
+                    commits=bucket_commits,
+                    series=series,
+                )
+            )
+
+        return AnalyticsTimeDistributionResponse(
+            stack_by=stack_by,
+            timezone=scope.timezone_name,
+            weekdays=weekdays,
+            hours=hours,
         )

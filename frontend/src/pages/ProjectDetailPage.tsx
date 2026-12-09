@@ -17,7 +17,11 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useFilters } from "@/context/FilterContext";
 import { useDevelopers, useProjects } from "@/hooks/useCatalog";
-import { useAnalyticsDaily, useAnalyticsSummary } from "@/hooks/useAnalytics";
+import {
+  useAnalyticsDaily,
+  useAnalyticsSummary,
+  useAnalyticsTimeDistribution,
+} from "@/hooks/useAnalytics";
 import { useCommits, type CommitSortColumn } from "@/hooks/useCommits";
 import { useUpdateProject } from "@/hooks/useIntegrations";
 import { ApiError } from "@/lib/api";
@@ -26,6 +30,8 @@ import type { CommitListItem, Project } from "@/types/api";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { KpiGrid } from "@/components/reports/KpiGrid";
 import { DailyActivityChart } from "@/components/charts/DailyActivityChart";
+import { BucketedActivityChart } from "@/components/charts/BucketedActivityChart";
+import { mapHourBuckets, mapWeekdayBuckets } from "@/components/charts/timeBuckets";
 import {
   ContributionList,
   type ContributionListItem,
@@ -126,6 +132,7 @@ export function ProjectDetailPage() {
 
   const summaryQuery = useAnalyticsSummary(filterParams, Boolean(projectId));
   const dailyQuery = useAnalyticsDaily(filterParams, "developer", Boolean(projectId));
+  const timeDistQuery = useAnalyticsTimeDistribution(filterParams, "developer", Boolean(projectId));
   const commitsQuery = useCommits(
     {
       ...filterParams,
@@ -155,6 +162,15 @@ export function ProjectDetailPage() {
         color: dev.color,
       })),
     [developers],
+  );
+
+  const weekdayBuckets = useMemo(
+    () => mapWeekdayBuckets(timeDistQuery.data?.weekdays ?? []),
+    [timeDistQuery.data?.weekdays],
+  );
+  const hourBuckets = useMemo(
+    () => mapHourBuckets(timeDistQuery.data?.hours ?? []),
+    [timeDistQuery.data?.hours],
   );
 
   const contributions = useMemo<ContributionListItem[]>(() => {
@@ -387,6 +403,31 @@ export function ProjectDetailPage() {
           subtitle="Contributors ranked by lines changed in this repository"
           items={contributions}
           isLoading={summaryQuery.isLoading}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]">
+        <BucketedActivityChart
+          title="Code activity (Weekday)"
+          subtitle="Lines changed in this repository by day of week, stacked by developer"
+          buckets={weekdayBuckets}
+          series={developerSeries}
+          isLoading={timeDistQuery.isLoading}
+          emptyMessage="No weekday activity recorded for the selected filters."
+          emptyBucketMessage="No commits recorded on this weekday."
+        />
+
+        <BucketedActivityChart
+          title="Code activity (Hour)"
+          subtitle="Lines changed in this repository by hour of day, stacked by developer"
+          buckets={hourBuckets}
+          series={developerSeries}
+          badge={timeDistQuery.data?.timezone}
+          isLoading={timeDistQuery.isLoading}
+          emptyMessage="No hourly activity recorded for the selected filters."
+          emptyBucketMessage="No commits recorded during this hour."
+          compactBarLabels
+          minScrollWidth={740}
         />
       </div>
 

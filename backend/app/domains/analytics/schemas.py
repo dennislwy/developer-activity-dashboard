@@ -98,3 +98,32 @@ class AnalyticsDailyResponse(BaseModel):
     stack_by: Literal["developer", "project"]
     timezone: str
     days: list[DailyBucketItem]
+
+
+class WeekdayBucketItem(BaseModel):
+    """Single Monday-start weekday bucket (0=Mon .. 6=Sun) with stacked series values."""
+
+    weekday_index: int
+    weekday: str
+    total_lines: int = 0
+    commits: int = 0
+    series: list[DailySeriesItem]
+
+
+class HourBucketItem(BaseModel):
+    """Single local hour-of-day bucket (0..23) with stacked series values."""
+
+    hour: int
+    label: str
+    total_lines: int = 0
+    commits: int = 0
+    series: list[DailySeriesItem]
+
+
+class AnalyticsTimeDistributionResponse(BaseModel):
+    """Response model for GET /api/v1/analytics/time-distribution."""
+
+    stack_by: Literal["developer", "project"]
+    timezone: str
+    weekdays: list[WeekdayBucketItem]
+    hours: list[HourBucketItem]

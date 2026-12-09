@@ -316,9 +316,9 @@ svg text { font-family: var(--font); fill: var(--text); }
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li><code>backend/docs/endpoints.md</code> and routers in <code>backend/app/api/v1/</code> at commit <code>9be9026</code> on branch <code>develop</code> (2 December 2026).</li>
+      <li><code>backend/docs/endpoints.md</code> and routers in <code>backend/app/api/v1/</code> on branch <code>develop</code> (9 December 2026).</li>
       <li>This page does not cover background sync worker internals (see <code>how-sync-worker-works.html</code>) or React frontend state.</li>
-      <li>Automated tests verified all endpoint groups against SQLite (16 passing tests in <code>pytest</code>).</li>
+      <li>Automated tests verified all endpoint groups against SQLite (24 passing tests in <code>pytest</code>).</li>
     </ul>
   </div>
 </header>
@@ -424,7 +424,7 @@ svg text { font-family: var(--font); fill: var(--text); }
 
 <section id="filters">
   <h2>5. Common reporting query parameters</h2>
-  <p>Five endpoints share one filter parser: <code>/analytics/summary</code>, <code>/analytics/breakdown</code>, <code>/analytics/daily</code>, <code>/commits</code>, and <code>/commits/export.csv</code>.</p>
+  <p>Six endpoints share one filter parser: <code>/analytics/summary</code>, <code>/analytics/breakdown</code>, <code>/analytics/daily</code>, <code>/analytics/time-distribution</code>, <code>/commits</code>, and <code>/commits/export.csv</code>.</p>
   <div class="scroll card">
     <table>
       <thead><tr><th>Parameter</th><th>Type</th><th>Rule</th></tr></thead>
@@ -481,13 +481,13 @@ svg text { font-family: var(--font); fill: var(--text); }
   <p>Every endpoint implemented under <code>backend/app/api/v1/</code> and <code>backend/app/main.py</code> appears below.</p>
   <div class="card no-print" style="gap:0.75rem">
     <div class="toggle-row" role="group" aria-label="Filter endpoints by access level">
-      <button type="button" data-auth-filter="all" aria-pressed="true">All (38)</button>
+      <button type="button" data-auth-filter="all" aria-pressed="true">All (39)</button>
       <button type="button" data-auth-filter="Public" aria-pressed="false">Public</button>
       <button type="button" data-auth-filter="User" aria-pressed="false">User</button>
       <button type="button" data-auth-filter="Admin" aria-pressed="false">Admin</button>
       <input type="search" id="endpointSearch" class="search-input" placeholder="Filter by path, method, or keyword..." aria-label="Filter endpoints">
     </div>
-    <p class="small muted tabular" id="endpointCount" aria-live="polite">Showing 38 of 38 endpoints.</p>
+    <p class="small muted tabular" id="endpointCount" aria-live="polite">Showing 39 of 39 endpoints.</p>
   </div>
 
   <div class="endpoint-group" data-group="docs">
@@ -527,7 +527,7 @@ svg text { font-family: var(--font); fill: var(--text); }
         <tbody>
           <tr data-auth="Admin"><td><span class="pill ok">GET</span></td><td><code>/api/v1/users</code></td><td><span class="pill warn">Admin</span></td><td>List dashboard user accounts (<code>?include_inactive=true</code> by default) with role, active state, and timestamps.</td></tr>
           <tr data-auth="Admin"><td><span class="pill">POST</span></td><td><code>/api/v1/users</code></td><td><span class="pill warn">Admin</span></td><td>Create a dashboard user account (<code>email</code>, <code>username</code>, <code>display_name</code>, <code>role</code>, <code>password</code> min 8 chars, <code>is_active</code>). Returns <code>201</code> (<code>409</code> on duplicate email or username).</td></tr>
-          <tr data-auth="Admin"><td><span class="pill warn">PATCH</span></td><td><code>/api/v1/users/{user_id}</code></td><td><span class="pill warn">Admin</span></td><td>Update profile fields, role, active state, or optional new password (blank or omitted keeps the stored hash). Prevents self-lockout and removing the last active admin (<code>409</code>).</td></tr>
+          <tr data-auth="Admin"><td><span class="pill warn">PATCH</span></td><td><code>/api/v1/users/{user_id}</code></td><td><span class="pill warn">Admin</span></td><td>Update profile fields, role, active state, or optional new password. Omitted or <code>null</code> keeps the stored hash; a non-null password requires min 8 chars. Prevents self-lockout and removing the last active admin (<code>409</code>).</td></tr>
           <tr data-auth="Admin"><td><span class="pill err">DELETE</span></td><td><code>/api/v1/users/{user_id}</code></td><td><span class="pill warn">Admin</span></td><td>Delete a user account. Prevents self-deletion and deleting the last active admin (<code>409</code>). Returns <code>204</code>.</td></tr>
         </tbody>
       </table>
@@ -594,6 +594,7 @@ svg text { font-family: var(--font); fill: var(--text); }
           <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/summary</code></td><td><span class="pill ok">User</span></td><td>Return overall KPI totals (<code>added</code>, <code>removed</code>, <code>total_lines</code>, <code>commits</code>, <code>active_projects</code>, <code>active_developers</code>), per-developer rollups with <code>contribution_percent</code>, per-project rollups, and <code>data_as_of</code>.</td></tr>
           <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/breakdown</code></td><td><span class="pill ok">User</span></td><td>Return the canonical <code>(project_id, developer_id)</code> matrix for stacked bar charts.</td></tr>
           <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/daily</code></td><td><span class="pill ok">User</span></td><td>Return daily stacked buckets (<code>?stack_by=developer|project</code>) with every date in <code>[from, to]</code> zero-filled and weekday labels (<code>Mon</code>–<code>Sun</code>).</td></tr>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/time-distribution</code></td><td><span class="pill ok">User</span></td><td>Return zero-filled Monday-start weekday (<code>Mon</code>–<code>Sun</code>) and local hour-of-day (<code>00:00</code>–<code>23:00</code>) stacked buckets (<code>?stack_by=developer|project</code>) in <code>REPORTING_TIMEZONE</code>.</td></tr>
         </tbody>
       </table>
     </div>
@@ -605,9 +606,9 @@ svg text { font-family: var(--font); fill: var(--text); }
       <table>
         <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Behavior</th></tr></thead>
         <tbody>
-          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/commits</code></td><td><span class="pill ok">User</span></td><td>Return a filtered, searchable (<code>?q=</code>), paginated (<code>?page=1&amp;page_size=12</code>, max 100) commit list sorted by <code>committed_at DESC, sha ASC</code>.</td></tr>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/commits</code></td><td><span class="pill ok">User</span></td><td>Return a filtered, searchable (<code>?q=</code>), sortable (<code>?sort_by=commit|project|developer|added|removed|total|committed_at&amp;sort_dir=asc|desc</code>, defaults <code>committed_at</code> <code>desc</code>), paginated (<code>?page=1&amp;page_size=12</code>, max 100) commit list.</td></tr>
           <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/projects/{project_id}/commits/{sha}</code></td><td><span class="pill ok">User</span></td><td>Return full metadata for one commit, including full message, author fields, branch list, and line statistics.</td></tr>
-          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/commits/export.csv</code></td><td><span class="pill ok">User</span></td><td>Export all matching commits as UTF-8 CSV with spreadsheet formula sanitization (<code>Date,Time,Project,Repository,Developer,Commit,Message,Branches,Lines added,Lines removed,Total lines</code>).</td></tr>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/commits/export.csv</code></td><td><span class="pill ok">User</span></td><td>Export all matching commits (applying active filters, <code>?q=</code> search, and <code>?sort_by=</code> / <code>?sort_dir=</code> sorting) as UTF-8 CSV with spreadsheet formula sanitization (<code>Date,Time,Project,Repository,Developer,Commit,Message,Branches,Lines added,Lines removed,Total lines</code>).</td></tr>
         </tbody>
       </table>
     </div>

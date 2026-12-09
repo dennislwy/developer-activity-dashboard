@@ -25,7 +25,7 @@ Error responses use a consistent JSON envelope:
 
 ## Common Reporting Query Parameters
 
-Used by `/analytics/summary`, `/analytics/breakdown`, `/analytics/daily`, `/commits`, and `/commits/export.csv`:
+Used by `/analytics/summary`, `/analytics/breakdown`, `/analytics/daily`, `/analytics/time-distribution`, `/commits`, and `/commits/export.csv`:
 
 | Parameter | Type | Description |
 | --- | --- | --- |
@@ -60,7 +60,7 @@ Used by `/analytics/summary`, `/analytics/breakdown`, `/analytics/daily`, `/comm
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/users` | Admin | List dashboard user accounts (`?include_inactive=true` by default) with role, active flag, and timestamps. |
 | `POST` | `/api/v1/users` | Admin | Create a dashboard user account (`email`, `username`, `display_name`, `role`, `password` min 8 chars, `is_active`). Returns `201` (`409` on duplicate email/username). |
-| `PATCH` | `/api/v1/users/{user_id}` | Admin | Update profile fields, role, active state, or optional new password (blank/omitted keeps existing password). Prevents self-lockout and removing the last active admin (`409`). |
+| `PATCH` | `/api/v1/users/{user_id}` | Admin | Update profile fields, role, active state, or optional new password (omitted/`null` keeps existing password; non-null password requires min 8 chars). Prevents self-lockout and removing the last active admin (`409`). |
 | `DELETE` | `/api/v1/users/{user_id}` | Admin | Delete a user account. Prevents self-deletion and deleting the last active admin (`409`). Returns `204`. |
 
 ---
@@ -108,13 +108,14 @@ GitLab access tokens are **write-only**, encrypted at rest with Fernet, and neve
 
 ## Analytics
 
-All analytics endpoints aggregate stored commits in SQL using the shared filter and qualification rules (never calling GitLab on page load).
+All analytics endpoints query stored commits using the shared filter and qualification rules (never calling GitLab on page load).
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/analytics/summary` | User | Overall KPI totals (`added`, `removed`, `total_lines`, `commits`, `active_projects`, `active_developers`), per-developer rollups with `contribution_percent`, per-project rollups, and `data_as_of`. |
 | `GET` | `/api/v1/analytics/breakdown` | User | Canonical `(project_id, developer_id)` matrix for categorical stacked bar charts. |
 | `GET` | `/api/v1/analytics/daily` | User | Daily stacked buckets (`?stack_by=developer\|project`) with every calendar date in `[from, to]` zero-filled and weekday labels (`Mon`–`Sun`). |
+| `GET` | `/api/v1/analytics/time-distribution` | User | Zero-filled Monday-start weekday (`Mon`–`Sun`) and local hour-of-day (`00:00`–`23:00`) stacked buckets (`?stack_by=developer\|project`) computed in `REPORTING_TIMEZONE`. |
 
 ---
 
@@ -122,9 +123,9 @@ All analytics endpoints aggregate stored commits in SQL using the shared filter 
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/commits` | User | Filtered, searchable (`?q=`), stably paginated (`?page=1&page_size=12`, max 100) commit listing sorted by `committed_at DESC, sha ASC`. |
+| `GET` | `/api/v1/commits` | User | Filtered, searchable (`?q=`), sortable (`?sort_by=commit\|project\|developer\|added\|removed\|total\|committed_at&sort_dir=asc\|desc`, defaults `committed_at` `desc`), stably paginated (`?page=1&page_size=12`, max 100) commit listing. |
 | `GET` | `/api/v1/projects/{project_id}/commits/{sha}` | User | Full details for a single commit including full message, author metadata, branch list, and statistics. |
-| `GET` | `/api/v1/commits/export.csv` | User | Export **all** commits matching the active filters and `?q=` search as UTF-8 CSV with spreadsheet formula sanitization (`Date,Time,Project,Repository,Developer,Commit,Message,Branches,Lines added,Lines removed,Total lines`). |
+| `GET` | `/api/v1/commits/export.csv` | User | Export **all** commits matching the active filters, `?q=` search, and `?sort_by=` / `?sort_dir=` sorting as UTF-8 CSV with spreadsheet formula sanitization (`Date,Time,Project,Repository,Developer,Commit,Message,Branches,Lines added,Lines removed,Total lines`). |
 
 ---
 

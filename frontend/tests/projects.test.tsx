@@ -480,4 +480,155 @@ describe("ProjectsPage lifecycle controls", () => {
     expect(within(cardsSection).queryByText("Paused Service")).not.toBeInTheDocument();
     expect(within(screen.getByRole("table")).queryByText("Idle Service")).not.toBeInTheDocument();
   });
+
+  it("renders Daily, Weekday, and Hour code activity charts on ProjectDetailPage", async () => {
+    storeToken("viewer-jwt", true);
+    const requestedUrls: string[] = [];
+
+    const weekdayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      requestedUrls.push(url);
+
+      if (url.endsWith("/me")) {
+        return mockJson({
+          id: "viewer-1",
+          email: "viewer@acme.com",
+          username: "viewer",
+          display_name: "Viewer User",
+          role: "viewer",
+          is_active: true,
+        });
+      }
+      if (url.includes("/developers")) {
+        return mockJson({
+          items: [
+            {
+              id: "dev-1",
+              display_name: "Dennis",
+              initials: "DE",
+              role: "Software Developer",
+              color: "#4d15c9",
+              avatar_color: "#4d15c9",
+              is_active: true,
+              identities: [],
+            },
+          ],
+        });
+      }
+      if (url.includes("/projects")) {
+        return mockJson({
+          items: [
+            {
+              id: "proj-1",
+              connection_id: "conn-1",
+              gitlab_project_id: 101,
+              name: "Core API",
+              repository_path: "acme/core-api",
+              description: "Primary backend service",
+              web_url: "https://gitlab.com/acme/core-api",
+              default_branch: "main",
+              color: "#4d15c9",
+              is_active: true,
+              created_at: "2026-11-01T00:00:00Z",
+              updated_at: "2026-12-01T00:00:00Z",
+            },
+          ],
+        });
+      }
+      if (url.includes("/analytics/summary")) {
+        return mockJson({
+          from: "2026-11-26",
+          to: "2026-12-02",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: 400,
+            removed: 100,
+            total_lines: 500,
+            commits: 4,
+            active_projects: 1,
+            active_developers: 1,
+          },
+          developers: [
+            {
+              developer_id: "dev-1",
+              added: 400,
+              removed: 100,
+              total_lines: 500,
+              commits: 4,
+              active_projects: 1,
+              contribution_percent: 100,
+            },
+          ],
+          projects: [],
+          data_as_of: "2026-12-02T09:00:00Z",
+        });
+      }
+      if (url.includes("/analytics/daily")) {
+        return mockJson({
+          stack_by: "developer",
+          timezone: "Asia/Kuala_Lumpur",
+          days: [
+            {
+              date: "2026-11-26",
+              weekday: "Thu",
+              total_lines: 500,
+              series: [
+                { id: "dev-1", added: 400, removed: 100, total_lines: 500, commits: 4 },
+              ],
+            },
+          ],
+        });
+      }
+      if (url.includes("/analytics/time-distribution")) {
+        return mockJson({
+          stack_by: "developer",
+          timezone: "Asia/Kuala_Lumpur",
+          weekdays: weekdayLabels.map((weekday, idx) => ({
+            weekday_index: idx,
+            weekday,
+            total_lines: idx === 3 ? 500 : 0,
+            commits: idx === 3 ? 4 : 0,
+            series:
+              idx === 3
+                ? [{ id: "dev-1", added: 400, removed: 100, total_lines: 500, commits: 4 }]
+                : [{ id: "dev-1", added: 0, removed: 0, total_lines: 0, commits: 0 }],
+          })),
+          hours: Array.from({ length: 24 }, (_, hour) => ({
+            hour,
+            label: `${String(hour).padStart(2, "0")}:00`,
+            total_lines: hour === 10 ? 500 : 0,
+            commits: hour === 10 ? 4 : 0,
+            series:
+              hour === 10
+                ? [{ id: "dev-1", added: 400, removed: 100, total_lines: 500, commits: 4 }]
+                : [{ id: "dev-1", added: 0, removed: 0, total_lines: 0, commits: 0 }],
+          })),
+        });
+      }
+      if (url.includes("/commits")) {
+        return mockJson({ items: [], page: 1, page_size: 12, total: 0 });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/projects/proj-1");
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Code activity (Daily)" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Code activity (Weekday)" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Code activity (Hour)" })).toBeInTheDocument();
+      expect(screen.getByText("Asia/Kuala_Lumpur")).toBeInTheDocument();
+    });
+
+    expect(
+      requestedUrls.some(
+        (u) =>
+          u.includes("/analytics/time-distribution") &&
+          u.includes("stack_by=developer") &&
+          u.includes("project_ids=proj-1"),
+      ),
+    ).toBe(true);
+  });
 });
