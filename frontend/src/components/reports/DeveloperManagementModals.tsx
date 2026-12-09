@@ -1,15 +1,29 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { AlertTriangle, Loader2, Mail, Plus, Trash2, UserPlus, X } from "lucide-react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  AlertTriangle,
+  GitBranch,
+  Loader2,
+  Mail,
+  Plus,
+  Trash2,
+  Upload,
+  UserPlus,
+  X,
+} from "lucide-react";
 import { ApiError } from "@/lib/api";
-import { avatarTint, deriveInitials } from "@/lib/utils";
+import { deriveInitials } from "@/lib/utils";
 import {
   useAddDeveloperIdentity,
   useCreateDeveloper,
   useDeleteDeveloper,
   useDeleteDeveloperIdentity,
+  useImportDeveloperGitLabAvatar,
+  useRemoveDeveloperAvatar,
   useUpdateDeveloper,
+  useUploadDeveloperAvatar,
 } from "@/hooks/useDevelopersAdmin";
 import type { Developer } from "@/types/api";
+import { DeveloperAvatar } from "@/components/reports/DeveloperAvatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -31,6 +45,43 @@ const DEVELOPER_COLOR_SWATCHES = [
   "#7b42d4",
   "#b86b00",
 ];
+
+const MAX_AVATAR_BYTES = 200 * 1024;
+const ALLOWED_AVATAR_MIME_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+]);
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("Could not read image file."));
+      }
+    };
+    reader.onerror = () => reject(new Error("Could not read image file."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function validateAvatarFile(file: File): string | null {
+  if (!ALLOWED_AVATAR_MIME_TYPES.has(file.type.toLowerCase())) {
+    return "Unsupported image format. Please choose a PNG, JPG, WebP, or GIF image.";
+  }
+  if (file.size === 0) {
+    return "Selected image file is empty.";
+  }
+  if (file.size > MAX_AVATAR_BYTES) {
+    const sizeKb = Math.ceil(file.size / 1024);
+    return `Image is ${sizeKb} KB. Maximum file size allowed is 200 KB.`;
+  }
+  return null;
+}
 
 function parseEmailInput(raw: string): string[] {
   return Array.from(
@@ -73,10 +124,13 @@ export function CreateDeveloperDialog({
   onCreated,
 }: CreateDeveloperDialogProps) {
   const createMutation = useCreateDeveloper();
+  const uploadAvatarMutation = useUploadDeveloperAvatar();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [displayName, setDisplayName] = useState(initialName);
   const [role, setRole] = useState("Software Developer");
   const [color, setColor] = useState(DEVELOPER_COLOR_SWATCHES[0]);
   const [emailsInput, setEmailsInput] = useState(initialEmail);
+  const [pendingAvatarDataUrl, setPendingAvatarDataUrl] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -85,9 +139,33 @@ export function CreateDeveloperDialog({
       setRole("Software Developer");
       setColor(DEVELOPER_COLOR_SWATCHES[0]);
       setEmailsInput(initialEmail);
+      setPendingAvatarDataUrl(null);
       setErrorMessage(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
     }
   }, [open, initialName, initialEmail]);
+
+  async function handleSelectAvatar(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+    const validationError = validateAvatarFile(file);
+    if (validationError) {
+      setErrorMessage(validationError);
+      return;
+    }
+    setErrorMessage(null);
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      setPendingAvatarDataUrl(dataUrl);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Could not read selected image.");
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -100,19 +178,27 @@ export function CreateDeveloperDialog({
 
     setErrorMessage(null);
     try {
-      const created = await createMutation.mutateAsync({
+      let created = await createMutation.mutateAsync({
         display_name: trimmedName,
         role: trimmedRole,
         color,
         is_active: true,
         emails: parseEmailInput(emailsInput),
       });
+      if (pendingAvatarDataUrl) {
+        created = await uploadAvatarMutation.mutateAsync({
+          developerId: created.id,
+          payload: { image_data: pendingAvatarDataUrl },
+        });
+      }
       onCreated?.(created);
       onClose();
     } catch (err) {
       setErrorMessage(err instanceof ApiError ? err.message : "Could not create developer.");
     }
   }
+
+  const isSubmitting = createMutation.isPending || uploadAvatarMutation.isPending;
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
@@ -138,20 +224,58 @@ export function CreateDeveloperDialog({
             </div>
           )}
 
-          <div className="flex items-center gap-3 rounded-xl border border-[#eceef7] bg-[#f8f8fd] px-3.5 py-2.5">
-            <span
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold"
-              style={{ backgroundColor: avatarTint(color), color }}
-            >
-              {deriveInitials(displayName || "New Developer")}
-            </span>
-            <div className="min-w-0">
-              <div className="truncate text-sm font-semibold text-[#191c21]">
-                {displayName.trim() || "Developer name"}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#eceef7] bg-[#f8f8fd] px-3.5 py-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <DeveloperAvatar
+                name={displayName.trim() || "New Developer"}
+                initials={deriveInitials(displayName || "New Developer")}
+                color={color}
+                avatarUrl={pendingAvatarDataUrl}
+                className="h-12 w-12 text-sm"
+              />
+              <div className="min-w-0">
+                <div className="truncate text-sm font-semibold text-[#191c21]">
+                  {displayName.trim() || "Developer name"}
+                </div>
+                <div className="truncate text-xs text-[#5e5f6a]">
+                  {role.trim() || "Software Developer"}
+                </div>
+                <div className="mt-0.5 text-[11px] text-[#777886]">
+                  Ideal: 192 × 192 px · Max 200 KB
+                </div>
               </div>
-              <div className="truncate text-xs text-[#5e5f6a]">
-                {role.trim() || "Software Developer"}
-              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                aria-label="Upload developer avatar image"
+                onChange={(e) => void handleSelectAvatar(e)}
+                className="hidden"
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+                className="h-8 gap-1 px-2.5 text-xs"
+              >
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                {pendingAvatarDataUrl ? "Change" : "Upload"}
+              </Button>
+              {pendingAvatarDataUrl && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setPendingAvatarDataUrl(null)}
+                  className="h-8 px-2 text-xs text-[#93000a] hover:bg-[#ffdad6]/50 hover:text-[#93000a]"
+                >
+                  Remove
+                </Button>
+              )}
             </div>
           </div>
 
@@ -245,8 +369,8 @@ export function CreateDeveloperDialog({
             <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={createMutation.isPending} className="gap-1.5">
-              {createMutation.isPending && (
+            <Button type="submit" disabled={isSubmitting} className="gap-1.5">
+              {isSubmitting && (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
               )}
               Create developer
@@ -276,8 +400,12 @@ export interface EditDeveloperDialogProps {
  */
 export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogProps) {
   const updateMutation = useUpdateDeveloper();
+  const uploadAvatarMutation = useUploadDeveloperAvatar();
+  const removeAvatarMutation = useRemoveDeveloperAvatar();
+  const importGitLabAvatarMutation = useImportDeveloperGitLabAvatar();
   const addIdentityMutation = useAddDeveloperIdentity();
   const deleteIdentityMutation = useDeleteDeveloperIdentity();
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
   const [displayName, setDisplayName] = useState("");
   const [role, setRole] = useState("");
@@ -285,6 +413,8 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
   const [isActive, setIsActive] = useState(true);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSaved, setProfileSaved] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
 
   const [newEmail, setNewEmail] = useState("");
   const [newGitlabUserId, setNewGitlabUserId] = useState("");
@@ -299,11 +429,82 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
       setIsActive(developer.is_active);
       setProfileError(null);
       setProfileSaved(false);
+      setAvatarError(null);
+      setAvatarNotice(null);
       setNewEmail("");
       setNewGitlabUserId("");
       setIdentityError(null);
     }
   }, [developer?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function handleAvatarFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !developer) {
+      return;
+    }
+
+    const validationError = validateAvatarFile(file);
+    if (validationError) {
+      setAvatarError(validationError);
+      setAvatarNotice(null);
+      return;
+    }
+
+    setAvatarError(null);
+    setAvatarNotice(null);
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      await uploadAvatarMutation.mutateAsync({
+        developerId: developer.id,
+        payload: { image_data: dataUrl },
+      });
+      setAvatarNotice("Avatar image updated.");
+    } catch (err) {
+      setAvatarError(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Could not upload avatar image.",
+      );
+    }
+  }
+
+  async function handleRemoveAvatar() {
+    if (!developer) {
+      return;
+    }
+    setAvatarError(null);
+    setAvatarNotice(null);
+    try {
+      await removeAvatarMutation.mutateAsync({ developerId: developer.id });
+      setAvatarNotice("Avatar image removed. Using initials.");
+    } catch (err) {
+      setAvatarError(err instanceof ApiError ? err.message : "Could not remove avatar image.");
+    }
+  }
+
+  async function handleImportGitLabAvatar() {
+    if (!developer) {
+      return;
+    }
+    setAvatarError(null);
+    setAvatarNotice(null);
+    try {
+      await importGitLabAvatarMutation.mutateAsync({ developerId: developer.id });
+      setAvatarNotice("Avatar imported from GitLab.");
+    } catch (err) {
+      setAvatarError(
+        err instanceof ApiError ? err.message : "Could not import avatar from GitLab.",
+      );
+    }
+  }
+
+  const avatarBusy =
+    uploadAvatarMutation.isPending ||
+    removeAvatarMutation.isPending ||
+    importGitLabAvatarMutation.isPending;
 
   async function handleSaveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -400,6 +601,107 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
 
         {developer && (
           <div className="space-y-5">
+            <div className="space-y-2.5 rounded-xl border border-[#eceef7] bg-[#f8f8fd] p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <DeveloperAvatar
+                    name={displayName.trim() || developer.display_name}
+                    initials={deriveInitials(displayName.trim() || developer.display_name)}
+                    color={color}
+                    avatarUrl={developer.avatar_url}
+                    className="h-14 w-14 text-base"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#191c21]">Avatar image</div>
+                    <p className="mt-0.5 text-[11px] text-[#5e5f6a]">
+                      Ideal size: 192 × 192 px · Max file size: 200 KB (PNG, JPG, WebP, GIF).
+                    </p>
+                    <p className="text-[11px] text-[#777886]">
+                      Falls back to initials when no image is set.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={avatarInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    aria-label="Upload avatar image"
+                    onChange={(e) => void handleAvatarFileChange(e)}
+                    className="hidden"
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={avatarBusy}
+                    onClick={() => avatarInputRef.current?.click()}
+                    className="h-8 gap-1.5 px-3 text-xs"
+                  >
+                    {uploadAvatarMutation.isPending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {developer.avatar_url ? "Change image" : "Upload image"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={avatarBusy || developer.identities.length === 0}
+                    title={
+                      developer.identities.length === 0
+                        ? "Add at least one Git email alias to import from GitLab"
+                        : "Fetch this developer's avatar from GitLab"
+                    }
+                    onClick={() => void handleImportGitLabAvatar()}
+                    className="h-8 gap-1.5 px-3 text-xs"
+                  >
+                    {importGitLabAvatarMutation.isPending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    Use GitLab avatar
+                  </Button>
+                  {developer.avatar_url && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={avatarBusy}
+                      onClick={() => void handleRemoveAvatar()}
+                      className="h-8 gap-1 px-2.5 text-xs text-[#93000a] hover:bg-[#ffdad6]/50 hover:text-[#93000a]"
+                    >
+                      {removeAvatarMutation.isPending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      Remove image
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {avatarError && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-[#f5c2be] bg-[#ffdad6]/70 px-3 py-2 text-xs text-[#93000a]"
+                >
+                  {avatarError}
+                </div>
+              )}
+
+              {avatarNotice && (
+                <div className="rounded-lg border border-[#b7e4cf] bg-[#e9f8f0] px-3 py-2 text-xs font-medium text-[#0e6746]">
+                  {avatarNotice}
+                </div>
+              )}
+            </div>
+
             <form onSubmit={handleSaveProfile} className="space-y-3.5">
               <div className="text-[11px] font-semibold tracking-wider text-[#777886] uppercase">
                 Profile details

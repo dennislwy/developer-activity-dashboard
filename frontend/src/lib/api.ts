@@ -125,7 +125,7 @@ export function buildQueryString(
  */
 export interface ApiRequestOptions {
   /** HTTP verb (defaults to `GET`). */
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   /** Optional query parameters (`undefined` keys omitted, `""` preserved). */
   params?: Record<string, string | number | boolean | undefined>;
   /** Optional JSON request payload. */
@@ -158,6 +158,26 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
     "http_error",
     response.statusText || `Request failed with status ${response.status}`,
   );
+}
+
+/**
+ * Resolves a backend-relative asset URL (such as `/api/v1/developers/{id}/avatar`) against
+ * `VITE_API_BASE_URL` when a custom API origin is configured.
+ *
+ * @param url - Relative API URL, absolute URL, data URI, or null/undefined.
+ * @returns Browser-loadable image URL, or `null` when absent.
+ */
+export function resolveApiAssetUrl(url: string | null | undefined): string | null {
+  if (!url) {
+    return null;
+  }
+  if (url.startsWith("data:") || url.startsWith("http://") || url.startsWith("https://")) {
+    return url;
+  }
+  if (url.startsWith("/api/v1") && API_BASE_URL !== "/api/v1") {
+    return `${API_BASE_URL}${url.slice("/api/v1".length)}`;
+  }
+  return url;
 }
 
 /**

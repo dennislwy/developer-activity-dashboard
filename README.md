@@ -25,9 +25,9 @@ Developer Activity Dashboard ingests commit history and line-change statistics f
 - **Activity analytics**: KPI summary cards (lines changed, added, removed, commits), stacked project and developer contribution charts, zero-filled daily timelines, weekday and local-hour activity distribution charts on project and developer detail pages, and ranked contribution breakdowns with developer avatar stacks.
 - **GitLab group & subgroup hierarchy**: Discover and bulk-track GitLab groups and nested subgroups (with optional archived and pending-deletion exclusions), browse collapsible group cards and dedicated group detail pages, and automatically refresh project paths and group assignments when repositories move across namespaces.
 - **Persistent global filters & browser timezone**: Monday-start calendar date range picker (11 presets including `Last 7 days`, `Last 30 days`, `This week`, `This month`, `This year`), multi-select Developer and namespace-grouped Project filters, and automatic browser timezone detection (`?tz=<IANA>`) with server `REPORTING_TIMEZONE` fallback.
-- **Commit explorer, notifications & CSV export**: Server-side searchable, sortable, and paginated commit log, a topbar **Sync & Activity** popover for live sync health and recent commits, an interactive commit detail modal (clickable project and developer links, SHA copy, branch tags, parent count, GitLab deep link), and formula-safe full-dataset CSV export.
+- **Commit explorer, notifications & CSV export**: Server-side searchable, sortable, and paginated commit log, a topbar **Sync & Activity** popover for live sync health and recent commits, an interactive commit detail modal (clickable project and developer links, inline admin author mapping, SHA copy, branch tags, parent count, GitLab deep link), and formula-safe full-dataset CSV export.
 - **Standalone GitLab sync worker**: Scheduled polling and on-demand/backfill sync jobs via GitLab REST API v4, multi-branch ingestion, commit stat fallback, automatic group/project metadata reconciliation, per-host rate limiting with backoff, and automatic secret redaction in logs and error records.
-- **Developer identity mapping**: Map multiple Git author emails to a single developer profile with automatic historical commit remapping and an admin view for unmapped authors.
+- **Developer management, avatars & identity mapping**: Admin UI and API to create, edit, deactivate, and delete developers, upload or remove custom avatar images (ideal `192 × 192` px, max `200 KB`, automatic initials fallback) or import avatars directly from GitLab, map multiple Git author emails with historical commit remapping, and triage unmapped Git authors.
 - **Administration & security**: Role-based access (`admin` and `viewer`) using Argon2id password hashing and HS256 JWT auth, Fernet-encrypted write-only GitLab access tokens, user management UI and CLI, and light/dark/system theme support.
 - **Dual-database portability**: Runs on SQLite (`aiosqlite`, WAL mode) by default or PostgreSQL (`asyncpg`) using one SQLAlchemy async codebase and one Alembic migration history.
 
@@ -251,7 +251,6 @@ developer-activity-dashboard/
 │   │   └── lib/              # API client, date presets, group/contributor helpers, formatting utilities
 │   ├── docs/                 # Frontend architecture documentation
 │   └── tests/                # Vitest + Testing Library suite
-├── docs/                     # Design handoff and UI prototype assets
 ├── docker-compose.yml        # Full-stack container orchestration
 ├── start_all.ps1             # Windows all-in-one local dev launcher
 └── .env.example              # Docker Compose environment template

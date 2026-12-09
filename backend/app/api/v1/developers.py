@@ -5,8 +5,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response, status
 
-from app.api.deps import CurrentAdmin, CurrentUser, DbSession
+from app.api.deps import AppSettings, CurrentAdmin, CurrentUser, DbSession, GitLabFactoryDep
 from app.domains.developers.schemas import (
+    DeveloperAvatarUploadRequest,
     DeveloperCreateRequest,
     DeveloperIdentityCreateRequest,
     DeveloperIdentityResponse,
@@ -75,6 +76,66 @@ async def delete_developer(
     service = DeveloperService(session)
     await service.delete_developer(developer_id, force=force)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/{developer_id}/avatar")
+async def get_developer_avatar(
+    developer_id: uuid.UUID,
+    session: DbSession,
+) -> Response:
+    """Serve a developer's custom avatar image with safe caching and MIME headers."""
+    service = DeveloperService(session)
+    data, content_type, etag = await service.get_avatar(developer_id)
+    return Response(
+        content=data,
+        media_type=content_type,
+        headers={
+            "Cache-Control": "public, max-age=86400",
+            "ETag": etag,
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'",
+        },
+    )
+
+
+@router.put("/{developer_id}/avatar", response_model=DeveloperResponse)
+async def upload_developer_avatar(
+    developer_id: uuid.UUID,
+    payload: DeveloperAvatarUploadRequest,
+    session: DbSession,
+    _admin: CurrentAdmin,
+) -> DeveloperResponse:
+    """Upload or replace a developer's avatar image (max 200 KB; ideal 192x192 px)."""
+    service = DeveloperService(session)
+    return await service.upload_avatar(developer_id, payload)
+
+
+@router.delete("/{developer_id}/avatar", response_model=DeveloperResponse)
+async def remove_developer_avatar(
+    developer_id: uuid.UUID,
+    session: DbSession,
+    _admin: CurrentAdmin,
+) -> DeveloperResponse:
+    """Remove a developer's custom avatar image so the UI reverts to initials."""
+    service = DeveloperService(session)
+    return await service.remove_avatar(developer_id)
+
+
+@router.post("/{developer_id}/avatar/gitlab", response_model=DeveloperResponse)
+async def import_developer_gitlab_avatar(
+    developer_id: uuid.UUID,
+    session: DbSession,
+    settings: AppSettings,
+    gitlab_factory: GitLabFactoryDep,
+    _admin: CurrentAdmin,
+) -> DeveloperResponse:
+    """Import a developer's avatar image from an active GitLab integration (max 200 KB)."""
+    service = DeveloperService(session)
+    return await service.import_gitlab_avatar(
+        developer_id,
+        settings=settings,
+        client_factory=gitlab_factory,
+    )
 
 
 @router.post(

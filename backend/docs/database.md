@@ -137,6 +137,9 @@ Internal engineering team members displayed across KPIs, charts, and tables. Sou
 | `role` | `TEXT` | No | `"Software Developer"` | Engineering role or title. |
 | `color` | `TEXT` | No | — | Fixed hex chart colour for this developer. |
 | `avatar_color` | `TEXT` | Yes | `NULL` | Optional custom avatar tint colour. |
+| `avatar_data` | `BLOB` / `BYTEA` | Yes | `NULL` | Deferred binary raster avatar image (PNG, JPEG, WebP, or GIF; max 200 KB). |
+| `avatar_content_type` | `TEXT` | Yes | `NULL` | Validated MIME type of `avatar_data` (`image/png`, `image/jpeg`, `image/webp`, `image/gif`). |
+| `avatar_updated_at` | `UTCDateTime` | Yes | `NULL` | Timestamp of last avatar upload used to cache-bust `avatar_url`. |
 | `is_active` | `BOOLEAN` | No | `true` | Inactive developers are excluded from default reporting filters. |
 | `created_at` | `UTCDateTime` | No | `utc_now` | Creation timestamp (UTC). |
 | `updated_at` | `UTCDateTime` | No | `utc_now` (on update) | Last modification timestamp (UTC). |

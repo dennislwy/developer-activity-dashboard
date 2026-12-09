@@ -5,6 +5,7 @@ import logging
 import re
 from datetime import datetime
 from typing import Any
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
@@ -611,3 +612,132 @@ class GitLabClient:
             return base_path, updated_params
 
         return None, None
+
+    def _normalize_avatar_url(self, raw_url: Any) -> str | None:
+        """Resolve a relative or absolute GitLab avatar URL and reject non-HTTP schemes."""
+        if not isinstance(raw_url, str):
+            return None
+        trimmed = raw_url.strip()
+        if not trimmed:
+            return None
+        resolved = urljoin(f"{self._base_url}/", trimmed)
+        parsed = urlparse(resolved)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            return None
+        return resolved
+
+    async def resolve_user_avatar_url(
+        self,
+        *,
+        emails: list[str],
+        gitlab_user_ids: list[int],
+        size: int = 192,
+    ) -> str | None:
+        """Resolve a developer's GitLab avatar URL by GitLab user ID or mapped email."""
+        async with self._build_client() as client:
+            for user_id in gitlab_user_ids:
+                try:
+                    resp = await self._request(client, "GET", f"/api/v4/users/{user_id}")
+                    payload = resp.json()
+                except (UpstreamError, ValueError):
+                    continue
+                if isinstance(payload, dict):
+                    url = self._normalize_avatar_url(payload.get("avatar_url"))
+                    if url:
+                        return url
+
+            for email in emails:
+                try:
+                    resp = await self._request(
+                        client,
+                        "GET",
+                        "/api/v4/avatar",
+                        params={"email": email, "size": size},
+                    )
+                    payload = resp.json()
+                except (UpstreamError, ValueError):
+                    payload = None
+                if isinstance(payload, dict):
+                    url = self._normalize_avatar_url(payload.get("avatar_url"))
+                    if url:
+                        return url
+
+                try:
+                    users_resp = await self._request(
+                        client,
+                        "GET",
+                        "/api/v4/users",
+                        params={"search": email, "per_page": 5},
+                    )
+                    users = users_resp.json()
+                except (UpstreamError, ValueError):
+                    continue
+                if isinstance(users, list):
+                    lowered = email.strip().casefold()
+                    exact = [
+                        u
+                        for u in users
+                        if isinstance(u, dict)
+                        and str(u.get("email") or u.get("public_email") or "").strip().casefold()
+                        == lowered
+                    ]
+                    candidates = exact if exact else (users if len(users) == 1 else [])
+                    for user in candidates:
+                        if isinstance(user, dict):
+                            url = self._normalize_avatar_url(user.get("avatar_url"))
+                            if url:
+                                return url
+
+        return None
+
+    async def download_avatar_bytes(self, avatar_url: str, *, max_bytes: int = 200 * 1024) -> bytes:
+        """Download avatar image bytes without leaking GitLab tokens to external origins."""
+        base_parsed = urlparse(self._base_url)
+        current_url = avatar_url
+
+        async with httpx.AsyncClient(
+            timeout=self._timeout,
+            transport=self._transport,
+            follow_redirects=False,
+        ) as client:
+            for _ in range(4):
+                parsed = urlparse(current_url)
+                if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+                    raise UpstreamError("GitLab returned an invalid avatar URL.")
+
+                headers = {"Accept": "image/*"}
+                if parsed.scheme == base_parsed.scheme and parsed.netloc == base_parsed.netloc:
+                    headers["PRIVATE-TOKEN"] = self._access_token
+
+                try:
+                    async with self._semaphore:
+                        response = await client.get(current_url, headers=headers)
+                except httpx.HTTPError as exc:
+                    raise UpstreamError(
+                        redact_secrets(f"Failed to download GitLab avatar: {exc}"),
+                        code="gitlab_avatar_download_error",
+                    ) from exc
+
+                if response.status_code in {301, 302, 303, 307, 308}:
+                    location = response.headers.get("location")
+                    if not location:
+                        raise UpstreamError("GitLab avatar redirect missing Location header.")
+                    current_url = urljoin(current_url, location)
+                    continue
+
+                if response.status_code >= 400:
+                    raise UpstreamError(
+                        f"Could not download GitLab avatar (HTTP {response.status_code}).",
+                        code="gitlab_avatar_download_error",
+                    )
+
+                raw = response.content
+                if len(raw) > max_bytes:
+                    raise UpstreamError(
+                        "GitLab avatar image exceeds the maximum file size of 200 KB.",
+                        code="avatar_too_large",
+                        status_code=422,
+                    )
+                return raw
+
+        raise UpstreamError("Too many redirects while downloading GitLab avatar.")

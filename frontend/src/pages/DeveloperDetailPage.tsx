@@ -10,10 +10,10 @@ import {
   useAnalyticsTimeDistribution,
 } from "@/hooks/useAnalytics";
 import { useCommits, type CommitSortColumn } from "@/hooks/useCommits";
-import { avatarTint } from "@/lib/utils";
 import type { CommitListItem } from "@/types/api";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { KpiGrid } from "@/components/reports/KpiGrid";
+import { DeveloperAvatar } from "@/components/reports/DeveloperAvatar";
 import { DailyActivityChart } from "@/components/charts/DailyActivityChart";
 import { BucketedActivityChart } from "@/components/charts/BucketedActivityChart";
 import { mapHourBuckets, mapWeekdayBuckets } from "@/components/charts/timeBuckets";
@@ -199,15 +199,13 @@ export function DeveloperDetailPage() {
 
           <div className="flex items-center gap-3">
             {developer && (
-              <span
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold"
-                style={{
-                  backgroundColor: avatarTint(developer.color),
-                  color: developer.color,
-                }}
-              >
-                {developer.initials}
-              </span>
+              <DeveloperAvatar
+                name={developer.display_name}
+                initials={developer.initials}
+                color={developer.color}
+                avatarUrl={developer.avatar_url}
+                className="h-11 w-11 text-sm"
+              />
             )}
             <div>
               <h1 className="text-2xl font-bold tracking-[-0.025em] text-[#191c21]">

@@ -8,6 +8,7 @@ import {
 import { apiRequest } from "@/lib/api";
 import type {
   Developer,
+  DeveloperAvatarUploadRequest,
   DeveloperCreateRequest,
   DeveloperIdentity,
   DeveloperIdentityCreateRequest,
@@ -136,6 +137,74 @@ export function useAddDeveloperIdentity(): UseMutationResult<
       ),
     onSuccess: () => {
       invalidateDeveloperQueries(queryClient);
+    },
+  });
+}
+
+/**
+ * Uploads or replaces a developer avatar image via `PUT /api/v1/developers/{developer_id}/avatar`.
+ *
+ * @returns TanStack Query mutation resolving to the updated `Developer` with its new `avatar_url`.
+ */
+export function useUploadDeveloperAvatar(): UseMutationResult<
+  Developer,
+  Error,
+  { developerId: string; payload: DeveloperAvatarUploadRequest }
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ developerId, payload }) =>
+      apiRequest<Developer>(`/developers/${encodeURIComponent(developerId)}/avatar`, {
+        method: "PUT",
+        body: payload,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["developers"] });
+    },
+  });
+}
+
+/**
+ * Removes a developer's custom avatar image via `DELETE /api/v1/developers/{developer_id}/avatar`.
+ *
+ * @returns TanStack Query mutation resolving to the updated `Developer` with `avatar_url: null`.
+ */
+export function useRemoveDeveloperAvatar(): UseMutationResult<
+  Developer,
+  Error,
+  { developerId: string }
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ developerId }) =>
+      apiRequest<Developer>(`/developers/${encodeURIComponent(developerId)}/avatar`, {
+        method: "DELETE",
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["developers"] });
+    },
+  });
+}
+
+/**
+ * Imports a developer's avatar image from an active GitLab integration via
+ * `POST /api/v1/developers/{developer_id}/avatar/gitlab`.
+ *
+ * @returns TanStack Query mutation resolving to the updated `Developer` with its GitLab `avatar_url`.
+ */
+export function useImportDeveloperGitLabAvatar(): UseMutationResult<
+  Developer,
+  Error,
+  { developerId: string }
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ developerId }) =>
+      apiRequest<Developer>(`/developers/${encodeURIComponent(developerId)}/avatar/gitlab`, {
+        method: "POST",
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["developers"] });
     },
   });
 }

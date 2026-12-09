@@ -43,6 +43,21 @@ class DeveloperRepository:
         result = await self._session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def get_avatar(
+        self, developer_id: uuid.UUID
+    ) -> tuple[bytes | None, str | None, datetime | None] | None:
+        """Fetch stored avatar binary, content type, and timestamp for a developer."""
+        stmt = select(
+            Developer.avatar_data,
+            Developer.avatar_content_type,
+            Developer.avatar_updated_at,
+        ).where(Developer.id == developer_id)
+        result = await self._session.execute(stmt)
+        row = result.one_or_none()
+        if row is None:
+            return None
+        return (row[0], row[1], row[2])
+
     async def get_identity_by_email(self, email_normalized: str) -> DeveloperIdentity | None:
         """Look up a developer identity by normalized email."""
         stmt = select(DeveloperIdentity).where(

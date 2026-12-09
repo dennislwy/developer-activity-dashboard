@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, GitBranch } from "lucide-react";
-import { avatarTint, formatNumber, formatTimestampParts } from "@/lib/utils";
+import { formatNumber, formatTimestampParts } from "@/lib/utils";
+import { DeveloperAvatar } from "@/components/reports/DeveloperAvatar";
 import type { CommitSortColumn } from "@/hooks/useCommits";
 import type { CommitListItem, Developer, Project } from "@/types/api";
 import { SortableTableHead, type SortDirection } from "@/components/reports/SortableTableHead";
@@ -242,15 +243,13 @@ export function CommitTable({
                           onClick={(e) => e.stopPropagation()}
                           className="inline-flex items-center gap-2 font-medium text-[#191c21] hover:text-[#4d15c9] hover:underline"
                         >
-                          <span
-                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold"
-                            style={{
-                              backgroundColor: avatarTint(developer.color),
-                              color: developer.color,
-                            }}
-                          >
-                            {developer.initials}
-                          </span>
+                          <DeveloperAvatar
+                            name={developer.display_name}
+                            initials={developer.initials}
+                            color={developer.color}
+                            avatarUrl={developer.avatar_url}
+                            className="h-6 w-6 text-[10px]"
+                          />
                           <span>{developer.display_name}</span>
                         </Link>
                       ) : (

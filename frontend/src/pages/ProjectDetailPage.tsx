@@ -185,6 +185,7 @@ export function ProjectDetailPage() {
           name: dev.display_name,
           subtitle: dev.role,
           initials: dev.initials,
+          avatarUrl: dev.avatar_url,
           color: dev.color,
           added: entry.added,
           removed: entry.removed,

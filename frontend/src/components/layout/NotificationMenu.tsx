@@ -5,9 +5,10 @@ import { useDevelopers, useProjects } from "@/hooks/useCatalog";
 import { useSyncStatus } from "@/hooks/useIntegrations";
 import { useCommits } from "@/hooks/useCommits";
 import { useFilters } from "@/context/FilterContext";
-import { avatarTint, formatTimestampParts } from "@/lib/utils";
+import { formatTimestampParts } from "@/lib/utils";
 import type { CommitListItem } from "@/types/api";
 import { CommitDetailModal } from "@/components/reports/CommitDetailModal";
+import { DeveloperAvatar } from "@/components/reports/DeveloperAvatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 /**
@@ -145,24 +146,14 @@ export function NotificationMenu() {
                           }}
                           className="-mx-2 flex w-[calc(100%+1rem)] items-start gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[#f2f3ff]/70 focus:bg-[#f2f3ff]/70 focus:outline-none"
                         >
-                          <span
+                          <DeveloperAvatar
+                            name={authorLabel}
+                            initials={initials}
+                            color={developer?.color}
+                            avatarUrl={developer?.avatar_url}
                             title={authorLabel}
-                            aria-label={authorLabel}
-                            className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold"
-                            style={
-                              developer
-                                ? {
-                                    backgroundColor: avatarTint(developer.color),
-                                    color: developer.color,
-                                  }
-                                : {
-                                    backgroundColor: "var(--container)",
-                                    color: "var(--on-surface-variant)",
-                                  }
-                            }
-                          >
-                            {initials}
-                          </span>
+                            className="mt-0.5 h-7 w-7 text-[10px]"
+                          />
 
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-xs font-medium text-[#191c21]">

@@ -409,6 +409,13 @@ describe("DevelopersPage comparison sorting", () => {
 
     renderAt("/developers");
 
+    // Unmapped Git authors starts collapsed by default until expanded.
+    const unmappedToggle = await screen.findByRole("button", { name: /Unmapped Git authors/i });
+    expect(unmappedToggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("mystery@acme.com")).not.toBeInTheDocument();
+
+    await user.click(unmappedToggle);
+    expect(unmappedToggle).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByText("mystery@acme.com")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^Map$/i }));
 
@@ -541,7 +548,17 @@ describe("DevelopersPage comparison sorting", () => {
             active_projects: 1,
             active_developers: developers.length,
           },
-          developers: [],
+          developers: [
+            {
+              developer_id: "dev-1",
+              added: 100,
+              removed: 20,
+              total_lines: 120,
+              commits: 2,
+              active_projects: 1,
+              contribution_percent: 100,
+            },
+          ],
           projects: [],
           data_as_of: "2026-12-02T09:00:00Z",
         });
@@ -659,5 +676,301 @@ describe("DevelopersPage comparison sorting", () => {
     expect(screen.queryByRole("button", { name: /Add developer/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit Zara Lim" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Unmapped Git authors/i)).not.toBeInTheDocument();
+  });
+
+  it("allows admins to upload and remove a developer avatar image and enforces the 200 KB limit", async () => {
+    const user = userEvent.setup();
+    storeToken("admin-jwt", true);
+
+    let avatarUrl: string | null = null;
+    const avatarRequests: Array<{ method: string; path: string }> = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const rawUrl =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const parsed = new URL(rawUrl, "http://127.0.0.1:5173");
+      const method = (init?.method ?? "GET").toUpperCase();
+
+      if (parsed.pathname.endsWith("/me")) {
+        return mockJson({
+          id: "admin-1",
+          email: "admin@acme.com",
+          username: "acmeadmin",
+          display_name: "Admin User",
+          role: "admin",
+          is_active: true,
+        });
+      }
+      if (parsed.pathname.endsWith("/developers/dev-1/avatar/gitlab") && method === "POST") {
+        avatarRequests.push({ method, path: parsed.pathname });
+        avatarUrl = "/api/v1/developers/dev-1/avatar?v=99999";
+        return mockJson({
+          id: "dev-1",
+          display_name: "Zara Lim",
+          initials: "ZL",
+          role: "Backend Engineer",
+          color: "#4d15c9",
+          avatar_color: null,
+          avatar_url: avatarUrl,
+          is_active: true,
+          identities: [
+            {
+              id: "id-1",
+              developer_id: "dev-1",
+              email_normalized: "zara@acme.com",
+              gitlab_user_id: null,
+              created_at: "2026-11-01T00:00:00Z",
+            },
+          ],
+        });
+      }
+      if (parsed.pathname.endsWith("/developers/dev-1/avatar") && method === "PUT") {
+        avatarRequests.push({ method, path: parsed.pathname });
+        avatarUrl = "/api/v1/developers/dev-1/avatar?v=12345";
+        return mockJson({
+          id: "dev-1",
+          display_name: "Zara Lim",
+          initials: "ZL",
+          role: "Backend Engineer",
+          color: "#4d15c9",
+          avatar_color: null,
+          avatar_url: avatarUrl,
+          is_active: true,
+          identities: [
+            {
+              id: "id-1",
+              developer_id: "dev-1",
+              email_normalized: "zara@acme.com",
+              gitlab_user_id: null,
+              created_at: "2026-11-01T00:00:00Z",
+            },
+          ],
+        });
+      }
+      if (parsed.pathname.endsWith("/developers/dev-1/avatar") && method === "DELETE") {
+        avatarRequests.push({ method, path: parsed.pathname });
+        avatarUrl = null;
+        return mockJson({
+          id: "dev-1",
+          display_name: "Zara Lim",
+          initials: "ZL",
+          role: "Backend Engineer",
+          color: "#4d15c9",
+          avatar_color: null,
+          avatar_url: null,
+          is_active: true,
+          identities: [
+            {
+              id: "id-1",
+              developer_id: "dev-1",
+              email_normalized: "zara@acme.com",
+              gitlab_user_id: null,
+              created_at: "2026-11-01T00:00:00Z",
+            },
+          ],
+        });
+      }
+      if (parsed.pathname.endsWith("/developers") && method === "GET") {
+        return mockJson({
+          items: [
+            {
+              id: "dev-1",
+              display_name: "Zara Lim",
+              initials: "ZL",
+              role: "Backend Engineer",
+              color: "#4d15c9",
+              avatar_color: null,
+              avatar_url: avatarUrl,
+              is_active: true,
+              identities: [
+                {
+                  id: "id-1",
+                  developer_id: "dev-1",
+                  email_normalized: "zara@acme.com",
+                  gitlab_user_id: null,
+                  created_at: "2026-11-01T00:00:00Z",
+                },
+              ],
+            },
+          ],
+        });
+      }
+      if (parsed.pathname.endsWith("/analytics/summary")) {
+        return mockJson({
+          from: "2026-11-26",
+          to: "2026-12-02",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: 0,
+            removed: 0,
+            total_lines: 0,
+            commits: 0,
+            active_projects: 0,
+            active_developers: 1,
+          },
+          developers: [
+            {
+              developer_id: "dev-1",
+              added: 50,
+              removed: 10,
+              total_lines: 60,
+              commits: 1,
+              active_projects: 1,
+              contribution_percent: 100,
+            },
+          ],
+          projects: [],
+          data_as_of: null,
+        });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/developers");
+
+    await user.click(await screen.findByRole("button", { name: "Edit Zara Lim" }));
+    const dialog = await screen.findByRole("dialog");
+
+    const fileInput = within(dialog).getByLabelText(/Upload avatar image/i);
+
+    // Oversized (> 200 KB) image is rejected client-side without calling the backend.
+    const oversizedFile = new File([new Uint8Array(200 * 1024 + 1)], "huge.png", {
+      type: "image/png",
+    });
+    await user.upload(fileInput, oversizedFile);
+    expect(
+      await within(dialog).findByText(/Maximum file size allowed is 200 KB/i),
+    ).toBeInTheDocument();
+    expect(avatarRequests).toHaveLength(0);
+
+    // Valid PNG uploads via PUT and renders an <img> avatar.
+    const validFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "avatar.png", {
+      type: "image/png",
+    });
+    await user.upload(fileInput, validFile);
+
+    await waitFor(() => {
+      expect(avatarRequests).toEqual([{ method: "PUT", path: "/api/v1/developers/dev-1/avatar" }]);
+    });
+    expect(await within(dialog).findByText(/Avatar image updated/i)).toBeInTheDocument();
+    const img = await within(dialog).findByAltText("Zara Lim");
+    expect(img).toHaveAttribute("src", "/api/v1/developers/dev-1/avatar?v=12345");
+
+    // Removing the avatar calls DELETE and reverts to initials.
+    await user.click(within(dialog).getByRole("button", { name: /Remove image/i }));
+
+    await waitFor(() => {
+      expect(avatarRequests).toEqual([
+        { method: "PUT", path: "/api/v1/developers/dev-1/avatar" },
+        { method: "DELETE", path: "/api/v1/developers/dev-1/avatar" },
+      ]);
+    });
+    expect(await within(dialog).findByText(/Avatar image removed/i)).toBeInTheDocument();
+    expect(within(dialog).queryByAltText("Zara Lim")).not.toBeInTheDocument();
+    expect(within(dialog).getByText("ZL")).toBeInTheDocument();
+
+    // Importing avatar from GitLab calls POST /avatar/gitlab and renders the imported image.
+    await user.click(within(dialog).getByRole("button", { name: /Use GitLab avatar/i }));
+
+    await waitFor(() => {
+      expect(avatarRequests).toEqual([
+        { method: "PUT", path: "/api/v1/developers/dev-1/avatar" },
+        { method: "DELETE", path: "/api/v1/developers/dev-1/avatar" },
+        { method: "POST", path: "/api/v1/developers/dev-1/avatar/gitlab" },
+      ]);
+    });
+    expect(await within(dialog).findByText(/Avatar imported from GitLab/i)).toBeInTheDocument();
+    const gitlabImg = await within(dialog).findByAltText("Zara Lim");
+    expect(gitlabImg).toHaveAttribute("src", "/api/v1/developers/dev-1/avatar?v=99999");
+  });
+
+  it("hides developer cards that have 0 commits while keeping active contributors visible", async () => {
+    storeToken("viewer-jwt", true);
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/me")) {
+        return mockJson({
+          id: "viewer-1",
+          email: "viewer@acme.com",
+          username: "viewer",
+          display_name: "Viewer User",
+          role: "viewer",
+          is_active: true,
+        });
+      }
+      if (url.includes("/developers")) {
+        return mockJson({
+          items: [
+            {
+              id: "dev-1",
+              display_name: "Active Dev",
+              initials: "AD",
+              role: "Engineer",
+              color: "#4d15c9",
+              avatar_color: null,
+              is_active: true,
+              identities: [],
+            },
+            {
+              id: "dev-2",
+              display_name: "Quiet Dev",
+              initials: "QD",
+              role: "Engineer",
+              color: "#0e8a6d",
+              avatar_color: null,
+              is_active: true,
+              identities: [],
+            },
+          ],
+        });
+      }
+      if (url.includes("/analytics/summary")) {
+        return mockJson({
+          from: "2026-11-26",
+          to: "2026-12-02",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: 80,
+            removed: 20,
+            total_lines: 100,
+            commits: 3,
+            active_projects: 1,
+            active_developers: 1,
+          },
+          developers: [
+            {
+              developer_id: "dev-1",
+              added: 80,
+              removed: 20,
+              total_lines: 100,
+              commits: 3,
+              active_projects: 1,
+              contribution_percent: 100,
+            },
+            {
+              developer_id: "dev-2",
+              added: 0,
+              removed: 0,
+              total_lines: 0,
+              commits: 0,
+              active_projects: 0,
+              contribution_percent: 0,
+            },
+          ],
+          projects: [],
+          data_as_of: "2026-12-02T09:00:00Z",
+        });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/developers");
+
+    const cardsSection = await screen.findByRole("region", { name: "Developer summary cards" });
+    await waitFor(() => {
+      expect(within(cardsSection).getByText("Active Dev")).toBeInTheDocument();
+    });
+    expect(within(cardsSection).queryByText("Quiet Dev")).not.toBeInTheDocument();
   });
 });

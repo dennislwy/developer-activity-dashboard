@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
-import { avatarTint, formatNumber, formatPercent } from "@/lib/utils";
+import { formatNumber, formatPercent } from "@/lib/utils";
+import { DeveloperAvatar } from "@/components/reports/DeveloperAvatar";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
@@ -15,6 +16,8 @@ export interface ContributionListItem {
   subtitle?: string;
   /** Optional avatar initials (when rendered for developers). */
   initials?: string;
+  /** Optional custom developer avatar URL (falls back to initials when absent). */
+  avatarUrl?: string | null;
   /** Fixed entity colour used for the bar and badge. */
   color: string;
   /** Lines added. */
@@ -103,15 +106,13 @@ export function ContributionList({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">
                       {item.initials ? (
-                        <span
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold"
-                          style={{
-                            backgroundColor: avatarTint(item.color),
-                            color: item.color,
-                          }}
-                        >
-                          {item.initials}
-                        </span>
+                        <DeveloperAvatar
+                          name={item.name}
+                          initials={item.initials}
+                          color={item.color}
+                          avatarUrl={item.avatarUrl}
+                          className="h-8 w-8 text-xs"
+                        />
                       ) : (
                         <span
                           className="h-3 w-3 shrink-0 rounded-full"

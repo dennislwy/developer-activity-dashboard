@@ -89,11 +89,15 @@ GitLab access tokens are **write-only**, encrypted at rest with Fernet, and neve
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/developers` | User | List active developers (`?include_inactive=true` for all) with `initials`, `role`, `color`, `avatar_color`, and `identities`. |
+| `GET` | `/api/v1/developers` | User | List active developers (`?include_inactive=true` for all) with `initials`, `role`, `color`, `avatar_color`, `avatar_url`, and `identities`. |
 | `GET` | `/api/v1/developers/unmapped-authors` | Admin | List distinct unmapped Git commit authors (`developer_id IS NULL`) with commit counts and latest commit timestamp. |
 | `POST` | `/api/v1/developers` | Admin | Create a developer with optional initial `emails` aliases and backfill attribution on matching commits. Returns `201`. |
 | `PATCH` | `/api/v1/developers/{developer_id}` | Admin | Update developer metadata (`display_name`, `role`, `color`, `avatar_color`, `is_active`). |
 | `DELETE` | `/api/v1/developers/{developer_id}` | Admin | Delete a developer and its identities (`409` if commits are linked unless `?force=true` is passed to unlink commits). Returns `204`. |
+| `GET` | `/api/v1/developers/{developer_id}/avatar` | Public | Serve the developer's uploaded raster avatar image (`image/png`, `image/jpeg`, `image/webp`, or `image/gif`) with `ETag` and `X-Content-Type-Options: nosniff`. Returns `404` when none is set. |
+| `PUT` | `/api/v1/developers/{developer_id}/avatar` | Admin | Upload or replace a developer's avatar image (`image_data` base64 data URI; ideal `192x192` px, max `200 KB`). Returns updated developer with cache-busted `avatar_url`. |
+| `POST` | `/api/v1/developers/{developer_id}/avatar/gitlab` | Admin | Look up and import the developer's avatar from an active GitLab integration using their mapped GitLab user ID or email aliases (192 px, max `200 KB`). |
+| `DELETE` | `/api/v1/developers/{developer_id}/avatar` | Admin | Remove a developer's custom avatar image so the UI falls back to initials (`avatar_url: null`). |
 | `POST` | `/api/v1/developers/{developer_id}/identities` | Admin | Add a normalized email alias (and optional `gitlab_user_id`) and retroactively attribute matching commits. Returns `201`. |
 | `DELETE` | `/api/v1/developers/{developer_id}/identities/{identity_id}` | Admin | Delete an identity alias and clear attribution on commits with that email. Returns `204`. |
 

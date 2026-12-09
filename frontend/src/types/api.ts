@@ -89,6 +89,7 @@ export interface Developer {
   role: string;
   color: string;
   avatar_color: string | null;
+  avatar_url?: string | null;
   is_active: boolean;
   identities: DeveloperIdentity[];
 }
@@ -121,6 +122,13 @@ export interface DeveloperUpdateRequest {
   color?: string;
   avatar_color?: string | null;
   is_active?: boolean;
+}
+
+/**
+ * Payload sent to `PUT /api/v1/developers/{developer_id}/avatar` to upload a developer avatar image.
+ */
+export interface DeveloperAvatarUploadRequest {
+  image_data: string;
 }
 
 /**

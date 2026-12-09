@@ -46,7 +46,13 @@ async def test_alembic_upgrade_and_downgrade_roundtrip(db_url: str) -> None:
                     col["name"] for col in inspect(sync_conn).get_columns("projects")
                 }
             )
+            developer_cols = await conn.run_sync(
+                lambda sync_conn: {
+                    col["name"] for col in inspect(sync_conn).get_columns("developers")
+                }
+            )
         assert {"gitlab_group_id", "archived", "marked_for_deletion"}.issubset(project_cols)
+        assert {"avatar_data", "avatar_content_type", "avatar_updated_at"}.issubset(developer_cols)
     finally:
         await engine.dispose()
 

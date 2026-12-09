@@ -27,6 +27,7 @@ class DeveloperResponse(BaseModel):
     role: str
     color: str
     avatar_color: str | None = None
+    avatar_url: str | None = None
     is_active: bool
     identities: list[DeveloperIdentityResponse] = Field(default_factory=list)
 
@@ -56,6 +57,12 @@ class DeveloperUpdateRequest(BaseModel):
     color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     avatar_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     is_active: bool | None = None
+
+
+class DeveloperAvatarUploadRequest(BaseModel):
+    """Payload to upload or replace a developer's avatar image as a base64 data URI."""
+
+    image_data: str = Field(..., min_length=1, max_length=350_000)
 
 
 class DeveloperIdentityCreateRequest(BaseModel):

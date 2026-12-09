@@ -1,13 +1,21 @@
 """Business logic for developer catalog and identity alias management."""
 
+import base64
+import binascii
+import hashlib
+import re
 import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings
 from app.core.exceptions import ConflictError, NotFoundError, ValidationAppError
+from app.core.security import CredentialCipher
+from app.db.base import utc_now
 from app.domains.developers.models import Developer
 from app.domains.developers.repository import DeveloperRepository, normalize_email
 from app.domains.developers.schemas import (
+    DeveloperAvatarUploadRequest,
     DeveloperCreateRequest,
     DeveloperIdentityCreateRequest,
     DeveloperIdentityResponse,
@@ -17,6 +25,77 @@ from app.domains.developers.schemas import (
     UnmappedAuthorItem,
     UnmappedAuthorListResponse,
 )
+from app.domains.integrations.repository import IntegrationRepository
+from app.domains.integrations.service import GitLabClientFactory, default_gitlab_client_factory
+
+MAX_AVATAR_BYTES = 200 * 1024
+_DATA_URI_RE = re.compile(
+    r"^data:(?P<mime>image/(?:png|jpeg|jpg|webp|gif));base64,(?P<b64>[A-Za-z0-9+/=\s]+)$",
+    re.IGNORECASE,
+)
+
+
+def _detect_image_mime(raw: bytes) -> str | None:
+    """Sniff supported raster image format from magic bytes."""
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if raw.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    if raw.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    return None
+
+
+def parse_and_validate_avatar(image_data: str) -> tuple[bytes, str]:
+    """Decode and validate a base64 image data URI against format and 200 KB size rules.
+
+    Args:
+        image_data: Base64-encoded data URI (`data:image/<type>;base64,...`).
+
+    Returns:
+        Tuple of `(raw_bytes, canonical_mime_type)`.
+
+    Raises:
+        ValidationAppError: If format, magic bytes, base64 encoding, or 200 KB size limit fails.
+    """
+    match = _DATA_URI_RE.match(image_data.strip())
+    if match is None:
+        raise ValidationAppError(
+            "Unsupported avatar image format. Use PNG, JPEG, WebP, or GIF.",
+            code="invalid_avatar_type",
+        )
+
+    declared_mime = match.group("mime").lower()
+    if declared_mime == "image/jpg":
+        declared_mime = "image/jpeg"
+
+    try:
+        raw = base64.b64decode(match.group("b64"), validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValidationAppError(
+            "Avatar image payload is not valid base64.",
+            code="invalid_avatar_data",
+        ) from exc
+
+    if len(raw) == 0:
+        raise ValidationAppError("Avatar image cannot be empty.", code="invalid_avatar_data")
+
+    if len(raw) > MAX_AVATAR_BYTES:
+        raise ValidationAppError(
+            "Avatar image exceeds the maximum file size of 200 KB.",
+            code="avatar_too_large",
+        )
+
+    detected_mime = _detect_image_mime(raw)
+    if detected_mime is None or detected_mime != declared_mime:
+        raise ValidationAppError(
+            "Avatar image content does not match a supported PNG, JPEG, WebP, or GIF image.",
+            code="invalid_avatar_type",
+        )
+
+    return raw, detected_mime
 
 
 def derive_initials(display_name: str) -> str:
@@ -29,8 +108,15 @@ def derive_initials(display_name: str) -> str:
     return f"{parts[0][0]}{parts[-1][0]}".upper()
 
 
-def to_developer_response(developer: Developer) -> DeveloperResponse:
+def to_developer_response(
+    developer: Developer, *, api_v1_prefix: str = "/api/v1"
+) -> DeveloperResponse:
     """Serialize a Developer ORM entity into its API schema."""
+    avatar_url: str | None = None
+    if developer.avatar_content_type and developer.avatar_updated_at is not None:
+        version = int(developer.avatar_updated_at.timestamp() * 1000)
+        avatar_url = f"{api_v1_prefix}/developers/{developer.id}/avatar?v={version}"
+
     return DeveloperResponse(
         id=developer.id,
         display_name=developer.display_name,
@@ -38,6 +124,7 @@ def to_developer_response(developer: Developer) -> DeveloperResponse:
         role=developer.role,
         color=developer.color,
         avatar_color=developer.avatar_color,
+        avatar_url=avatar_url,
         is_active=developer.is_active,
         identities=[
             DeveloperIdentityResponse.model_validate(identity)
@@ -133,6 +220,122 @@ class DeveloperService:
             await self._repo.unlink_commits(developer_id)
         await self._repo.delete_developer(developer)
         await self._session.commit()
+
+    async def get_avatar(self, developer_id: uuid.UUID) -> tuple[bytes, str, str]:
+        """Return stored avatar image bytes, MIME type, and strong ETag for a developer."""
+        row = await self._repo.get_avatar(developer_id)
+        if row is None:
+            raise NotFoundError(f"Developer {developer_id} not found")
+        data, content_type, _updated_at = row
+        if not data or not content_type:
+            raise NotFoundError(f"Developer {developer_id} does not have a custom avatar")
+        etag = f'"{hashlib.sha256(data).hexdigest()[:16]}"'
+        return data, content_type, etag
+
+    async def upload_avatar(
+        self,
+        developer_id: uuid.UUID,
+        payload: DeveloperAvatarUploadRequest,
+    ) -> DeveloperResponse:
+        """Validate and persist a developer avatar image (max 200 KB)."""
+        developer = await self._repo.get_by_id(developer_id)
+        if developer is None:
+            raise NotFoundError(f"Developer {developer_id} not found")
+
+        raw_bytes, mime_type = parse_and_validate_avatar(payload.image_data)
+        developer.avatar_data = raw_bytes
+        developer.avatar_content_type = mime_type
+        developer.avatar_updated_at = utc_now()
+        await self._session.commit()
+
+        refreshed = await self._repo.get_by_id(developer_id)
+        assert refreshed is not None
+        return to_developer_response(refreshed)
+
+    async def remove_avatar(self, developer_id: uuid.UUID) -> DeveloperResponse:
+        """Clear a developer's custom avatar image so the UI falls back to initials."""
+        developer = await self._repo.get_by_id(developer_id)
+        if developer is None:
+            raise NotFoundError(f"Developer {developer_id} not found")
+
+        developer.avatar_data = None
+        developer.avatar_content_type = None
+        developer.avatar_updated_at = None
+        await self._session.commit()
+
+        refreshed = await self._repo.get_by_id(developer_id)
+        assert refreshed is not None
+        return to_developer_response(refreshed)
+
+    async def import_gitlab_avatar(
+        self,
+        developer_id: uuid.UUID,
+        *,
+        settings: Settings,
+        client_factory: GitLabClientFactory | None = None,
+    ) -> DeveloperResponse:
+        """Fetch a developer's avatar from an active GitLab connection and store it locally."""
+        developer = await self._repo.get_by_id(developer_id)
+        if developer is None:
+            raise NotFoundError(f"Developer {developer_id} not found")
+
+        emails = [identity.email_normalized for identity in developer.identities]
+        gitlab_user_ids = [
+            identity.gitlab_user_id
+            for identity in developer.identities
+            if identity.gitlab_user_id is not None
+        ]
+        if not emails and not gitlab_user_ids:
+            raise ValidationAppError(
+                "Add at least one Git email alias to import this developer's GitLab avatar.",
+                code="no_developer_identities",
+            )
+
+        integration_repo = IntegrationRepository(self._session)
+        connections = [
+            conn for conn in await integration_repo.list_by_provider("gitlab") if conn.is_active
+        ]
+        if not connections:
+            raise ValidationAppError(
+                "No active GitLab integration is configured.",
+                code="no_gitlab_connection",
+            )
+
+        cipher = CredentialCipher(settings)
+        factory = client_factory or default_gitlab_client_factory
+
+        for connection in connections:
+            token = cipher.decrypt(connection.encrypted_credential)
+            client = factory(connection, token, settings)
+            avatar_url = await client.resolve_user_avatar_url(
+                emails=emails,
+                gitlab_user_ids=gitlab_user_ids,
+                size=192,
+            )
+            if not avatar_url:
+                continue
+
+            raw_bytes = await client.download_avatar_bytes(avatar_url, max_bytes=MAX_AVATAR_BYTES)
+            mime_type = _detect_image_mime(raw_bytes)
+            if mime_type is None:
+                raise ValidationAppError(
+                    "GitLab returned an unsupported avatar image format.",
+                    code="invalid_avatar_type",
+                )
+
+            developer.avatar_data = raw_bytes
+            developer.avatar_content_type = mime_type
+            developer.avatar_updated_at = utc_now()
+            await self._session.commit()
+
+            refreshed = await self._repo.get_by_id(developer_id)
+            assert refreshed is not None
+            return to_developer_response(refreshed)
+
+        raise NotFoundError(
+            "Could not find a GitLab avatar for this developer's mapped identities.",
+            code="gitlab_avatar_not_found",
+        )
 
     async def add_identity(
         self,

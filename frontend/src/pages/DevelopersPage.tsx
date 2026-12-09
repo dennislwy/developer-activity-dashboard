@@ -24,10 +24,11 @@ import {
   useUpdateDeveloper,
 } from "@/hooks/useDevelopersAdmin";
 import { useAnalyticsBreakdown, useAnalyticsSummary } from "@/hooks/useAnalytics";
-import { avatarTint, formatNumber, formatPercent, formatTimestampParts } from "@/lib/utils";
+import { formatNumber, formatPercent, formatTimestampParts } from "@/lib/utils";
 import type { Developer } from "@/types/api";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { KpiGrid } from "@/components/reports/KpiGrid";
+import { DeveloperAvatar } from "@/components/reports/DeveloperAvatar";
 import { SortableTableHead, type SortDirection } from "@/components/reports/SortableTableHead";
 import {
   CreateDeveloperDialog,
@@ -70,7 +71,7 @@ export function DevelopersPage() {
   const [sortColumn, setSortColumn] = useState<DeveloperSortColumn>("totalLines");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [showInactive, setShowInactive] = useState(false);
-  const [unmappedExpanded, setUnmappedExpanded] = useState(true);
+  const [unmappedExpanded, setUnmappedExpanded] = useState(false);
   const [assignTargetByEmail, setAssignTargetByEmail] = useState<Record<string, string>>({});
   const [mappingEmail, setMappingEmail] = useState<string | null>(null);
   const [togglingDevId, setTogglingDevId] = useState<string | null>(null);
@@ -147,6 +148,11 @@ export function DevelopersPage() {
           a.developer.display_name.localeCompare(b.developer.display_name),
       );
   }, [visibleCatalogDevelopers, selectedDeveloperIds, summaryQuery.data]);
+
+  const cardDeveloperRows = useMemo(
+    () => developerRows.filter((row) => row.commits > 0),
+    [developerRows],
+  );
 
   const sortedDeveloperRows = useMemo(() => {
     const directionFactor = sortDirection === "asc" ? 1 : -1;
@@ -360,7 +366,13 @@ export function DevelopersPage() {
           aria-label="Unmapped Git authors"
           className="surface-card overflow-hidden border-[#f0d8a8]"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eceef7] bg-[#fffaf0] px-5 py-3.5">
+          <div
+            className={
+              unmappedExpanded
+                ? "flex flex-wrap items-center justify-between gap-3 border-b border-[#eceef7] bg-[#fffaf0] px-5 py-3.5"
+                : "flex flex-wrap items-center justify-between gap-3 bg-[#fffaf0] px-5 py-3.5"
+            }
+          >
             <button
               type="button"
               onClick={() => setUnmappedExpanded((prev) => !prev)}
@@ -478,7 +490,7 @@ export function DevelopersPage() {
       <KpiGrid totals={summaryQuery.data?.totals} isLoading={summaryQuery.isLoading} />
 
       <section aria-label="Developer summary cards">
-        {developersQuery.isLoading ? (
+        {developersQuery.isLoading || summaryQuery.isLoading ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {Array.from({ length: 6 }, (_, idx) => (
               <div key={idx} className="surface-card p-5">
@@ -487,13 +499,15 @@ export function DevelopersPage() {
               </div>
             ))}
           </div>
-        ) : developerRows.length === 0 ? (
+        ) : cardDeveloperRows.length === 0 ? (
           <div className="surface-card px-6 py-14 text-center text-sm text-[#5e5f6a]">
-            No developers match the current filter selection.
+            {developerRows.length === 0
+              ? "No developers match the current filter selection."
+              : "No developers have commits in the selected date range."}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {developerRows.map((row) => {
+            {cardDeveloperRows.map((row) => {
               const pct = formatPercent(row.contributionPercent);
               const isToggling = togglingDevId === row.developer.id;
               return (
@@ -507,15 +521,13 @@ export function DevelopersPage() {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-3">
-                        <span
-                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold"
-                          style={{
-                            backgroundColor: avatarTint(row.developer.color),
-                            color: row.developer.color,
-                          }}
-                        >
-                          {row.developer.initials}
-                        </span>
+                        <DeveloperAvatar
+                          name={row.developer.display_name}
+                          initials={row.developer.initials}
+                          color={row.developer.color}
+                          avatarUrl={row.developer.avatar_url}
+                          className="h-10 w-10 text-sm"
+                        />
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <h2 className="truncate text-[15px] font-bold text-[#191c21] group-hover:text-[#4d15c9]">
@@ -718,15 +730,13 @@ export function DevelopersPage() {
                     >
                       <td className="py-3.5 pr-3 pl-5">
                         <div className="flex items-center gap-2.5">
-                          <span
-                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
-                            style={{
-                              backgroundColor: avatarTint(row.developer.color),
-                              color: row.developer.color,
-                            }}
-                          >
-                            {row.developer.initials}
-                          </span>
+                          <DeveloperAvatar
+                            name={row.developer.display_name}
+                            initials={row.developer.initials}
+                            color={row.developer.color}
+                            avatarUrl={row.developer.avatar_url}
+                            className="h-7 w-7 text-[11px]"
+                          />
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 font-semibold text-[#191c21]">
                               <span>{row.developer.display_name}</span>

@@ -1,11 +1,12 @@
 """ORM models for developers and Git author identity aliases."""
 
 import uuid
+from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, Text, Uuid
+from sqlalchemy import BigInteger, Boolean, ForeignKey, LargeBinary, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, TimestampMixin
+from app.db.base import Base, TimestampMixin, UTCDateTime
 
 
 class Developer(TimestampMixin, Base):
@@ -18,6 +19,9 @@ class Developer(TimestampMixin, Base):
     role: Mapped[str] = mapped_column(Text(), nullable=False, default="Software Developer")
     color: Mapped[str] = mapped_column(Text(), nullable=False)
     avatar_color: Mapped[str | None] = mapped_column(Text(), nullable=True)
+    avatar_data: Mapped[bytes | None] = mapped_column(LargeBinary(), nullable=True, deferred=True)
+    avatar_content_type: Mapped[str | None] = mapped_column(Text(), nullable=True)
+    avatar_updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean(), nullable=False, default=True)
 
     identities: Mapped[list["DeveloperIdentity"]] = relationship(

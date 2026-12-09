@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import type { ContributorAvatarItem } from "@/lib/contributors";
-import { avatarTint, formatNumber } from "@/lib/utils";
+import { formatNumber } from "@/lib/utils";
+import { DeveloperAvatar } from "@/components/reports/DeveloperAvatar";
 
 /**
  * Props accepted by `DeveloperAvatarStack`.
@@ -51,14 +52,16 @@ export function DeveloperAvatarStack({
           to={`/developers/${developer.id}`}
           title={`${developer.display_name} — ${formatNumber(totalLines)} lines (${commits} ${commits === 1 ? "commit" : "commits"})`}
           aria-label={developer.display_name}
-          className="relative inline-flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-bold transition-transform hover:z-10 hover:scale-110"
-          style={{
-            backgroundColor: avatarTint(developer.color),
-            color: developer.color,
-            boxShadow: `0 0 0 2px ${ringColor}`,
-          }}
+          className="relative inline-flex rounded-full transition-transform hover:z-10 hover:scale-110"
         >
-          {developer.initials}
+          <DeveloperAvatar
+            name={developer.display_name}
+            initials={developer.initials}
+            color={developer.color}
+            avatarUrl={developer.avatar_url}
+            className="h-7 w-7 text-[10px]"
+            style={{ boxShadow: `0 0 0 2px ${ringColor}` }}
+          />
         </Link>
       ))}
       {overflow.length > 0 && (
