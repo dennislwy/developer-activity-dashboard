@@ -294,5 +294,4 @@ developer-activity-dashboard/
 - **Backend internals**: [`how-backend-works.md`](backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](backend/docs/how-sync-worker-works.md) · [`database.md`](backend/docs/database.md) · [`endpoints.md`](backend/docs/endpoints.md)
 - **Visual HTML handbooks**: [`backend/docs/show-me-html/`](backend/docs/show-me-html/) (backend architecture, sync worker, database schema, API endpoints) · [`frontend/docs/show-me-html/how-frontend-works.html`](frontend/docs/show-me-html/how-frontend-works.html) (frontend architecture)
 - **Frontend internals**: [`how-frontend-works.md`](frontend/docs/how-frontend-works.md)
-- **Preview media assets**: [`docs/media/README.md`](docs/media/README.md) (reproducible guide to regenerate all screenshots and the showcase GIF)
 - **Interactive API docs** (when API is running): `/scalar` (Scalar) and `/docs` (Swagger UI)

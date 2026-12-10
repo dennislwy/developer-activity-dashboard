@@ -28,25 +28,25 @@ Developer Activity Dashboard は、GitLab リポジトリからコミット履�
 
 ## プレビュー
 
-| ダッシュボード概要（ライト · 開発者別） | ダークモードとリポジトリ別内訳（リポジトリ別） |
-| :---: | :---: |
+|                                                              ダッシュボード概要（ライト · 開発者別）                                                               |                                                           ダークモードとリポジトリ別内訳（リポジトリ別）                                                           |
+| :----------------------------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------: |
 | ![KPI カード、Lines changed 積み上げ棒グラフ、写真とイニシャルアバター付きの Developer contribution を表示するダッシュボード概要](../media/dashboard-overview.png) | ![ダークモードで縦方向 3 列の Repository breakdown、アクティブ開発者アバタースタック、Lines changed チャートを表示するダッシュボード](../media/dashboard-dark.png) |
-| *変更行数、追加・削除行数、開発者別の貢献ランキングを並べて確認できます。* | ***By repository** に切り替える（ページ単位で設定を保存）と、検索可能な 3 列リポジトリ内訳と開発者別の積み上げ棒グラフを表示します。* |
+|                                             *変更行数、追加・削除行数、開発者別の貢献ランキングを並べて確認できます。*                                             |               ***By repository** に切り替える（ページ単位で設定を保存）と、検索可能な 3 列リポジトリ内訳と開発者別の積み上げ棒グラフを表示します。*                |
 
-| 日次・曜日別・時間帯別トレンド | GitLab グループとプロジェクト比較 |
-| :---: | :---: |
+|                                           日次・曜日別・時間帯別トレンド                                            |                                                       GitLab グループとプロジェクト比較                                                       |
+| :-----------------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------------------------------: |
 | ![ローカルタイムゾーンでの日次・曜日別・時間帯別コードアクティビティ積み上げチャート](../media/activity-trends.png) | ![アバタースタック付きのアクティブ製品グループカードと展開済みプロジェクト比較ツリーを表示する Projects ページ](../media/projects-groups.png) |
-| *ゼロ埋めされたタイムラインは、期間が 2 か月を超えると自動的に **月次（Monthly）** 表示へ切り替わります。* | *ネストされた GitLab グループ、アクティブリポジトリ数、アバタースタック、折りたたみ可能なグループツリーを探索できます。* |
+|     *ゼロ埋めされたタイムラインは、期間が 2 か月を超えると自動的に **月次（Monthly）** 表示へ切り替わります。*      |           *ネストされた GitLab グループ、アクティブリポジトリ数、アバタースタック、折りたたみ可能なグループツリーを探索できます。*            |
 
-| 個別プロジェクト分析 | 開発者一覧 |
-| :---: | :---: |
+|                                                         個別プロジェクト分析                                                         |                                                                       開発者一覧                                                                       |
+| :----------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------: |
 | ![Core API の KPI、日次アクティビティチャート、Developer contribution を表示する個別プロジェクトページ](../media/project-detail.png) | ![写真アバターとイニシャルアバターのサマリーカードおよび積み上げ Developer contributions を表示する開発者一覧ページ](../media/developers-overview.png) |
-| *任意のリポジトリへドリルダウンし、日次/月次・曜日別・時間帯別の推移と貢献者ランキングを確認できます。* | *カスタム写真アバターと自動イニシャル表示を組み合わせて、チームメンバーのアウトプットを比較できます。* |
+|               *任意のリポジトリへドリルダウンし、日次/月次・曜日別・時間帯別の推移と貢献者ランキングを確認できます。*                |                         *カスタム写真アバターと自動イニシャル表示を組み合わせて、チームメンバーのアウトプットを比較できます。*                         |
 
-| 個別開発者プロフィール | コミットエクスプローラーと詳細モーダル |
-| :---: | :---: |
+|                                                        個別開発者プロフィール                                                        |                                                    コミットエクスプローラーと詳細モーダル                                                     |
+| :----------------------------------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------------------------------: |
 | ![日次アクティビティチャートと検索・ページング対応の Project distribution を表示する個別開発者ページ](../media/developer-detail.png) | ![変更行数、SHA コピー、ブランチタグ、プロジェクトと開発者へのクリック可能なリンクを表示するコミット詳細モーダル](../media/commits-modal.png) |
-| *エンジニアごとの成果、検索可能な **Project distribution**、作業時間帯のリズムを把握できます。* | *コミット履歴の検索・ソート・詳細確認、ブランチタグ表示、数式インジェクション対策済みの CSV エクスポートが可能です。* |
+|                   *エンジニアごとの成果、検索可能な **Project distribution**、作業時間帯のリズムを把握できます。*                    |             *コミット履歴の検索・ソート・詳細確認、ブランチタグ表示、数式インジェクション対策済みの CSV エクスポートが可能です。*             |
 
 ## 主な機能
 
@@ -70,14 +70,14 @@ flowchart LR
     Worker -- "REST API v4" --> GitLab["GitLab"]
 ```
 
-| レイヤー | 技術スタック |
-| --- | --- |
-| **フロントエンド** | React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4, Radix UI / shadcn/ui, Recharts, TanStack Query v5, React Router v7 (`pnpm`) |
-| **バックエンド API** | Python 3.14 (`>=3.13`), FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2 (async), Alembic, Scalar OpenAPI (`uv`) |
-| **同期ワーカー** | 独立した `asyncio` ワーカー (`app.worker_main`), `httpx`, GitLab REST API v4 |
-| **データベース** | SQLite (`aiosqlite`、デフォルト) または PostgreSQL 17 (`asyncpg`) |
-| **セキュリティ** | Argon2id (`pwdlib`), HS256 JWT (`pyjwt`), Fernet トークン暗号化 (`cryptography`) |
-| **デプロイ** | Docker Compose (`nginx:1.27-alpine` リバースプロキシ + Python 3.14 slim ランタイム) |
+| レイヤー             | 技術スタック                                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **フロントエンド**   | React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4, Radix UI / shadcn/ui, Recharts, TanStack Query v5, React Router v7 (`pnpm`) |
+| **バックエンド API** | Python 3.14 (`>=3.13`), FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2 (async), Alembic, Scalar OpenAPI (`uv`)                    |
+| **同期ワーカー**     | 独立した `asyncio` ワーカー (`app.worker_main`), `httpx`, GitLab REST API v4                                                   |
+| **データベース**     | SQLite (`aiosqlite`、デフォルト) または PostgreSQL 17 (`asyncpg`)                                                              |
+| **セキュリティ**     | Argon2id (`pwdlib`), HS256 JWT (`pyjwt`), Fernet トークン暗号化 (`cryptography`)                                               |
+| **デプロイ**         | Docker Compose (`nginx:1.27-alpine` リバースプロキシ + Python 3.14 slim ランタイム)                                            |
 
 ## クイックスタート
 
@@ -128,12 +128,12 @@ docker compose run --rm api python -m app.db.seed --admin-only
 - **Scalar API リファレンス**（ホストのみ）: <http://localhost:8000/scalar>
 - **Swagger UI**（ホストのみ）: <http://localhost:8000/docs>
 
-| サービス | 役割 | ホストポート |
-| --- | --- | --- |
-| `frontend` | Nginx が React バンドルを配信し、`/api` を `api` へプロキシ | `FRONTEND_PORT` (`8080`) |
-| `api` | `alembic upgrade head` 実行後、FastAPI を起動 | `127.0.0.1:${API_PORT}` (`8000`) |
-| `worker` | `api` のヘルスチェック通過後に GitLab 同期ワーカーを起動 | — |
-| `postgres` | オプションの PostgreSQL 17 サービス（`--profile postgres`） | — |
+| サービス   | 役割                                                        | ホストポート                     |
+| ---------- | ----------------------------------------------------------- | -------------------------------- |
+| `frontend` | Nginx が React バンドルを配信し、`/api` を `api` へプロキシ | `FRONTEND_PORT` (`8080`)         |
+| `api`      | `alembic upgrade head` 実行後、FastAPI を起動               | `127.0.0.1:${API_PORT}` (`8000`) |
+| `worker`   | `api` のヘルスチェック通過後に GitLab 同期ワーカーを起動    | —                                |
+| `postgres` | オプションの PostgreSQL 17 サービス（`--profile postgres`） | —                                |
 
 ### オプション: Docker で PostgreSQL を使用する
 
@@ -216,21 +216,21 @@ pnpm dev
 - **ローカルバックエンド**: [`backend/.env.example`](../../backend/.env.example)（`backend/.env` にコピー、全 29 件のバックエンド設定とデフォルト値を記載）
 - **フロントエンド**: [`frontend/.env.example`](../../frontend/.env.example)（`VITE_API_BASE_URL`、デフォルトは `/api/v1`）
 
-| 変数 | デフォルト | 説明 |
-| --- | --- | --- |
-| `APP_ENV` | `development` | `development`、`test`、または `production`（Docker のデフォルトは `production`） |
-| `DATABASE_URL` | `sqlite+aiosqlite:///./data/app.db` | 非同期 SQLAlchemy 接続 URL（`sqlite+aiosqlite://` または `postgresql+asyncpg://`） |
-| `JWT_SECRET_KEY` | *(開発用プレースホルダー)* | HS256 JWT の署名シークレット — **本番環境で必須**（32 文字以上、プレースホルダー不可） |
-| `CREDENTIAL_ENCRYPTION_KEY` | `""` | GitLab トークン暗号化用 Fernet キー — **本番環境で必須** |
-| `REPORTING_TIMEZONE` | `Asia/Kuala_Lumpur` | 同期時の `report_date` 計算および `?tz=` 未指定時のフォールバック IANA タイムゾーン |
-| `EXCLUDE_MERGE_COMMITS` | `true` | `parent_count > 1` のマージコミットをレポートから除外 |
-| `UNKNOWN_AUTHOR_POLICY` | `exclude` | 未マッピング開発者コミットの扱い（`exclude` または `include_unknown`） |
-| `MAX_REPORT_DAYS` | `366` | レポートクエリで許可される最大日数 |
-| `SYNC_INTERVAL_SECONDS` | `900` | アクティブプロジェクトごとの定期同期間隔（秒） |
-| `SYNC_INITIAL_BACKFILL_DAYS` | `90` | プロジェクト初回同期時の遡及日数 |
-| `GITLAB_SYNC_ALL_REFS` | `true` | デフォルトブランチだけでなく全ブランチのコミットを同期 |
-| `GITLAB_COLLECT_BRANCH_REFS` | `true` | 各コミットが属するブランチ名を取得・保存 |
-| `VITE_API_BASE_URL` | `/api/v1` | フロントエンド API ベースパス（Docker ビルド引数 / Vite 環境変数） |
+| 変数                         | デフォルト                          | 説明                                                                                   |
+| ---------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------- |
+| `APP_ENV`                    | `development`                       | `development`、`test`、または `production`（Docker のデフォルトは `production`）       |
+| `DATABASE_URL`               | `sqlite+aiosqlite:///./data/app.db` | 非同期 SQLAlchemy 接続 URL（`sqlite+aiosqlite://` または `postgresql+asyncpg://`）     |
+| `JWT_SECRET_KEY`             | *(開発用プレースホルダー)*          | HS256 JWT の署名シークレット — **本番環境で必須**（32 文字以上、プレースホルダー不可） |
+| `CREDENTIAL_ENCRYPTION_KEY`  | `""`                                | GitLab トークン暗号化用 Fernet キー — **本番環境で必須**                               |
+| `REPORTING_TIMEZONE`         | `Asia/Kuala_Lumpur`                 | 同期時の `report_date` 計算および `?tz=` 未指定時のフォールバック IANA タイムゾーン    |
+| `EXCLUDE_MERGE_COMMITS`      | `true`                              | `parent_count > 1` のマージコミットをレポートから除外                                  |
+| `UNKNOWN_AUTHOR_POLICY`      | `exclude`                           | 未マッピング開発者コミットの扱い（`exclude` または `include_unknown`）                 |
+| `MAX_REPORT_DAYS`            | `366`                               | レポートクエリで許可される最大日数                                                     |
+| `SYNC_INTERVAL_SECONDS`      | `900`                               | アクティブプロジェクトごとの定期同期間隔（秒）                                         |
+| `SYNC_INITIAL_BACKFILL_DAYS` | `90`                                | プロジェクト初回同期時の遡及日数                                                       |
+| `GITLAB_SYNC_ALL_REFS`       | `true`                              | デフォルトブランチだけでなく全ブランチのコミットを同期                                 |
+| `GITLAB_COLLECT_BRANCH_REFS` | `true`                              | 各コミットが属するブランチ名を取得・保存                                               |
+| `VITE_API_BASE_URL`          | `/api/v1`                           | フロントエンド API ベースパス（Docker ビルド引数 / Vite 環境変数）                     |
 
 ## テストとコード品質
 
@@ -296,5 +296,4 @@ developer-activity-dashboard/
 - **バックエンド詳細**: [`how-backend-works.md`](../../backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](../../backend/docs/how-sync-worker-works.md) · [`database.md`](../../backend/docs/database.md) · [`endpoints.md`](../../backend/docs/endpoints.md)
 - **ビジュアル HTML ハンドブック**: [`backend/docs/show-me-html/`](../../backend/docs/show-me-html/)（バックエンド構成・同期ワーカー・DB スキーマ・API エンドポイント） · [`frontend/docs/show-me-html/how-frontend-works.html`](../../frontend/docs/show-me-html/how-frontend-works.html)（フロントエンド構成）
 - **フロントエンド詳細**: [`how-frontend-works.md`](../../frontend/docs/how-frontend-works.md)
-- **プレビューメディア資産**: [`docs/media/README.md`](../media/README.md)（全スクリーンショットおよびショーケース GIF の再生成手順）
 - **インタラクティブ API ドキュメント**（API 起動時）: `/scalar`（Scalar）および `/docs`（Swagger UI）

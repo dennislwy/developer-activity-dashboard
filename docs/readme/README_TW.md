@@ -28,25 +28,25 @@ Developer Activity Dashboard 會從 GitLab 儲存庫同步提交歷史與程式�
 
 ## 介面預覽
 
-| 總覽儀表板（淺色 · 依開發者） | 深色模式與儲存庫分佈（依儲存庫） |
-| :---: | :---: |
+|                                                  總覽儀表板（淺色 · 依開發者）                                                  |                                                深色模式與儲存庫分佈（依儲存庫）                                                |
+| :-----------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------: |
 | ![總覽儀表板，顯示 KPI 指標卡、Lines changed 堆疊長條圖以及包含相片與縮寫頭像的開發者貢獻清單](../media/dashboard-overview.png) | ![深色模式下的總覽儀表板，顯示縱向 3 欄排列的儲存庫分佈與活躍開發者頭像堆疊及 Lines changed 圖表](../media/dashboard-dark.png) |
-| *並排檢視程式碼變更量、增刪行數與開發者貢獻排名。* | *切換至 **By repository**（依頁面記憶偏好），檢視可搜尋的 3 欄儲存庫分佈與依開發者堆疊的長條圖。* |
+|                                       *並排檢視程式碼變更量、增刪行數與開發者貢獻排名。*                                        |               *切換至 **By repository**（依頁面記憶偏好），檢視可搜尋的 3 欄儲存庫分佈與依開發者堆疊的長條圖。*                |
 
-| 每日、星期與時段活躍趨勢 | GitLab 群組與專案比較 |
-| :---: | :---: |
+|                             每日、星期與時段活躍趨勢                              |                                        GitLab 群組與專案比較                                        |
+| :-------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------: |
 | ![本機時區下的每日、星期與小時程式碼活躍度堆疊圖表](../media/activity-trends.png) | ![專案頁面，顯示包含頭像堆疊的活躍產品群組卡片以及可展開的專案比較樹](../media/projects-groups.png) |
-| *完整補零的時間軸在日期範圍超過 2 個月時會自動切換為 **按月（Monthly）** 檢視。* | *瀏覽巢狀 GitLab 群組、活躍儲存庫數量、開發者頭像堆疊與可摺疊群組樹。* |
+| *完整補零的時間軸在日期範圍超過 2 個月時會自動切換為 **按月（Monthly）** 檢視。*  |               *瀏覽巢狀 GitLab 群組、活躍儲存庫數量、開發者頭像堆疊與可摺疊群組樹。*                |
 
-| 單一專案分析 | 開發者總覽 |
-| :---: | :---: |
+|                                             單一專案分析                                             |                                                 開發者總覽                                                  |
+| :--------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------: |
 | ![單一專案詳情頁，顯示 Core API 的 KPI、每日活躍度圖表與開發者貢獻排名](../media/project-detail.png) | ![開發者總覽頁，顯示相片與縮寫頭像彙總卡片以及依儲存庫堆疊的開發者貢獻圖](../media/developers-overview.png) |
-| *深入檢視任一儲存庫的每日/每月、星期與小時趨勢及貢獻者排名。* | *整合自訂相片頭像與自動縮寫備援，直覺比較團隊成員的程式產出。* |
+|                    *深入檢視任一儲存庫的每日/每月、星期與小時趨勢及貢獻者排名。*                     |                       *整合自訂相片頭像與自動縮寫備援，直覺比較團隊成員的程式產出。*                        |
 
-| 單一開發者檔案 | 提交紀錄瀏覽器與詳情視窗 |
-| :---: | :---: |
+|                                           單一開發者檔案                                           |                                           提交紀錄瀏覽器與詳情視窗                                            |
+| :------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------: |
 | ![單一開發者詳情頁，顯示每日活躍度圖表與支援搜尋分頁的專案分佈卡片](../media/developer-detail.png) | ![提交紀錄瀏覽器與提交詳情視窗，顯示增刪行數、SHA 複製、分支標籤與可點擊跳轉連結](../media/commits-modal.png) |
-| *檢視個人產出、可搜尋的 **Project distribution** 與日常開發時段節奏。* | *支援搜尋、排序、檢視完整提交中繼資料與分支標籤，並匯出防公式注入的 CSV 檔案。* |
+|               *檢視個人產出、可搜尋的 **Project distribution** 與日常開發時段節奏。*               |                *支援搜尋、排序、檢視完整提交中繼資料與分支標籤，並匯出防公式注入的 CSV 檔案。*                |
 
 ## 核心功能
 
@@ -70,14 +70,14 @@ flowchart LR
     Worker -- "REST API v4" --> GitLab["GitLab"]
 ```
 
-| 層級 | 技術堆疊 |
-| --- | --- |
-| **前端** | React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4, Radix UI / shadcn/ui, Recharts, TanStack Query v5, React Router v7 (`pnpm`) |
-| **後端 API** | Python 3.14 (`>=3.13`), FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2 (async), Alembic, Scalar OpenAPI (`uv`) |
-| **同步 Worker** | 獨立 `asyncio` Worker (`app.worker_main`), `httpx`, GitLab REST API v4 |
-| **資料庫** | SQLite (`aiosqlite`，預設) 或 PostgreSQL 17 (`asyncpg`) |
-| **安全驗證** | Argon2id (`pwdlib`), HS256 JWT (`pyjwt`), Fernet 權杖加密 (`cryptography`) |
-| **容器部署** | Docker Compose (`nginx:1.27-alpine` 反向代理 + Python 3.14 slim 執行環境) |
+| 層級            | 技術堆疊                                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **前端**        | React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4, Radix UI / shadcn/ui, Recharts, TanStack Query v5, React Router v7 (`pnpm`) |
+| **後端 API**    | Python 3.14 (`>=3.13`), FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2 (async), Alembic, Scalar OpenAPI (`uv`)                    |
+| **同步 Worker** | 獨立 `asyncio` Worker (`app.worker_main`), `httpx`, GitLab REST API v4                                                         |
+| **資料庫**      | SQLite (`aiosqlite`，預設) 或 PostgreSQL 17 (`asyncpg`)                                                                        |
+| **安全驗證**    | Argon2id (`pwdlib`), HS256 JWT (`pyjwt`), Fernet 權杖加密 (`cryptography`)                                                     |
+| **容器部署**    | Docker Compose (`nginx:1.27-alpine` 反向代理 + Python 3.14 slim 執行環境)                                                      |
 
 ## 快速開始
 
@@ -128,12 +128,12 @@ docker compose run --rm api python -m app.db.seed --admin-only
 - **Scalar API 文件**（僅本機）：<http://localhost:8000/scalar>
 - **Swagger UI**（僅本機）：<http://localhost:8000/docs>
 
-| 服務 | 用途 | 主機連接埠 |
-| --- | --- | --- |
-| `frontend` | Nginx 提供 React 建置檔案並將 `/api` 代理至 `api` | `FRONTEND_PORT` (`8080`) |
-| `api` | 執行 `alembic upgrade head` 後啟動 FastAPI | `127.0.0.1:${API_PORT}` (`8000`) |
-| `worker` | 於 `api` 通過健康檢查後執行 GitLab 同步 Worker | — |
-| `postgres` | 選用 PostgreSQL 17 服務（`--profile postgres`） | — |
+| 服務       | 用途                                              | 主機連接埠                       |
+| ---------- | ------------------------------------------------- | -------------------------------- |
+| `frontend` | Nginx 提供 React 建置檔案並將 `/api` 代理至 `api` | `FRONTEND_PORT` (`8080`)         |
+| `api`      | 執行 `alembic upgrade head` 後啟動 FastAPI        | `127.0.0.1:${API_PORT}` (`8000`) |
+| `worker`   | 於 `api` 通過健康檢查後執行 GitLab 同步 Worker    | —                                |
+| `postgres` | 選用 PostgreSQL 17 服務（`--profile postgres`）   | —                                |
 
 ### 選用：在 Docker 中使用 PostgreSQL
 
@@ -216,21 +216,21 @@ pnpm dev
 - **本機後端**：[`backend/.env.example`](../../backend/.env.example)（複製為 `backend/.env`），列出全部 29 項後端設定與預設值。
 - **前端**：[`frontend/.env.example`](../../frontend/.env.example)（`VITE_API_BASE_URL`，預設為 `/api/v1`）。
 
-| 變數 | 預設值 | 說明 |
-| --- | --- | --- |
-| `APP_ENV` | `development` | `development`、`test` 或 `production`（Docker 預設為 `production`） |
-| `DATABASE_URL` | `sqlite+aiosqlite:///./data/app.db` | 非同步 SQLAlchemy 連線字串（`sqlite+aiosqlite://` 或 `postgresql+asyncpg://`） |
-| `JWT_SECRET_KEY` | *(開發佔位字串)* | HS256 JWT 簽章密鑰 — **正式環境必填**（`>= 32` 字元且不可使用佔位字串） |
-| `CREDENTIAL_ENCRYPTION_KEY` | `""` | GitLab 權杖 Fernet 加密金鑰 — **正式環境必填** |
-| `REPORTING_TIMEZONE` | `Asia/Kuala_Lumpur` | 同步計算 `report_date` 的預設 IANA 時區，以及未帶 `?tz=` 時的回退時區 |
-| `EXCLUDE_MERGE_COMMITS` | `true` | 報表中排除 `parent_count > 1` 的合併提交 |
-| `UNKNOWN_AUTHOR_POLICY` | `exclude` | 未對應開發者提交的處理策略：`exclude` 或 `include_unknown` |
-| `MAX_REPORT_DAYS` | `366` | 單次報表查詢允許的最大天數範圍 |
-| `SYNC_INTERVAL_SECONDS` | `900` | 活躍專案排程同步間隔（秒） |
-| `SYNC_INITIAL_BACKFILL_DAYS` | `90` | 專案首次同步的初始回補天數 |
-| `GITLAB_SYNC_ALL_REFS` | `true` | 同步儲存庫所有分支而非僅預設分支 |
-| `GITLAB_COLLECT_BRANCH_REFS` | `true` | 擷取並記錄每筆提交所屬分支名稱 |
-| `VITE_API_BASE_URL` | `/api/v1` | 前端 API 基底路徑（Docker 建置參數 / Vite 環境變數） |
+| 變數                         | 預設值                              | 說明                                                                           |
+| ---------------------------- | ----------------------------------- | ------------------------------------------------------------------------------ |
+| `APP_ENV`                    | `development`                       | `development`、`test` 或 `production`（Docker 預設為 `production`）            |
+| `DATABASE_URL`               | `sqlite+aiosqlite:///./data/app.db` | 非同步 SQLAlchemy 連線字串（`sqlite+aiosqlite://` 或 `postgresql+asyncpg://`） |
+| `JWT_SECRET_KEY`             | *(開發佔位字串)*                    | HS256 JWT 簽章密鑰 — **正式環境必填**（`>= 32` 字元且不可使用佔位字串）        |
+| `CREDENTIAL_ENCRYPTION_KEY`  | `""`                                | GitLab 權杖 Fernet 加密金鑰 — **正式環境必填**                                 |
+| `REPORTING_TIMEZONE`         | `Asia/Kuala_Lumpur`                 | 同步計算 `report_date` 的預設 IANA 時區，以及未帶 `?tz=` 時的回退時區          |
+| `EXCLUDE_MERGE_COMMITS`      | `true`                              | 報表中排除 `parent_count > 1` 的合併提交                                       |
+| `UNKNOWN_AUTHOR_POLICY`      | `exclude`                           | 未對應開發者提交的處理策略：`exclude` 或 `include_unknown`                     |
+| `MAX_REPORT_DAYS`            | `366`                               | 單次報表查詢允許的最大天數範圍                                                 |
+| `SYNC_INTERVAL_SECONDS`      | `900`                               | 活躍專案排程同步間隔（秒）                                                     |
+| `SYNC_INITIAL_BACKFILL_DAYS` | `90`                                | 專案首次同步的初始回補天數                                                     |
+| `GITLAB_SYNC_ALL_REFS`       | `true`                              | 同步儲存庫所有分支而非僅預設分支                                               |
+| `GITLAB_COLLECT_BRANCH_REFS` | `true`                              | 擷取並記錄每筆提交所屬分支名稱                                                 |
+| `VITE_API_BASE_URL`          | `/api/v1`                           | 前端 API 基底路徑（Docker 建置參數 / Vite 環境變數）                           |
 
 ## 測試與程式碼品質
 
@@ -296,5 +296,4 @@ developer-activity-dashboard/
 - **後端內部文件**：[`how-backend-works.md`](../../backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](../../backend/docs/how-sync-worker-works.md) · [`database.md`](../../backend/docs/database.md) · [`endpoints.md`](../../backend/docs/endpoints.md)
 - **視覺化 HTML 手冊**：[`backend/docs/show-me-html/`](../../backend/docs/show-me-html/)（後端架構、同步 Worker、資料庫結構、API 端點） · [`frontend/docs/show-me-html/how-frontend-works.html`](../../frontend/docs/show-me-html/how-frontend-works.html)（前端架構）
 - **前端內部文件**：[`how-frontend-works.md`](../../frontend/docs/how-frontend-works.md)
-- **預覽媒體資源**：[`docs/media/README.md`](../media/README.md)（可重現的截圖與展示 GIF 產生指南）
 - **互動式 API 文件**（API 執行時可瀏覽）：`/scalar`（Scalar）與 `/docs`（Swagger UI）

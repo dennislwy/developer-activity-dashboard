@@ -28,25 +28,25 @@ Developer Activity Dashboard menyedut sejarah komit dan statistik perubahan bari
 
 ## Pratonton
 
-| Papan Pemuka Eksekutif (Cerah · Mengikut Pembangun) | Mod Gelap & Pecahan Repositori (Mengikut Repositori) |
-| :---: | :---: |
+|                                                               Papan Pemuka Eksekutif (Cerah · Mengikut Pembangun)                                                               |                                                                    Mod Gelap & Pecahan Repositori (Mengikut Repositori)                                                                    |
+| :-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
 | ![Paparan papan pemuka dengan kad KPI, carta bar bertindih Lines changed, dan senarai Developer contribution dengan avatar foto serta inisial](../media/dashboard-overview.png) | ![Papan pemuka dalam mod gelap memaparkan pecahan Repository breakdown 3 lajur aliran menegak dengan tindanan avatar pembangun aktif dan carta Lines changed](../media/dashboard-dark.png) |
-| *Pantau jumlah perubahan kod, penambahan/pemadaman baris, dan kedudukan sumbangan pembangun secara bersebelahan.* | *Tukar kepada **By repository** (disimpan bagi setiap halaman) untuk pecahan repositori 3 lajur yang boleh dicari dan carta bertindih mengikut pembangun.* |
+|                                *Pantau jumlah perubahan kod, penambahan/pemadaman baris, dan kedudukan sumbangan pembangun secara bersebelahan.*                                |                 *Tukar kepada **By repository** (disimpan bagi setiap halaman) untuk pecahan repositori 3 lajur yang boleh dicari dan carta bertindih mengikut pembangun.*                 |
 
-| Trend Harian, Hari Minggu & Jam | Kumpulan GitLab & Perbandingan Projek |
-| :---: | :---: |
-| ![Carta bertindih aktiviti kod Harian, Hari Minggu, dan Jam mengikut zon waktu tempatan](../media/activity-trends.png) | ![Halaman Projek memaparkan kad kumpulan produk aktif dengan tindanan avatar dan pepohon Project comparison yang dikembangkan](../media/projects-groups.png) |
-| *Garis masa berisikan sifar bertukar secara automatik daripada **Harian (Daily)** kepada **Bulanan (Monthly)** bagi julat melebihi 2 bulan.* | *Terokai kumpulan GitLab bersarang, bilangan repositori aktif, tindanan avatar, dan pepohon kumpulan boleh lipat.* |
+|                                                       Trend Harian, Hari Minggu & Jam                                                        |                                                            Kumpulan GitLab & Perbandingan Projek                                                             |
+| :------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------: |
+|            ![Carta bertindih aktiviti kod Harian, Hari Minggu, dan Jam mengikut zon waktu tempatan](../media/activity-trends.png)            | ![Halaman Projek memaparkan kad kumpulan produk aktif dengan tindanan avatar dan pepohon Project comparison yang dikembangkan](../media/projects-groups.png) |
+| *Garis masa berisikan sifar bertukar secara automatik daripada **Harian (Daily)** kepada **Bulanan (Monthly)** bagi julat melebihi 2 bulan.* |                      *Terokai kumpulan GitLab bersarang, bilangan repositori aktif, tindanan avatar, dan pepohon kumpulan boleh lipat.*                      |
 
-| Analitik Projek Individu | Ringkasan Pembangun |
-| :---: | :---: |
+|                                                    Analitik Projek Individu                                                     |                                                                Ringkasan Pembangun                                                                |
+| :-----------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------: |
 | ![Halaman projek individu memaparkan KPI Core API, carta aktiviti harian, dan sumbangan pembangun](../media/project-detail.png) | ![Halaman ringkasan pembangun dengan kad avatar foto dan inisial serta carta bertindih Developer contributions](../media/developers-overview.png) |
-| *Teliti mana-mana repositori untuk trend harian/bulanan, hari minggu, dan jam serta senarai penyumbang teratas.* | *Bandingkan hasil kerja kejuruteraan menggunakan avatar foto tersuai dan paparan inisial automatik.* |
+|        *Teliti mana-mana repositori untuk trend harian/bulanan, hari minggu, dan jam serta senarai penyumbang teratas.*         |                       *Bandingkan hasil kerja kejuruteraan menggunakan avatar foto tersuai dan paparan inisial automatik.*                        |
 
-| Profil Pembangun Individu | Peneroka Komit & Modal Butiran |
-| :---: | :---: |
+|                                                                Profil Pembangun Individu                                                                 |                                                            Peneroka Komit & Modal Butiran                                                            |
+| :------------------------------------------------------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------------------------------------------------------: |
 | ![Profil pembangun individu dengan carta aktiviti harian dan kad Project distribution yang boleh dicari serta berhalaman](../media/developer-detail.png) | ![Peneroka komit bersama modal butiran komit yang memaparkan kiraan baris, salin SHA, tag cabang, dan pautan boleh klik](../media/commits-modal.png) |
-| *Semak hasil kerja setiap jurutera, **Project distribution** yang boleh dicari, dan corak waktu bekerja.* | *Cari, susun, dan periksa metadata komit lengkap, tag cabang, serta eksport CSV selamat daripada suntikan formula.* |
+|                        *Semak hasil kerja setiap jurutera, **Project distribution** yang boleh dicari, dan corak waktu bekerja.*                         |                 *Cari, susun, dan periksa metadata komit lengkap, tag cabang, serta eksport CSV selamat daripada suntikan formula.*                  |
 
 ## Ciri Utama
 
@@ -70,14 +70,14 @@ flowchart LR
     Worker -- "REST API v4" --> GitLab["GitLab"]
 ```
 
-| Lapisan | Teknologi |
-| --- | --- |
-| **Bahagian Hadapan** | React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4, Radix UI / shadcn/ui, Recharts, TanStack Query v5, React Router v7 (`pnpm`) |
-| **API Bahagian Belakang** | Python 3.14 (`>=3.13`), FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2 (async), Alembic, Scalar OpenAPI (`uv`) |
-| **Pekerja Penyegerakan** | Pekerja `asyncio` kendiri (`app.worker_main`), `httpx`, GitLab REST API v4 |
-| **Pangkalan Data** | SQLite (`aiosqlite`, lalai) atau PostgreSQL 17 (`asyncpg`) |
-| **Keselamatan** | Argon2id (`pwdlib`), HS256 JWT (`pyjwt`), penyulitan token Fernet (`cryptography`) |
-| **Penerapan** | Docker Compose (proksi terbalik `nginx:1.27-alpine` + masa jalan slim Python 3.14) |
+| Lapisan                   | Teknologi                                                                                                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Bahagian Hadapan**      | React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4, Radix UI / shadcn/ui, Recharts, TanStack Query v5, React Router v7 (`pnpm`) |
+| **API Bahagian Belakang** | Python 3.14 (`>=3.13`), FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2 (async), Alembic, Scalar OpenAPI (`uv`)                    |
+| **Pekerja Penyegerakan**  | Pekerja `asyncio` kendiri (`app.worker_main`), `httpx`, GitLab REST API v4                                                     |
+| **Pangkalan Data**        | SQLite (`aiosqlite`, lalai) atau PostgreSQL 17 (`asyncpg`)                                                                     |
+| **Keselamatan**           | Argon2id (`pwdlib`), HS256 JWT (`pyjwt`), penyulitan token Fernet (`cryptography`)                                             |
+| **Penerapan**             | Docker Compose (proksi terbalik `nginx:1.27-alpine` + masa jalan slim Python 3.14)                                             |
 
 ## Mula Pantas
 
@@ -128,12 +128,12 @@ docker compose run --rm api python -m app.db.seed --admin-only
 - **Rujukan API Scalar** (hos sahaja): <http://localhost:8000/scalar>
 - **Swagger UI** (hos sahaja): <http://localhost:8000/docs>
 
-| Perkhidmatan | Tujuan | Port Hos |
-| --- | --- | --- |
-| `frontend` | Nginx menyajikan himpunan React dan memproksikan `/api` ke `api` | `FRONTEND_PORT` (`8080`) |
-| `api` | Menjalankan `alembic upgrade head`, kemudian melayan FastAPI | `127.0.0.1:${API_PORT}` (`8000`) |
-| `worker` | Menjalankan pekerja penyegerakan GitLab selepas `api` lulus semakan kesihatan | — |
-| `postgres` | Perkhidmatan PostgreSQL 17 pilihan (`--profile postgres`) | — |
+| Perkhidmatan | Tujuan                                                                        | Port Hos                         |
+| ------------ | ----------------------------------------------------------------------------- | -------------------------------- |
+| `frontend`   | Nginx menyajikan himpunan React dan memproksikan `/api` ke `api`              | `FRONTEND_PORT` (`8080`)         |
+| `api`        | Menjalankan `alembic upgrade head`, kemudian melayan FastAPI                  | `127.0.0.1:${API_PORT}` (`8000`) |
+| `worker`     | Menjalankan pekerja penyegerakan GitLab selepas `api` lulus semakan kesihatan | —                                |
+| `postgres`   | Perkhidmatan PostgreSQL 17 pilihan (`--profile postgres`)                     | —                                |
 
 ### Pilihan: Gunakan PostgreSQL dalam Docker
 
@@ -216,21 +216,21 @@ Buka <http://localhost:5173>. Pelayan pembangunan Vite memproksikan semua permin
 - **Bahagian belakang tempatan**: [`backend/.env.example`](../../backend/.env.example) (salin ke `backend/.env`), menyenaraikan kesemua 29 tetapan bahagian belakang dan nilai lalainya.
 - **Bahagian hadapan**: [`frontend/.env.example`](../../frontend/.env.example) (`VITE_API_BASE_URL`, lalai `/api/v1`).
 
-| Pemboleh Ubah | Lalai | Penerangan |
-| --- | --- | --- |
-| `APP_ENV` | `development` | `development`, `test`, atau `production` (lalai Docker ialah `production`) |
-| `DATABASE_URL` | `sqlite+aiosqlite:///./data/app.db` | URL SQLAlchemy tak segerak (`sqlite+aiosqlite://` atau `postgresql+asyncpg://`) |
-| `JWT_SECRET_KEY` | *(pemegang tempat dev)* | Kunci rahsia tandatangan HS256 JWT — **wajib dalam pengeluaran** (`>= 32` aksara, bukan pemegang tempat) |
-| `CREDENTIAL_ENCRYPTION_KEY` | `""` | Kunci Fernet untuk token GitLab — **wajib dalam pengeluaran** |
-| `REPORTING_TIMEZONE` | `Asia/Kuala_Lumpur` | Zon waktu IANA lalai untuk penyegerakan `report_date` dan sandaran apabila tiada `?tz=` diberikan |
-| `EXCLUDE_MERGE_COMMITS` | `true` | Kecualikan komit dengan `parent_count > 1` daripada laporan |
-| `UNKNOWN_AUTHOR_POLICY` | `exclude` | `exclude` atau `include_unknown` bagi komit tanpa pembangun yang dipetakan |
-| `MAX_REPORT_DAYS` | `366` | Panjang maksimum tetingkap laporan yang dibenarkan dalam hari |
-| `SYNC_INTERVAL_SECONDS` | `900` | Selang masa antara larian penyegerakan berjadual bagi setiap projek aktif |
-| `SYNC_INITIAL_BACKFILL_DAYS` | `90` | Tetingkap semakan awal pada penyegerakan pertama sesuatu projek |
-| `GITLAB_SYNC_ALL_REFS` | `true` | Segerakkan komit merentasi semua cabang repositori, bukan cabang lalai sahaja |
-| `GITLAB_COLLECT_BRANCH_REFS` | `true` | Ambil dan rekod nama cabang bagi setiap komit |
-| `VITE_API_BASE_URL` | `/api/v1` | Laluan asas API bahagian hadapan (hujah binaan Docker / pemboleh ubah Vite) |
+| Pemboleh Ubah                | Lalai                               | Penerangan                                                                                               |
+| ---------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                    | `development`                       | `development`, `test`, atau `production` (lalai Docker ialah `production`)                               |
+| `DATABASE_URL`               | `sqlite+aiosqlite:///./data/app.db` | URL SQLAlchemy tak segerak (`sqlite+aiosqlite://` atau `postgresql+asyncpg://`)                          |
+| `JWT_SECRET_KEY`             | *(pemegang tempat dev)*             | Kunci rahsia tandatangan HS256 JWT — **wajib dalam pengeluaran** (`>= 32` aksara, bukan pemegang tempat) |
+| `CREDENTIAL_ENCRYPTION_KEY`  | `""`                                | Kunci Fernet untuk token GitLab — **wajib dalam pengeluaran**                                            |
+| `REPORTING_TIMEZONE`         | `Asia/Kuala_Lumpur`                 | Zon waktu IANA lalai untuk penyegerakan `report_date` dan sandaran apabila tiada `?tz=` diberikan        |
+| `EXCLUDE_MERGE_COMMITS`      | `true`                              | Kecualikan komit dengan `parent_count > 1` daripada laporan                                              |
+| `UNKNOWN_AUTHOR_POLICY`      | `exclude`                           | `exclude` atau `include_unknown` bagi komit tanpa pembangun yang dipetakan                               |
+| `MAX_REPORT_DAYS`            | `366`                               | Panjang maksimum tetingkap laporan yang dibenarkan dalam hari                                            |
+| `SYNC_INTERVAL_SECONDS`      | `900`                               | Selang masa antara larian penyegerakan berjadual bagi setiap projek aktif                                |
+| `SYNC_INITIAL_BACKFILL_DAYS` | `90`                                | Tetingkap semakan awal pada penyegerakan pertama sesuatu projek                                          |
+| `GITLAB_SYNC_ALL_REFS`       | `true`                              | Segerakkan komit merentasi semua cabang repositori, bukan cabang lalai sahaja                            |
+| `GITLAB_COLLECT_BRANCH_REFS` | `true`                              | Ambil dan rekod nama cabang bagi setiap komit                                                            |
+| `VITE_API_BASE_URL`          | `/api/v1`                           | Laluan asas API bahagian hadapan (hujah binaan Docker / pemboleh ubah Vite)                              |
 
 ## Pengujian & Kualiti Kod
 
@@ -296,5 +296,4 @@ developer-activity-dashboard/
 - **Dalaman bahagian belakang**: [`how-backend-works.md`](../../backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](../../backend/docs/how-sync-worker-works.md) · [`database.md`](../../backend/docs/database.md) · [`endpoints.md`](../../backend/docs/endpoints.md)
 - **Buku panduan HTML visual**: [`backend/docs/show-me-html/`](../../backend/docs/show-me-html/) (seni bina bahagian belakang, pekerja penyegerakan, skema pangkalan data, titik hujung API) · [`frontend/docs/show-me-html/how-frontend-works.html`](../../frontend/docs/show-me-html/how-frontend-works.html) (seni bina bahagian hadapan)
 - **Dalaman bahagian hadapan**: [`how-frontend-works.md`](../../frontend/docs/how-frontend-works.md)
-- **Aset media pratonton**: [`docs/media/README.md`](../media/README.md) (panduan boleh ulang untuk menjana semula semua tangkapan skrin dan GIF pameran)
 - **Dokumentasi API interaktif** (apabila API berjalan): `/scalar` (Scalar) dan `/docs` (Swagger UI)

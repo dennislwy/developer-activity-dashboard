@@ -28,25 +28,25 @@ Developer Activity Dashboard는 GitLab 리포지토리에서 커밋 이력과 �
 
 ## 미리보기
 
-| 대시보드 개요 (라이트 · 개발자별) | 다크 모드 및 리포지토리 분포 (리포지토리별) |
-| :---: | :---: |
+|                                                             대시보드 개요 (라이트 · 개발자별)                                                              |                                                    다크 모드 및 리포지토리 분포 (리포지토리별)                                                    |
+| :--------------------------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------: |
 | ![KPI 카드, Lines changed 누적 막대 차트, 사진 및 이니셜 아바타가 포함된 Developer contribution을 보여주는 대시보드 개요](../media/dashboard-overview.png) | ![다크 모드에서 세로 흐름 3열 Repository breakdown, 활성 개발자 아바타 스택, Lines changed 차트를 보여주는 대시보드](../media/dashboard-dark.png) |
-| *코드 변경량, 추가/삭제 줄 수, 개발자별 기여 순위를 나란히 확인합니다.* | ***By repository**로 전환(페이지별 자동 저장)하면 검색 가능한 3열 리포지토리 분포와 개발자별 누적 차트를 확인할 수 있습니다.* |
+|                                          *코드 변경량, 추가/삭제 줄 수, 개발자별 기여 순위를 나란히 확인합니다.*                                           |           ***By repository**로 전환(페이지별 자동 저장)하면 검색 가능한 3열 리포지토리 분포와 개발자별 누적 차트를 확인할 수 있습니다.*           |
 
-| 일별 · 요일별 · 시간대별 추세 | GitLab 그룹 및 프로젝트 비교 |
-| :---: | :---: |
-| ![로컬 시간대 기준 일별, 요일별, 시간대별 코드 활동 누적 차트](../media/activity-trends.png) | ![아바타 스택이 포함된 활성 제품 그룹 카드와 펼쳐진 프로젝트 비교 트리를 보여주는 Projects 페이지](../media/projects-groups.png) |
-| *빈 날짜까지 채워진 타임라인은 조회 기간이 2개월을 초과하면 자동으로 **월별(Monthly)** 보기로 전환됩니다.* | *중첩된 GitLab 그룹, 활성 리포지토리 수, 아바타 스택, 접이식 그룹 트리를 탐색합니다.* |
+|                                       일별 · 요일별 · 시간대별 추세                                        |                                                   GitLab 그룹 및 프로젝트 비교                                                   |
+| :--------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------: |
+|        ![로컬 시간대 기준 일별, 요일별, 시간대별 코드 활동 누적 차트](../media/activity-trends.png)        | ![아바타 스택이 포함된 활성 제품 그룹 카드와 펼쳐진 프로젝트 비교 트리를 보여주는 Projects 페이지](../media/projects-groups.png) |
+| *빈 날짜까지 채워진 타임라인은 조회 기간이 2개월을 초과하면 자동으로 **월별(Monthly)** 보기로 전환됩니다.* |                      *중첩된 GitLab 그룹, 활성 리포지토리 수, 아바타 스택, 접이식 그룹 트리를 탐색합니다.*                       |
 
-| 개별 프로젝트 분석 | 개발자 개요 |
-| :---: | :---: |
+|                                                  개별 프로젝트 분석                                                  |                                                              개발자 개요                                                               |
+| :------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------: |
 | ![Core API KPI, 일별 활동 차트, Developer contribution을 보여주는 개별 프로젝트 페이지](../media/project-detail.png) | ![사진 및 이니셜 아바타 요약 카드와 누적 Developer contributions 차트를 보여주는 개발자 개요 페이지](../media/developers-overview.png) |
-| *원하는 리포지토리로 드릴다운해 일별/월별, 요일별, 시간대별 추세와 기여자 순위를 확인합니다.* | *커스텀 사진 아바타와 자동 이니셜 폴백으로 팀원별 개발 산출량을 비교합니다.* |
+|            *원하는 리포지토리로 드릴다운해 일별/월별, 요일별, 시간대별 추세와 기여자 순위를 확인합니다.*             |                              *커스텀 사진 아바타와 자동 이니셜 폴백으로 팀원별 개발 산출량을 비교합니다.*                              |
 
-| 개별 개발자 프로필 | 커밋 탐색기 및 상세 모달 |
-| :---: | :---: |
+|                                                         개별 개발자 프로필                                                          |                                             커밋 탐색기 및 상세 모달                                              |
+| :---------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------: |
 | ![일별 활동 차트와 검색 및 페이지네이션이 적용된 Project distribution을 보여주는 개별 개발자 페이지](../media/developer-detail.png) | ![변경 줄 수, SHA 복사, 브랜치 태그, 프로젝트 및 개발자 링크가 포함된 커밋 상세 모달](../media/commits-modal.png) |
-| *개인별 산출량, 검색 가능한 **Project distribution**, 시간대별 작업 패턴을 파악합니다.* | *커밋 이력을 검색·정렬하고 전체 메타데이터와 브랜치 태그를 확인하며 수식 인젝션이 방지된 CSV를 내보냅니다.* |
+|                       *개인별 산출량, 검색 가능한 **Project distribution**, 시간대별 작업 패턴을 파악합니다.*                       |    *커밋 이력을 검색·정렬하고 전체 메타데이터와 브랜치 태그를 확인하며 수식 인젝션이 방지된 CSV를 내보냅니다.*    |
 
 ## 주요 기능
 
@@ -70,14 +70,14 @@ flowchart LR
     Worker -- "REST API v4" --> GitLab["GitLab"]
 ```
 
-| 계층 | 기술 스택 |
-| --- | --- |
-| **프론트엔드** | React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4, Radix UI / shadcn/ui, Recharts, TanStack Query v5, React Router v7 (`pnpm`) |
-| **백엔드 API** | Python 3.14 (`>=3.13`), FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2 (async), Alembic, Scalar OpenAPI (`uv`) |
-| **동기화 워커** | 독립 `asyncio` 워커 (`app.worker_main`), `httpx`, GitLab REST API v4 |
-| **데이터베이스** | SQLite (`aiosqlite`, 기본값) 또는 PostgreSQL 17 (`asyncpg`) |
-| **보안** | Argon2id (`pwdlib`), HS256 JWT (`pyjwt`), Fernet 토큰 암호화 (`cryptography`) |
-| **배포** | Docker Compose (`nginx:1.27-alpine` 리버스 프록시 + Python 3.14 slim 런타임) |
+| 계층             | 기술 스택                                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **프론트엔드**   | React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4, Radix UI / shadcn/ui, Recharts, TanStack Query v5, React Router v7 (`pnpm`) |
+| **백엔드 API**   | Python 3.14 (`>=3.13`), FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2 (async), Alembic, Scalar OpenAPI (`uv`)                    |
+| **동기화 워커**  | 독립 `asyncio` 워커 (`app.worker_main`), `httpx`, GitLab REST API v4                                                           |
+| **데이터베이스** | SQLite (`aiosqlite`, 기본값) 또는 PostgreSQL 17 (`asyncpg`)                                                                    |
+| **보안**         | Argon2id (`pwdlib`), HS256 JWT (`pyjwt`), Fernet 토큰 암호화 (`cryptography`)                                                  |
+| **배포**         | Docker Compose (`nginx:1.27-alpine` 리버스 프록시 + Python 3.14 slim 런타임)                                                   |
 
 ## 빠른 시작
 
@@ -128,12 +128,12 @@ docker compose run --rm api python -m app.db.seed --admin-only
 - **Scalar API 레퍼런스** (호스트 전용): <http://localhost:8000/scalar>
 - **Swagger UI** (호스트 전용): <http://localhost:8000/docs>
 
-| 서비스 | 역할 | 호스트 포트 |
-| --- | --- | --- |
-| `frontend` | Nginx가 React 번들을 서빙하고 `/api` 요청을 `api`로 프록시 | `FRONTEND_PORT` (`8080`) |
-| `api` | `alembic upgrade head` 실행 후 FastAPI 서버 실행 | `127.0.0.1:${API_PORT}` (`8000`) |
-| `worker` | `api` 헬스 체크 통과 후 GitLab 동기화 워커 실행 | — |
-| `postgres` | 선택적 PostgreSQL 17 서비스 (`--profile postgres`) | — |
+| 서비스     | 역할                                                       | 호스트 포트                      |
+| ---------- | ---------------------------------------------------------- | -------------------------------- |
+| `frontend` | Nginx가 React 번들을 서빙하고 `/api` 요청을 `api`로 프록시 | `FRONTEND_PORT` (`8080`)         |
+| `api`      | `alembic upgrade head` 실행 후 FastAPI 서버 실행           | `127.0.0.1:${API_PORT}` (`8000`) |
+| `worker`   | `api` 헬스 체크 통과 후 GitLab 동기화 워커 실행            | —                                |
+| `postgres` | 선택적 PostgreSQL 17 서비스 (`--profile postgres`)         | —                                |
 
 ### 선택 사항: Docker에서 PostgreSQL 사용
 
@@ -216,21 +216,21 @@ pnpm dev
 - **로컬 백엔드**: [`backend/.env.example`](../../backend/.env.example) (`backend/.env`로 복사, 29개 백엔드 설정과 기본값 전체 포함)
 - **프론트엔드**: [`frontend/.env.example`](../../frontend/.env.example) (`VITE_API_BASE_URL`, 기본값 `/api/v1`)
 
-| 변수 | 기본값 | 설명 |
-| --- | --- | --- |
-| `APP_ENV` | `development` | `development`, `test` 또는 `production` (Docker 기본값은 `production`) |
-| `DATABASE_URL` | `sqlite+aiosqlite:///./data/app.db` | 비동기 SQLAlchemy URL (`sqlite+aiosqlite://` 또는 `postgresql+asyncpg://`) |
-| `JWT_SECRET_KEY` | *(개발용 플레이스홀더)* | HS256 JWT 서명 키 — **운영 환경 필수** (32자 이상, 플레이스홀더 불가) |
-| `CREDENTIAL_ENCRYPTION_KEY` | `""` | GitLab 토큰용 Fernet 암호화 키 — **운영 환경 필수** |
-| `REPORTING_TIMEZONE` | `Asia/Kuala_Lumpur` | 동기화 시 `report_date` 계산 및 `?tz=` 미지정 시 사용되는 기본 IANA 시간대 |
-| `EXCLUDE_MERGE_COMMITS` | `true` | `parent_count > 1`인 병합 커밋을 리포트에서 제외 |
-| `UNKNOWN_AUTHOR_POLICY` | `exclude` | 매핑되지 않은 개발자 커밋 처리 정책 (`exclude` 또는 `include_unknown`) |
-| `MAX_REPORT_DAYS` | `366` | 리포트 조회 시 허용되는 최대 일수 |
-| `SYNC_INTERVAL_SECONDS` | `900` | 활성 프로젝트별 정기 동기화 간격(초) |
-| `SYNC_INITIAL_BACKFILL_DAYS` | `90` | 프로젝트 최초 동기화 시 초기 소급 조회 일수 |
-| `GITLAB_SYNC_ALL_REFS` | `true` | 기본 브랜치뿐 아니라 모든 브랜치의 커밋 동기화 |
-| `GITLAB_COLLECT_BRANCH_REFS` | `true` | 각 커밋이 속한 브랜치 이름 수집 및 저장 |
-| `VITE_API_BASE_URL` | `/api/v1` | 프론트엔드 API 기본 경로 (Docker 빌드 인자 / Vite 환경 변수) |
+| 변수                         | 기본값                              | 설명                                                                       |
+| ---------------------------- | ----------------------------------- | -------------------------------------------------------------------------- |
+| `APP_ENV`                    | `development`                       | `development`, `test` 또는 `production` (Docker 기본값은 `production`)     |
+| `DATABASE_URL`               | `sqlite+aiosqlite:///./data/app.db` | 비동기 SQLAlchemy URL (`sqlite+aiosqlite://` 또는 `postgresql+asyncpg://`) |
+| `JWT_SECRET_KEY`             | *(개발용 플레이스홀더)*             | HS256 JWT 서명 키 — **운영 환경 필수** (32자 이상, 플레이스홀더 불가)      |
+| `CREDENTIAL_ENCRYPTION_KEY`  | `""`                                | GitLab 토큰용 Fernet 암호화 키 — **운영 환경 필수**                        |
+| `REPORTING_TIMEZONE`         | `Asia/Kuala_Lumpur`                 | 동기화 시 `report_date` 계산 및 `?tz=` 미지정 시 사용되는 기본 IANA 시간대 |
+| `EXCLUDE_MERGE_COMMITS`      | `true`                              | `parent_count > 1`인 병합 커밋을 리포트에서 제외                           |
+| `UNKNOWN_AUTHOR_POLICY`      | `exclude`                           | 매핑되지 않은 개발자 커밋 처리 정책 (`exclude` 또는 `include_unknown`)     |
+| `MAX_REPORT_DAYS`            | `366`                               | 리포트 조회 시 허용되는 최대 일수                                          |
+| `SYNC_INTERVAL_SECONDS`      | `900`                               | 활성 프로젝트별 정기 동기화 간격(초)                                       |
+| `SYNC_INITIAL_BACKFILL_DAYS` | `90`                                | 프로젝트 최초 동기화 시 초기 소급 조회 일수                                |
+| `GITLAB_SYNC_ALL_REFS`       | `true`                              | 기본 브랜치뿐 아니라 모든 브랜치의 커밋 동기화                             |
+| `GITLAB_COLLECT_BRANCH_REFS` | `true`                              | 각 커밋이 속한 브랜치 이름 수집 및 저장                                    |
+| `VITE_API_BASE_URL`          | `/api/v1`                           | 프론트엔드 API 기본 경로 (Docker 빌드 인자 / Vite 환경 변수)               |
 
 ## 테스트 및 코드 품질
 
@@ -296,5 +296,4 @@ developer-activity-dashboard/
 - **백엔드 내부 문서**: [`how-backend-works.md`](../../backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](../../backend/docs/how-sync-worker-works.md) · [`database.md`](../../backend/docs/database.md) · [`endpoints.md`](../../backend/docs/endpoints.md)
 - **시각적 HTML 핸드북**: [`backend/docs/show-me-html/`](../../backend/docs/show-me-html/) (백엔드 아키텍처, 동기화 워커, DB 스키마, API 엔드포인트) · [`frontend/docs/show-me-html/how-frontend-works.html`](../../frontend/docs/show-me-html/how-frontend-works.html) (프론트엔드 아키텍처)
 - **프론트엔드 내부 문서**: [`how-frontend-works.md`](../../frontend/docs/how-frontend-works.md)
-- **미리보기 미디어 자산**: [`docs/media/README.md`](../media/README.md) (모든 스크린샷 및 쇼케이스 GIF 재생성 가이드)
 - **인터랙티브 API 문서** (API 실행 중): `/scalar` (Scalar) 및 `/docs` (Swagger UI)
