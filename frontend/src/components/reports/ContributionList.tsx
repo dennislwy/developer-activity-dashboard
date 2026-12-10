@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import type { ContributorAvatarItem } from "@/lib/contributors";
@@ -117,6 +117,8 @@ export function ContributionList({
   }, [filteredItems, effectivePageSize, currentPage]);
 
   const isGrid = layout === "grid";
+  const mdGridRows = Math.max(1, Math.ceil(displayedItems.length / 2));
+  const xlGridRows = Math.max(1, Math.ceil(displayedItems.length / 3));
   const showPagination = effectivePageSize !== null && filteredItems.length > effectivePageSize;
   const rangeStart = effectivePageSize ? (currentPage - 1) * effectivePageSize + 1 : 1;
   const rangeEnd = effectivePageSize
@@ -213,8 +215,18 @@ export function ContributionList({
       ) : (
         <>
           <ul
+            style={
+              isGrid
+                ? ({
+                    "--grid-rows-md": mdGridRows,
+                    "--grid-rows-xl": xlGridRows,
+                  } as CSSProperties)
+                : undefined
+            }
             className={cn(
-              isGrid ? "grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" : "space-y-3",
+              isGrid
+                ? "grid grid-cols-1 gap-3 md:grid-flow-col md:grid-cols-2 md:grid-rows-[repeat(var(--grid-rows-md),minmax(0,1fr))] xl:grid-cols-3 xl:grid-rows-[repeat(var(--grid-rows-xl),minmax(0,1fr))]"
+                : "space-y-3",
             )}
           >
             {displayedItems.map((item) => {

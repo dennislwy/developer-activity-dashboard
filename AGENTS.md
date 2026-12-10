@@ -51,3 +51,7 @@ When a repository’s documentation and its existing code disagree, follow the c
 ## Writing
 
 When proving summary or required next actions after you done something, give me a little bit of context, talk in 80% of ASD-STE100 Simplified Technical English
+
+## UI layout proposals
+
+When suggesting UI layout changes or design options, build an interactive HTML visual preview (using the `generative_ui` skill) before asking me to decide. Show each proposed option alongside the current state with realistic sample data and working controls (tabs, search, filters, or toggles), then wait for my choice before editing app code.

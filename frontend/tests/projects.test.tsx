@@ -1040,5 +1040,28 @@ describe("ProjectsPage lifecycle controls", () => {
     await user.type(detailScope.getByRole("searchbox", { name: /Search repositories/i }), "server");
     expect(within(repoTable).getAllByRole("row")).toHaveLength(2);
     expect(within(repoTable).getAllByRole("row")[1]?.textContent ?? "").toContain("Gsf.Usp.Server");
+
+    // Stack toggle lists By developer first, then By repository, and persists the user's choice.
+    const stackGroup = detailScope.getByRole("group", { name: "Chart stack dimension" });
+    const stackButtons = within(stackGroup).getAllByRole("button");
+    expect(stackButtons.map((btn) => btn.textContent?.trim())).toEqual([
+      "By developer",
+      "By repository",
+    ]);
+    expect(stackButtons[0]).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(stackButtons[1]);
+    expect(stackButtons[1]).toHaveAttribute("aria-pressed", "true");
+    expect(localStorage.getItem("dad_project_group_stack_by")).toBe("project");
+
+    // Re-mounting ProjectGroupDetailPage restores the remembered By repository choice.
+    const secondDetailRender = renderAt("/projects/groups/g-30");
+    const secondScope = within(secondDetailRender.container);
+    await waitFor(() => {
+      expect(
+        secondScope.getByRole("button", { name: /By repository/i }),
+      ).toHaveAttribute("aria-pressed", "true");
+    });
+    secondDetailRender.unmount();
   });
 });

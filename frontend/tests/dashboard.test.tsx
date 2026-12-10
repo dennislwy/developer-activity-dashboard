@@ -233,6 +233,7 @@ describe("DashboardPage and role navigation", () => {
 
     await user.click(byRepoBtn);
     expect(byRepoBtn).toHaveAttribute("aria-pressed", "true");
+    expect(localStorage.getItem("dad_dashboard_stack_by")).toBe("project");
     const repoBreakdownHeading = screen.getByRole("heading", { name: "Repository breakdown" });
     const linesChangedAfterToggle = screen.getByRole("heading", { name: "Lines changed" });
     expect(
@@ -261,6 +262,15 @@ describe("DashboardPage and role navigation", () => {
         ),
       ).toBe(true);
     });
+
+    // Re-mounting Dashboard restores the remembered By repository preference.
+    const remount = renderAt("/dashboard");
+    await waitFor(() => {
+      const remountedByRepo = remount.getAllByRole("button", { name: /By repository/i }).at(-1);
+      expect(remountedByRepo).toHaveAttribute("aria-pressed", "true");
+    });
+    expect(remount.getAllByRole("heading", { name: "Repository breakdown" }).length).toBeGreaterThanOrEqual(1);
+    remount.unmount();
   });
 
   it("hides System Integrations and Sync links for viewer role", async () => {
@@ -416,6 +426,12 @@ describe("DashboardPage and role navigation", () => {
     expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
     expect(screen.getByText("acme/repo-01")).toBeInTheDocument();
     expect(screen.queryByText("acme/repo-11")).not.toBeInTheDocument();
+
+    // Grid flows vertically column by column (3 rows x 3 columns on xl for 9 items).
+    const repoList = screen.getByText("acme/repo-01").closest("ul");
+    expect(repoList).toHaveClass("md:grid-flow-col");
+    expect(repoList?.style.getPropertyValue("--grid-rows-xl")).toBe("3");
+    expect(repoList?.style.getPropertyValue("--grid-rows-md")).toBe("5");
 
     // Collapsible legend on Lines changed collapses beyond 10 series.
     const expandLegendBtn = screen.getByRole("button", { name: "+1 more" });

@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertCircle, FolderGit2, Users } from "lucide-react";
 import { useFilters } from "@/context/FilterContext";
+import { useChartStackBy } from "@/hooks/useChartStackBy";
 import { buildContributorsByProject } from "@/lib/contributors";
 import { cn } from "@/lib/utils";
 import { useDevelopers, useProjects } from "@/hooks/useCatalog";
@@ -50,7 +51,7 @@ export function DashboardPage() {
     [buildParams, developers, projects],
   );
 
-  const [stackBy, setStackBy] = useState<"developer" | "project">("developer");
+  const [stackBy, setStackBy] = useChartStackBy("dad_dashboard_stack_by", "developer");
 
   const summaryQuery = useAnalyticsSummary(filterParams);
   const breakdownQuery = useAnalyticsBreakdown(filterParams);

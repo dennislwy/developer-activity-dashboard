@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useFilters } from "@/context/FilterContext";
+import { useChartStackBy } from "@/hooks/useChartStackBy";
 import { useDevelopers, useProjectGroups, useProjects } from "@/hooks/useCatalog";
 import {
   useAnalyticsBreakdown,
@@ -70,7 +71,7 @@ export function ProjectGroupDetailPage() {
   const projects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data]);
   const syncedGroups = useMemo(() => projectGroupsQuery.data ?? [], [projectGroupsQuery.data]);
 
-  const [stackBy, setStackBy] = useState<"project" | "developer">("project");
+  const [stackBy, setStackBy] = useChartStackBy("dad_project_group_stack_by", "developer");
   const [repoSearch, setRepoSearch] = useState("");
   const [repoSortColumn, setRepoSortColumn] = useState<GroupRepoSortColumn>("totalLines");
   const [repoSortDir, setRepoSortDir] = useState<SortDirection>("desc");
@@ -476,20 +477,6 @@ export function ProjectGroupDetailPage() {
         >
           <button
             type="button"
-            aria-pressed={stackBy === "project"}
-            onClick={() => setStackBy("project")}
-            className={cn(
-              "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors",
-              stackBy === "project"
-                ? "bg-[#f2f3ff] text-[#4d15c9]"
-                : "text-[#5e5f6a] hover:text-[#191c21]",
-            )}
-          >
-            <FolderGit2 className="h-3.5 w-3.5" aria-hidden="true" />
-            By repository
-          </button>
-          <button
-            type="button"
             aria-pressed={stackBy === "developer"}
             onClick={() => setStackBy("developer")}
             className={cn(
@@ -501,6 +488,20 @@ export function ProjectGroupDetailPage() {
           >
             <Users className="h-3.5 w-3.5" aria-hidden="true" />
             By developer
+          </button>
+          <button
+            type="button"
+            aria-pressed={stackBy === "project"}
+            onClick={() => setStackBy("project")}
+            className={cn(
+              "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors",
+              stackBy === "project"
+                ? "bg-[#f2f3ff] text-[#4d15c9]"
+                : "text-[#5e5f6a] hover:text-[#191c21]",
+            )}
+          >
+            <FolderGit2 className="h-3.5 w-3.5" aria-hidden="true" />
+            By repository
           </button>
         </div>
       </div>
