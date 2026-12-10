@@ -28,7 +28,7 @@ def test_glob_matcher_covers_migrations_openapi_html_and_lockfiles() -> None:
     matcher = FileExclusionMatcher.build(
         [
             *DEFAULT_FILE_EXCLUSION_PATTERNS,
-            "docs/show-me-html/*.html",
+            "**/docs/show-me-html/*.html",
             "/root-only.json",
             "# comment line",
         ],
@@ -38,17 +38,41 @@ def test_glob_matcher_covers_migrations_openapi_html_and_lockfiles() -> None:
     assert matcher.is_excluded("Migrations/20261210_Init.cs")
     assert matcher.is_excluded("src/Data/AppMigrations/20261210_AddUsers.cs")
     assert not matcher.is_excluded("src/Services/MigrationService.cs")
+    assert matcher.is_excluded("alembic/versions/0001_initial_schema.py")
+    assert matcher.is_excluded("backend/alembic/versions/0005_commit_files_and_ignore_rules.py")
+    assert not matcher.is_excluded("backend/alembic/env.py")
 
     assert matcher.is_excluded("openapi.json")
     assert matcher.is_excluded("backend/openapi.json")
+    assert matcher.is_excluded("openapi.yaml")
+    assert matcher.is_excluded("docs/api/openapi.yml")
+    assert matcher.is_excluded("swagger.yaml")
+    assert matcher.is_excluded("backend/swagger.yml")
     assert matcher.is_excluded("docs/show-me-html/endpoints.html")
     assert matcher.is_excluded("backend/docs/show-me-html/how-backend-works.html")
     assert matcher.is_excluded("packages.lock.json")
     assert matcher.is_excluded("src/Api/packages.lock.json")
+    assert matcher.is_excluded(".venv/bin/python")
+    assert matcher.is_excluded("backend/.venv/lib/site-packages/pkg.py")
+    assert not matcher.is_excluded("backend/.venv_notes/readme.md")
+    assert matcher.is_excluded("__pycache__/main.cpython-314.pyc")
+    assert matcher.is_excluded("backend/app/__pycache__/main.cpython-314.pyc")
+    assert matcher.is_excluded("frontend/node_modules/react/index.js")
+    assert matcher.is_excluded("src/Api/bin/Debug/net9.0/Api.dll")
+    assert matcher.is_excluded("src/Api/obj/Debug/net9.0/Api.AssemblyInfo.cs")
     assert matcher.is_excluded("root-only.json")
     assert not matcher.is_excluded("nested/root-only.json")
     assert matcher.is_excluded("src/custom.ts", is_generated=True)
     assert not matcher.is_excluded("src/services/orders.cs")
+
+    dir_matcher = FileExclusionMatcher.build(
+        ["/root-build/", "docs/generated/"],
+        exclude_gitlab_generated=False,
+    )
+    assert dir_matcher.is_excluded("root-build/app.js")
+    assert not dir_matcher.is_excluded("nested/root-build/app.js")
+    assert dir_matcher.is_excluded("docs/generated/api/index.html")
+    assert not dir_matcher.is_excluded("other/docs/generated/api/index.html")
 
     bare_matcher = FileExclusionMatcher.build(["openapi.json"], exclude_gitlab_generated=False)
     assert bare_matcher.is_excluded("openapi.json")
@@ -220,8 +244,8 @@ async def test_sync_file_exclusions_recalculate_and_project_override_flow(
                         "too_large": False,
                     },
                     {
-                        "new_path": "docs/show-me-html/endpoints.html",
-                        "old_path": "docs/show-me-html/endpoints.html",
+                        "new_path": "backend/__pycache__/app.cpython-314.pyc",
+                        "old_path": "backend/__pycache__/app.cpython-314.pyc",
                         "diff": "@@ -0,0 +1,3 @@\n+<h1>\n+<h2>\n+<h3>\n",
                         "generated_file": False,
                         "too_large": False,

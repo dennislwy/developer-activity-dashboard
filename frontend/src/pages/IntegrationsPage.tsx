@@ -45,6 +45,7 @@ import type {
   GitLabDiscoveredProject,
   ProjectSyncStatusItem,
 } from "@/types/api";
+import { GitLabLogo } from "@/components/icons/GitLabLogo";
 import { SortableTableHead, type SortDirection } from "@/components/reports/SortableTableHead";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -585,8 +586,19 @@ export function IntegrationsPage() {
                   <div>
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f2f3ff] text-[#4d15c9]">
-                          <Blocks className="h-5 w-5" aria-hidden="true" />
+                        <div
+                          className={cn(
+                            "flex h-11 w-11 items-center justify-center rounded-xl",
+                            isGitLab
+                              ? "border border-[#eceef7] bg-[#f8f8fd]"
+                              : "bg-[#f2f3ff] text-[#4d15c9]",
+                          )}
+                        >
+                          {isGitLab ? (
+                            <GitLabLogo className="h-6 w-6" />
+                          ) : (
+                            <Blocks className="h-5 w-5" aria-hidden="true" />
+                          )}
                         </div>
                         <div>
                           <h2 className="text-base font-bold text-[#191c21]">{provider.name}</h2>

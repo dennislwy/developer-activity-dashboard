@@ -29,16 +29,31 @@ DEFAULT_FILE_EXCLUSION_PATTERNS: tuple[str, ...] = (
     "**/*.Designer.cs",
     "**/*.g.cs",
     "**/*.g.i.cs",
-    # Generated API specifications & HTML handbooks
+    "**/alembic/versions/*.py",
+    # Generated API specifications
     "**/openapi.json",
+    "**/openapi.yaml",
+    "**/openapi.yml",
     "**/swagger.json",
-    "**/docs/show-me-html/*.html",
-    # Minified, source-map, and vendored/build artifacts
+    "**/swagger.yaml",
+    "**/swagger.yml",
+    # Minified, source-map, and generated/environment/cache/build folders
     "**/*.min.js",
     "**/*.min.css",
     "**/*.map",
-    "**/vendor/**",
-    "**/dist/**",
+    ".venv/",
+    "venv/",
+    "__pycache__/",
+    ".pytest_cache/",
+    ".mypy_cache/",
+    ".ruff_cache/",
+    "node_modules/",
+    "vendor/",
+    "dist/",
+    "build/",
+    ".next/",
+    "bin/",
+    "obj/",
 )
 
 
@@ -128,6 +143,9 @@ def compile_glob_pattern(pattern: str) -> re.Pattern[str]:
     """Compile a gitignore-style POSIX glob pattern into a full-path regular expression.
 
     Rules:
+    - Patterns ending with ``/`` (e.g. ``.venv/``, ``__pycache__/``, ``/build/``) exclude all
+      files inside that directory (at any depth when no other ``/`` is present, or anchored
+      from the repository root when starting with ``/`` or containing an internal ``/``).
     - Patterns starting with ``/`` are anchored to the repository root.
     - Patterns with no ``/`` (e.g. ``openapi.json``, ``*.min.js``) match at any directory depth.
     - Patterns containing ``/`` (e.g. ``docs/show-me-html/*.html``, ``**/*Migrations/*.cs``)
@@ -139,6 +157,16 @@ def compile_glob_pattern(pattern: str) -> re.Pattern[str]:
         cleaned = cleaned.lstrip("/")
     while cleaned.startswith("./"):
         cleaned = cleaned[2:]
+
+    dir_only = cleaned.endswith("/")
+    if dir_only:
+        cleaned = cleaned.rstrip("/")
+        if not cleaned:
+            return re.compile(r"(?!)")
+        body = _glob_body_to_regex(cleaned)
+        if not anchored_root and "/" not in cleaned:
+            return re.compile(f"^(?:.*/)?{body}/.*$")
+        return re.compile(f"^{body}/.*$")
 
     body = _glob_body_to_regex(cleaned)
     if not anchored_root and "/" not in cleaned:

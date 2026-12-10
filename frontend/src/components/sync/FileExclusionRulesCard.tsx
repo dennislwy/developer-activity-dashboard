@@ -216,8 +216,10 @@ export function FileExclusionRulesCard() {
               className="w-full rounded-lg border border-[#d6d7e4] bg-white px-3 py-2 font-mono text-xs leading-relaxed text-[#191c21] placeholder:text-[#8c8d9b] focus:border-[#4d15c9] focus:outline-none"
             />
             <p className="text-[11px] text-[#777886]">
-              Supports <code className="font-mono">**</code>, <code className="font-mono">*</code>,
-              and <code className="font-mono">?</code>. Bare filenames like{" "}
+              Supports <code className="font-mono">**</code>, <code className="font-mono">*</code>,{" "}
+              <code className="font-mono">?</code>, and <code className="font-mono">.gitignore</code>
+              -style folder shorthand like <code className="font-mono">.venv/</code> or{" "}
+              <code className="font-mono">__pycache__/</code>. Bare filenames like{" "}
               <code className="font-mono">openapi.json</code> match at any folder depth. Lines
               starting with <code className="font-mono">#</code> are ignored.
             </p>
