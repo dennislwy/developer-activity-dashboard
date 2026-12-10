@@ -12,9 +12,14 @@ import httpx
 from app.core.exceptions import UpstreamError
 from app.core.logging import redact_secrets
 from app.db.base import ensure_utc
+from app.domains.commits.file_exclusions import (
+    normalize_repo_path,
+    parse_unified_diff_counts,
+)
 from app.domains.integrations.gitlab.schemas import (
     GitLabAuthTestResult,
     GitLabCommitData,
+    GitLabCommitDiffFile,
     GitLabGroupData,
     GitLabProjectData,
 )
@@ -564,6 +569,64 @@ class GitLabClient:
                 if isinstance(item, dict) and item.get("name")
             }
             return sorted(names)
+
+    async def list_commit_diffs(
+        self,
+        gitlab_project_id: int,
+        sha: str,
+        *,
+        max_pages: int = 20,
+    ) -> list[GitLabCommitDiffFile]:
+        """Fetch per-file diff statistics for a commit from GitLab REST API v4."""
+        base_path = f"/api/v4/projects/{gitlab_project_id}/repository/commits/{sha}/diff"
+        params: dict[str, Any] = {"per_page": 100}
+        files_by_path: dict[str, GitLabCommitDiffFile] = {}
+
+        async with self._build_client() as client:
+            next_url: str | None = base_path
+            next_params: dict[str, Any] | None = params
+            pages_read = 0
+
+            while next_url and pages_read < max_pages:
+                response = await self._request(client, "GET", next_url, params=next_params)
+                payload = response.json()
+                if not isinstance(payload, list):
+                    raise UpstreamError(
+                        f"Unexpected GitLab commit diff response format for {sha[:12]}"
+                    )
+
+                for item in payload:
+                    if not isinstance(item, dict):
+                        continue
+                    new_path = normalize_repo_path(str(item.get("new_path") or ""))
+                    old_path = normalize_repo_path(str(item.get("old_path") or ""))
+                    file_path = new_path or old_path
+                    if not file_path:
+                        continue
+                    stored_old_path = old_path if (old_path and old_path != file_path) else None
+                    raw_diff = item.get("diff")
+                    additions, deletions = parse_unified_diff_counts(
+                        raw_diff if isinstance(raw_diff, str) else None
+                    )
+                    is_generated = bool(item.get("generated_file", False))
+                    too_large = bool(item.get("too_large", False) or item.get("collapsed", False))
+                    files_by_path[file_path] = GitLabCommitDiffFile(
+                        file_path=file_path,
+                        old_path=stored_old_path,
+                        additions=additions,
+                        deletions=deletions,
+                        is_generated=is_generated,
+                        too_large=too_large,
+                    )
+
+                pages_read += 1
+                next_url, next_params = self._advance_page(
+                    response=response,
+                    base_path=base_path,
+                    base_params=params,
+                )
+
+        return list(files_by_path.values())
 
     async def _fetch_single_commit(
         self,

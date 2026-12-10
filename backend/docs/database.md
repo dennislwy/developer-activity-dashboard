@@ -1,10 +1,10 @@
 # Backend Database Schema Reference
 
-Portable relational schema shared by **SQLite (`aiosqlite`)** and **PostgreSQL (`asyncpg`)** through SQLAlchemy 2.0 ORM models and Alembic migrations (`backend/alembic/versions/0001_initial_schema.py`).
+Portable relational schema shared by **SQLite (`aiosqlite`)** and **PostgreSQL (`asyncpg`)** through SQLAlchemy 2.0 ORM models and Alembic migrations (`backend/alembic/versions/0001_initial_schema.py` through `0005_commit_files_and_ignore_rules.py`).
 
 ## Conventions & Portability
 
-- **Primary Keys:** UUIDv4 (`Uuid(as_uuid=True)`), except composite keys on `commit_branches` and 1:1 PK `project_id` on `project_sync_state`.
+- **Primary Keys:** UUIDv4 (`Uuid(as_uuid=True)`), except composite keys on `commit_branches` and `commit_files`, 1:1 PK `project_id` on `project_sync_state`, and singleton text PK `id` (`"global"`) on `file_exclusion_config`.
 - **Timestamps:** Stored via `UTCDateTime` (`DateTime(timezone=True)`), normalizing naive SQLite values to timezone-aware UTC on read and write.
 - **Naming Convention (`app/db/base.py`):** Explicit constraint names (`pk_`, `fk_`, `uq_`, `ck_`, `ix_`) ensure portable Alembic batch migrations on SQLite.
 - **Upserts:** Dialect-aware `ON CONFLICT` helpers (`dialect_upsert`) support idempotent ingestion on both SQLite and PostgreSQL.
@@ -18,13 +18,20 @@ erDiagram
         text role
         bool is_active
     }
+    file_exclusion_config {
+        text id PK
+        text patterns_json
+        bool exclude_gitlab_generated
+    }
     integration_connections ||--o{ projects : "RESTRICT"
+    integration_connections ||--o{ gitlab_groups : "CASCADE"
     projects ||--o{ commits : "CASCADE"
     projects ||--|| project_sync_state : "CASCADE"
     projects ||--o{ sync_runs : "CASCADE"
     developers ||--o{ developer_identities : "CASCADE"
     developers ||--o{ commits : "SET NULL"
     commits ||--o{ commit_branches : "CASCADE"
+    commits ||--o{ commit_files : "CASCADE"
 ```
 
 ---
@@ -115,6 +122,9 @@ Tracked dashboard projects mapped 1:1 to external GitLab repositories. Source: `
 | `is_active` | `BOOLEAN` | No | `true` | Inactive projects are excluded from default reporting filters. |
 | `archived` | `BOOLEAN` | No | `false` | Whether the repository is archived on GitLab. |
 | `marked_for_deletion` | `BOOLEAN` | No | `false` | Whether the repository is scheduled for deletion on GitLab. |
+| `file_exclusion_mode` | `TEXT` | No | `"inherit"` | Per-project exclusion strategy: `"inherit"`, `"extend"` (global + project patterns), or `"override"` (project patterns only). |
+| `file_exclusion_patterns_json` | `TEXT` | Yes | `NULL` | JSON array of project-specific glob patterns used in `"extend"` or `"override"` mode. |
+| `exclude_gitlab_generated_override` | `BOOLEAN` | Yes | `NULL` | Optional per-project override for GitLab `generated_file` exclusion (`NULL` inherits global policy). |
 | `created_at` | `UTCDateTime` | No | `utc_now` | Creation timestamp (UTC). |
 | `updated_at` | `UTCDateTime` | No | `utc_now` (on update) | Last modification timestamp (UTC). |
 
@@ -182,8 +192,11 @@ Ingested Git commits deduplicated by `(project_id, sha)`. Powers all SQL analyti
 | `title` | `TEXT` | No | — | First line of the commit message. |
 | `message` | `TEXT` | No | — | Full commit message body. |
 | `parent_count` | `INTEGER` | No | `1`, `CHECK (parent_count >= 0)` | Number of Git parent commits (`> 1` identifies merge commits). |
-| `additions` | `BIGINT` | No | `0`, `CHECK (additions >= 0)` | Lines added in the commit diff. |
-| `deletions` | `BIGINT` | No | `0`, `CHECK (deletions >= 0)` | Lines removed in the commit diff. |
+| `additions` | `BIGINT` | No | `0`, `CHECK (additions >= 0)` | Effective (non-excluded) lines added used by all reports, charts, and CSV exports. |
+| `deletions` | `BIGINT` | No | `0`, `CHECK (deletions >= 0)` | Effective (non-excluded) lines removed used by all reports, charts, and CSV exports. |
+| `raw_additions` | `BIGINT` | No | `0`, `CHECK (raw_additions >= 0)` | Full unfiltered additions reported by GitLab before file exclusion rules. |
+| `raw_deletions` | `BIGINT` | No | `0`, `CHECK (raw_deletions >= 0)` | Full unfiltered deletions reported by GitLab before file exclusion rules. |
+| `files_indexed` | `BOOLEAN` | No | `false` | `true` once per-file diff statistics have been persisted into `commit_files`. |
 | `stats_complete` | `BOOLEAN` | No | `true` | `false` if GitLab diff stats failed to load (prevents counting as zero). |
 | `web_url` | `TEXT` | No | — | Direct GitLab URL for the commit. |
 | `created_at` | `UTCDateTime` | No | `utc_now` | Ingestion timestamp (UTC). |
@@ -193,6 +206,8 @@ Ingested Git commits deduplicated by `(project_id, sha)`. Powers all SQL analyti
 - `UNIQUE (project_id, sha)` (`uq_commits_project_sha`)
 - `CHECK (additions >= 0)` (`ck_commits_additions_non_negative`)
 - `CHECK (deletions >= 0)` (`ck_commits_deletions_non_negative`)
+- `CHECK (raw_additions >= 0)` (`ck_commits_raw_additions_non_negative`)
+- `CHECK (raw_deletions >= 0)` (`ck_commits_raw_deletions_non_negative`)
 - `CHECK (parent_count >= 0)` (`ck_commits_parent_count_non_negative`)
 - `INDEX (committed_at)` (`ix_commits_committed_at_desc`)
 - `INDEX (project_id, committed_at)` (`ix_commits_project_committed_at`)
@@ -210,6 +225,32 @@ Observed Git branch memberships associated with each ingested commit. Source: `a
 | `observed_at` | `UTCDateTime` | No | — | Timestamp when the sync worker observed this branch link (UTC). |
 
 **Indexes:** `INDEX (branch_name)` (`ix_commit_branches_branch_name`).
+
+### `commit_files`
+
+Per-file line counts parsed once from GitLab commit diffs (without storing raw patch text). Enables instant local recalculation when global or per-project exclusion patterns change. Source: `app/domains/commits/models.py`.
+
+| Column | Type | Nullable | Default / Constraint | Description |
+| --- | --- | --- | --- | --- |
+| `commit_id` | `UUID` | No | Composite PK, FK -> `commits.id` (`ON DELETE CASCADE`) | Target commit row. |
+| `file_path` | `TEXT` | No | Composite PK | Normalized POSIX repository-relative path (`new_path` or `old_path`). |
+| `old_path` | `TEXT` | Yes | `NULL` | Previous path when the file was renamed. |
+| `additions` | `BIGINT` | No | `0`, `CHECK (additions >= 0)` | Added lines counted from unified diff hunks for this file. |
+| `deletions` | `BIGINT` | No | `0`, `CHECK (deletions >= 0)` | Removed lines counted from unified diff hunks for this file. |
+| `is_generated` | `BOOLEAN` | No | `false` | `true` when GitLab reported `generated_file: true` (e.g. `.gitattributes` `linguist-generated=true`). |
+| `is_excluded` | `BOOLEAN` | No | `false` | Cached result of evaluating the active global and project file-exclusion rules. |
+| `too_large` | `BOOLEAN` | No | `false` | `true` when GitLab omitted or collapsed the patch text due to diff size limits. |
+
+### `file_exclusion_config`
+
+Singleton global configuration storing editable file-exclusion glob patterns. Source: `app/domains/commits/models.py`.
+
+| Column | Type | Nullable | Default / Constraint | Description |
+| --- | --- | --- | --- | --- |
+| `id` | `TEXT` | No | PK (`pk_file_exclusion_config`), `"global"` | Singleton configuration row key. |
+| `patterns_json` | `TEXT` | No | — | JSON array of normalized glob patterns (falls back to built-in defaults if row is absent). |
+| `exclude_gitlab_generated` | `BOOLEAN` | No | `true` | Whether files flagged `generated_file: true` by GitLab are excluded globally. |
+| `updated_at` | `UTCDateTime` | No | — | Last modification timestamp (UTC). |
 
 ---
 
@@ -264,5 +305,6 @@ Database-backed job queue and audit log for scheduled, manual, and backfill repo
 | `projects` | `project_sync_state` | `CASCADE` | Deleting a project removes its sync watermark row. |
 | `projects` | `sync_runs` | `CASCADE` | Deleting a project removes its sync run history. |
 | `commits` | `commit_branches` | `CASCADE` | Deleting a commit removes its observed branch rows. |
+| `commits` | `commit_files` | `CASCADE` | Deleting a commit removes its per-file diff statistics. |
 | `developers` | `developer_identities` | `CASCADE` | Deleting a developer removes all of their email aliases. |
 | `developers` | `commits` | `SET NULL` | Deleting a developer (`?force=true`) preserves commit rows and sets `developer_id = NULL`. |

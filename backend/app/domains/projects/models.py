@@ -6,6 +6,7 @@ from sqlalchemy import BigInteger, Boolean, ForeignKey, Text, UniqueConstraint, 
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
+from app.domains.commits.file_exclusions import parse_patterns_json
 
 
 class GitLabGroup(TimestampMixin, Base):
@@ -68,3 +69,11 @@ class Project(TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean(), nullable=False, default=True)
     archived: Mapped[bool] = mapped_column(Boolean(), nullable=False, default=False)
     marked_for_deletion: Mapped[bool] = mapped_column(Boolean(), nullable=False, default=False)
+    file_exclusion_mode: Mapped[str] = mapped_column(Text(), nullable=False, default="inherit")
+    file_exclusion_patterns_json: Mapped[str | None] = mapped_column(Text(), nullable=True)
+    exclude_gitlab_generated_override: Mapped[bool | None] = mapped_column(Boolean(), nullable=True)
+
+    @property
+    def file_exclusion_patterns(self) -> list[str]:
+        """Return parsed project-specific file-exclusion glob patterns."""
+        return parse_patterns_json(self.file_exclusion_patterns_json)

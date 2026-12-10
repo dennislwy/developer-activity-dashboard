@@ -36,6 +36,8 @@ async def test_alembic_upgrade_and_downgrade_roundtrip(db_url: str) -> None:
             "projects",
             "commits",
             "commit_branches",
+            "commit_files",
+            "file_exclusion_config",
             "project_sync_state",
             "sync_runs",
         }
@@ -46,6 +48,9 @@ async def test_alembic_upgrade_and_downgrade_roundtrip(db_url: str) -> None:
                     col["name"] for col in inspect(sync_conn).get_columns("projects")
                 }
             )
+            commit_cols = await conn.run_sync(
+                lambda sync_conn: {col["name"] for col in inspect(sync_conn).get_columns("commits")}
+            )
             developer_cols = await conn.run_sync(
                 lambda sync_conn: {
                     col["name"] for col in inspect(sync_conn).get_columns("developers")
@@ -54,7 +59,15 @@ async def test_alembic_upgrade_and_downgrade_roundtrip(db_url: str) -> None:
             user_cols = await conn.run_sync(
                 lambda sync_conn: {col["name"] for col in inspect(sync_conn).get_columns("users")}
             )
-        assert {"gitlab_group_id", "archived", "marked_for_deletion"}.issubset(project_cols)
+        assert {
+            "gitlab_group_id",
+            "archived",
+            "marked_for_deletion",
+            "file_exclusion_mode",
+            "file_exclusion_patterns_json",
+            "exclude_gitlab_generated_override",
+        }.issubset(project_cols)
+        assert {"raw_additions", "raw_deletions", "files_indexed"}.issubset(commit_cols)
         assert {"avatar_data", "avatar_content_type", "avatar_updated_at"}.issubset(developer_cols)
         assert "last_login_at" in user_cols
     finally:

@@ -28,6 +28,8 @@ class Commit(TimestampMixin, Base):
         UniqueConstraint("project_id", "sha", name="uq_commits_project_sha"),
         CheckConstraint("additions >= 0", name="additions_non_negative"),
         CheckConstraint("deletions >= 0", name="deletions_non_negative"),
+        CheckConstraint("raw_additions >= 0", name="raw_additions_non_negative"),
+        CheckConstraint("raw_deletions >= 0", name="raw_deletions_non_negative"),
         CheckConstraint("parent_count >= 0", name="parent_count_non_negative"),
         Index("ix_commits_committed_at_desc", "committed_at"),
         Index("ix_commits_project_committed_at", "project_id", "committed_at"),
@@ -57,6 +59,9 @@ class Commit(TimestampMixin, Base):
     parent_count: Mapped[int] = mapped_column(Integer(), nullable=False, default=1)
     additions: Mapped[int] = mapped_column(BigInteger(), nullable=False, default=0)
     deletions: Mapped[int] = mapped_column(BigInteger(), nullable=False, default=0)
+    raw_additions: Mapped[int] = mapped_column(BigInteger(), nullable=False, default=0)
+    raw_deletions: Mapped[int] = mapped_column(BigInteger(), nullable=False, default=0)
+    files_indexed: Mapped[bool] = mapped_column(Boolean(), nullable=False, default=False)
     # Prevents commits whose GitLab stats failed to load from silently counting as zero lines.
     stats_complete: Mapped[bool] = mapped_column(Boolean(), nullable=False, default=True)
     web_url: Mapped[str] = mapped_column(Text(), nullable=False)
@@ -65,6 +70,46 @@ class Commit(TimestampMixin, Base):
         back_populates="commit",
         cascade="all, delete-orphan",
     )
+    files: Mapped[list["CommitFile"]] = relationship(
+        back_populates="commit",
+        cascade="all, delete-orphan",
+    )
+
+
+class CommitFile(Base):
+    """Per-file line statistics for an ingested commit (without storing raw diff text)."""
+
+    __tablename__ = "commit_files"
+    __table_args__ = (
+        CheckConstraint("additions >= 0", name="commit_files_additions_non_negative"),
+        CheckConstraint("deletions >= 0", name="commit_files_deletions_non_negative"),
+    )
+
+    commit_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("commits.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    file_path: Mapped[str] = mapped_column(Text(), primary_key=True)
+    old_path: Mapped[str | None] = mapped_column(Text(), nullable=True)
+    additions: Mapped[int] = mapped_column(BigInteger(), nullable=False, default=0)
+    deletions: Mapped[int] = mapped_column(BigInteger(), nullable=False, default=0)
+    is_generated: Mapped[bool] = mapped_column(Boolean(), nullable=False, default=False)
+    is_excluded: Mapped[bool] = mapped_column(Boolean(), nullable=False, default=False)
+    too_large: Mapped[bool] = mapped_column(Boolean(), nullable=False, default=False)
+
+    commit: Mapped[Commit] = relationship(back_populates="files")
+
+
+class FileExclusionConfig(Base):
+    """Singleton global configuration storing default/editable file-exclusion glob patterns."""
+
+    __tablename__ = "file_exclusion_config"
+
+    id: Mapped[str] = mapped_column(Text(), primary_key=True, default="global")
+    patterns_json: Mapped[str] = mapped_column(Text(), nullable=False)
+    exclude_gitlab_generated: Mapped[bool] = mapped_column(Boolean(), nullable=False, default=True)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
 
 
 class CommitBranch(Base):

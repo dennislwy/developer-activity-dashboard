@@ -5,6 +5,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.domains.commits.file_exclusions import FileExclusionMode
+
 
 class ProjectGroupResponse(BaseModel):
     """Synced GitLab group or subgroup metadata returned to dashboard views."""
@@ -46,6 +48,9 @@ class ProjectResponse(BaseModel):
     is_active: bool
     archived: bool = False
     marked_for_deletion: bool = False
+    file_exclusion_mode: FileExclusionMode = "inherit"
+    file_exclusion_patterns: list[str] = Field(default_factory=list)
+    exclude_gitlab_generated_override: bool | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -81,3 +86,6 @@ class ProjectUpdateRequest(BaseModel):
     default_branch: str | None = Field(default=None, min_length=1, max_length=120)
     color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     is_active: bool | None = None
+    file_exclusion_mode: FileExclusionMode | None = None
+    file_exclusion_patterns: list[str] | None = Field(default=None, max_length=300)
+    exclude_gitlab_generated_override: bool | None = None

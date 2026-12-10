@@ -6,6 +6,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, NotFoundError
+from app.domains.commits.exclusion_service import (
+    FileExclusionService,
+    validate_exclusion_patterns,
+)
+from app.domains.commits.file_exclusions import serialize_patterns_json
 from app.domains.integrations.models import IntegrationConnection
 from app.domains.projects.repository import ProjectRepository
 from app.domains.projects.schemas import (
@@ -92,6 +97,36 @@ class ProjectService:
             project.color = payload.color
         if payload.is_active is not None:
             project.is_active = payload.is_active
+
+        exclusions_changed = False
+        if payload.file_exclusion_mode is not None:
+            if project.file_exclusion_mode != payload.file_exclusion_mode:
+                exclusions_changed = True
+            project.file_exclusion_mode = payload.file_exclusion_mode
+            if payload.file_exclusion_mode == "inherit" and payload.file_exclusion_patterns is None:
+                # Keep patterns cleared only if explicitly provided; inherit ignores them anyway.
+                pass
+        if payload.file_exclusion_patterns is not None:
+            cleaned_patterns = validate_exclusion_patterns(payload.file_exclusion_patterns)
+            serialized = serialize_patterns_json(cleaned_patterns)
+            if project.file_exclusion_patterns_json != serialized:
+                exclusions_changed = True
+            project.file_exclusion_patterns_json = serialized
+        if "exclude_gitlab_generated_override" in payload.model_fields_set:
+            if (
+                project.exclude_gitlab_generated_override
+                != payload.exclude_gitlab_generated_override
+            ):
+                exclusions_changed = True
+            project.exclude_gitlab_generated_override = payload.exclude_gitlab_generated_override
+
+        await self._session.flush()
+        if exclusions_changed:
+            exclusion_service = FileExclusionService(self._session)
+            await exclusion_service.recalculate_commits(
+                project_id=project.id,
+                commit_transaction=False,
+            )
 
         await self._session.commit()
         await self._session.refresh(project)

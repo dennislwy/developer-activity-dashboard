@@ -180,6 +180,11 @@ export interface ProjectGroupListResponse {
 }
 
 /**
+ * Per-project strategy for combining global and repository-specific file exclusion rules.
+ */
+export type FileExclusionMode = "inherit" | "extend" | "override";
+
+/**
  * Tracked project metadata returned by `GET /api/v1/projects`.
  */
 export interface Project {
@@ -196,6 +201,9 @@ export interface Project {
   is_active: boolean;
   archived?: boolean;
   marked_for_deletion?: boolean;
+  file_exclusion_mode?: FileExclusionMode;
+  file_exclusion_patterns?: string[];
+  exclude_gitlab_generated_override?: boolean | null;
   created_at: string;
   updated_at: string;
 }
@@ -234,6 +242,9 @@ export interface ProjectUpdateRequest {
   default_branch?: string;
   color?: string;
   is_active?: boolean;
+  file_exclusion_mode?: FileExclusionMode;
+  file_exclusion_patterns?: string[];
+  exclude_gitlab_generated_override?: boolean | null;
 }
 
 /**
@@ -381,6 +392,7 @@ export interface CommitListItem {
   added: number;
   removed: number;
   total_lines: number;
+  excluded_lines?: number;
   branches: string[];
   web_url: string;
 }
@@ -393,6 +405,20 @@ export interface CommitListResponse {
   page: number;
   page_size: number;
   total: number;
+}
+
+/**
+ * Per-file line count and exclusion flag returned inside `CommitDetailResponse`.
+ */
+export interface CommitFileItem {
+  file_path: string;
+  old_path: string | null;
+  added: number;
+  removed: number;
+  total_lines: number;
+  is_generated: boolean;
+  is_excluded: boolean;
+  too_large: boolean;
 }
 
 /**
@@ -416,8 +442,52 @@ export interface CommitDetailResponse {
   added: number;
   removed: number;
   total_lines: number;
+  raw_added?: number;
+  raw_removed?: number;
+  raw_total_lines?: number;
+  excluded_added?: number;
+  excluded_removed?: number;
+  files_indexed?: boolean;
+  files?: CommitFileItem[];
   branches: string[];
   web_url: string;
+}
+
+/**
+ * Global file-exclusion rules and file-indexing coverage from `GET /api/v1/settings/file-exclusions`.
+ */
+export interface FileExclusionSettingsResponse {
+  patterns: string[];
+  default_patterns: string[];
+  exclude_gitlab_generated: boolean;
+  indexed_commits: number;
+  total_commits: number;
+  updated_at: string | null;
+}
+
+/**
+ * Payload sent to `PUT /api/v1/settings/file-exclusions`.
+ */
+export interface FileExclusionSettingsUpdateRequest {
+  patterns: string[];
+  exclude_gitlab_generated: boolean;
+  recalculate?: boolean;
+}
+
+/**
+ * Response returned by `PUT /api/v1/settings/file-exclusions`.
+ */
+export interface FileExclusionSettingsUpdateResponse extends FileExclusionSettingsResponse {
+  recalculated_commits: number;
+  updated_commits: number;
+}
+
+/**
+ * Response returned by `POST /api/v1/settings/file-exclusions/recalculate`.
+ */
+export interface FileExclusionRecalculateResponse {
+  recalculated_commits: number;
+  updated_commits: number;
 }
 
 /**

@@ -13,6 +13,7 @@ from app.domains.commits.models import Commit
 from app.domains.commits.repository import CommitRepository, CommitSortBy, SortDir
 from app.domains.commits.schemas import (
     CommitDetailResponse,
+    CommitFileItem,
     CommitListItem,
     CommitListResponse,
 )
@@ -20,6 +21,9 @@ from app.domains.commits.schemas import (
 
 def _to_commit_list_item(commit: Commit) -> CommitListItem:
     """Serialize a Commit ORM instance into a CommitListItem."""
+    raw_total = commit.raw_additions + commit.raw_deletions
+    effective_total = commit.additions + commit.deletions
+    excluded_lines = max(0, raw_total - effective_total) if commit.files_indexed else 0
     return CommitListItem(
         project_id=commit.project_id,
         developer_id=commit.developer_id,
@@ -29,7 +33,8 @@ def _to_commit_list_item(commit: Commit) -> CommitListItem:
         committed_at=commit.committed_at,
         added=commit.additions,
         removed=commit.deletions,
-        total_lines=commit.additions + commit.deletions,
+        total_lines=effective_total,
+        excluded_lines=excluded_lines,
         branches=sorted(branch.branch_name for branch in commit.branches),
         web_url=commit.web_url,
     )
@@ -95,6 +100,12 @@ class CommitService:
             raise NotFoundError(f"Commit {sha} not found in project {project_id}")
 
         commit, project, developer = row
+        raw_added = commit.raw_additions if commit.files_indexed else commit.additions
+        raw_removed = commit.raw_deletions if commit.files_indexed else commit.deletions
+        sorted_files = sorted(
+            commit.files,
+            key=lambda f: (f.is_excluded, -(f.additions + f.deletions), f.file_path.lower()),
+        )
         return CommitDetailResponse(
             project_id=commit.project_id,
             project_name=project.name,
@@ -113,6 +124,25 @@ class CommitService:
             added=commit.additions,
             removed=commit.deletions,
             total_lines=commit.additions + commit.deletions,
+            raw_added=raw_added,
+            raw_removed=raw_removed,
+            raw_total_lines=raw_added + raw_removed,
+            excluded_added=max(0, raw_added - commit.additions),
+            excluded_removed=max(0, raw_removed - commit.deletions),
+            files_indexed=commit.files_indexed,
+            files=[
+                CommitFileItem(
+                    file_path=file_row.file_path,
+                    old_path=file_row.old_path,
+                    added=file_row.additions,
+                    removed=file_row.deletions,
+                    total_lines=file_row.additions + file_row.deletions,
+                    is_generated=file_row.is_generated,
+                    is_excluded=file_row.is_excluded,
+                    too_large=file_row.too_large,
+                )
+                for file_row in sorted_files
+            ],
             branches=sorted(branch.branch_name for branch in commit.branches),
             web_url=commit.web_url,
         )

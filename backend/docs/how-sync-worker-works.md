@@ -121,7 +121,12 @@ sequenceDiagram
         end
     end
     loop Batches of 50 commits
-        W->>DB: Upsert commit by (project_id, sha)
+        opt New or unindexed non-merge commit & GITLAB_COLLECT_FILE_DIFFS=true
+            W->>GL: GET /projects/{id}/repository/commits/{sha}/diff (all pages)
+            GL-->>W: Per-file diffs & generated_file / too_large flags
+            W->>W: Apply global + project file-exclusion rules
+        end
+        W->>DB: Upsert commit by (project_id, sha) & replace commit_files
         opt GITLAB_COLLECT_BRANCH_REFS=true
             W->>GL: GET /projects/{id}/repository/commits/{sha}/refs?type=branch
             GL-->>W: Branch names
@@ -152,11 +157,16 @@ sequenceDiagram
 5. **Local reporting date:**
    - Converts `committed_at` (stored in UTC) into `REPORTING_TIMEZONE` (default: `Asia/Kuala_Lumpur`) and stores the local calendar date in `commits.report_date`.
    - This enables fast, portable `GROUP BY report_date` queries on both SQLite and PostgreSQL.
-6. **Idempotent batched upserts:**
+6. **Per-file diff indexing & exclusion rules:**
+   - Before processing a batch, the worker loads the effective `FileExclusionMatcher` for the project (combining global `file_exclusion_config` with the project's `inherit` / `extend` / `override` settings) and queries which SHAs in the batch already have `files_indexed = true`.
+   - For each **new or unindexed non-merge** commit when `GITLAB_COLLECT_FILE_DIFFS=true`, the worker calls `GET /api/v4/projects/{id}/repository/commits/{sha}/diff`, parses hunk additions/deletions per file, saves rows into `commit_files` (without storing patch text), and sums non-excluded files into `commits.additions`/`deletions` while preserving full GitLab counts in `raw_additions`/`raw_deletions`.
+   - Summing non-excluded files ensures huge generated files omitted by GitLab (`too_large: true`) cleanly contribute `0`. If no file in a commit is excluded but a real source file is `too_large`, the commit falls back to `raw_additions`/`raw_deletions`.
+   - Already-indexed commits (`files_indexed = true`) skip `/diff` on overlapping or repeated syncs and preserve their filtered `additions`/`deletions`. Transient `/diff` lookup failures are logged (with secrets redacted) and fall back to raw stats with `files_indexed = false` so a later backfill can retry.
+7. **Idempotent batched upserts:**
    - Upserts commits via dialect-aware `ON CONFLICT (project_id, sha) DO UPDATE` (`app/db/base.py:dialect_upsert`).
    - Tracks `commits_imported` (new SHAs) and `commits_updated` (existing SHAs). Re-syncing or overlapping windows never inflate commit totals.
    - Commits every **50 commits** (`_COMMIT_BATCH_SIZE = 50`) so SQLite write transactions remain short.
-7. **Branch membership collection (optional):**
+8. **Branch membership collection (optional):**
    - When `GITLAB_COLLECT_BRANCH_REFS=true`, fetches `GET /api/v4/projects/{id}/repository/commits/{sha}/refs?type=branch` and upserts into `commit_branches` keyed by `(commit_id, branch_name)`.
    - Non-fatal branch lookup errors are logged (with secrets redacted) and skipped so commit ingestion still succeeds.
 
@@ -181,6 +191,7 @@ sequenceDiagram
 ### Known Operational Trade-offs
 
 - With `GITLAB_COLLECT_BRANCH_REFS=true`, the worker performs one branch-ref API request per synced commit, which increases request volume during large initial backfills across many repositories.
+- With `GITLAB_COLLECT_FILE_DIFFS=true`, the worker performs one `/commits/{sha}/diff` request per new or unindexed non-merge commit; once indexed (`files_indexed = true`), subsequent incremental syncs skip `/diff` and rule changes recalculate locally from `commit_files` with zero GitLab calls.
 - `GitLabClient` currently caps `Retry-After` at 30 seconds and does not proactively pause on `RateLimit-Remaining` / `RateLimit-Reset` headers.
 - Failed runs are not automatically re-queued immediately using `max_attempts`; they recover on the next scheduled interval or manual trigger.
 
@@ -193,7 +204,9 @@ sequenceDiagram
 | `integration_connections` | Provides GitLab `base_url`, `is_active`, and encrypted access token |
 | `projects` | Lists active tracked repositories (`gitlab_project_id`, `default_branch`, `connection_id`) |
 | `developer_identities` | Maps normalized author emails to `developer_id` |
-| `commits` | Stores deduplicated commits keyed by `(project_id, sha)` with line stats and `report_date` |
+| `commits` | Stores deduplicated commits keyed by `(project_id, sha)` with effective + raw line stats, `files_indexed`, and `report_date` |
+| `commit_files` | Stores per-file `(commit_id, file_path)` line counts, `is_generated`, `is_excluded`, and `too_large` flags for local recalculation |
+| `file_exclusion_config` | Stores editable global file-exclusion glob patterns and GitLab generated-file policy |
 | `commit_branches` | Stores observed `(commit_id, branch_name)` memberships |
 | `project_sync_state` | Stores per-project `last_success_at` and `watermark_at` |
 | `sync_runs` | Acts as both the job queue (`queued` -> `running`) and audit log (`succeeded` / `failed`) |
@@ -211,6 +224,7 @@ All settings are loaded from `backend/.env` via `app/core/config.py`:
 | `REPORTING_TIMEZONE` | `Asia/Kuala_Lumpur` | IANA timezone used to compute `commits.report_date` |
 | `GITLAB_SYNC_ALL_REFS` | `true` | `true` fetches the commits of every branch, one branch at a time; `false` fetches only `project.default_branch` |
 | `GITLAB_COLLECT_BRANCH_REFS` | `true` | Fetch observed branch names per commit via `/commits/{sha}/refs?type=branch` |
+| `GITLAB_COLLECT_FILE_DIFFS` | `true` | Fetch per-file diff stats once per new/unindexed non-merge commit via `/commits/{sha}/diff` to apply file-exclusion rules |
 | `GITLAB_REQUEST_TIMEOUT_SECONDS` | `30.0` | Per-request HTTP timeout to GitLab |
 | `GITLAB_MAX_CONCURRENCY_PER_HOST` | `4` | Max concurrent requests per GitLab client instance |
 | `GITLAB_MAX_RETRIES` | `4` | Max retries for HTTP `429`, `5xx`, and transport errors |

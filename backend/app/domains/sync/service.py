@@ -11,7 +11,10 @@ from app.core.config import Settings
 from app.core.exceptions import NotFoundError, ValidationAppError
 from app.core.logging import redact_secrets
 from app.db.base import ensure_utc, utc_now
+from app.domains.commits.exclusion_service import FileExclusionService
+from app.domains.commits.file_exclusions import compute_effective_commit_stats
 from app.domains.developers.repository import DeveloperRepository, normalize_email
+from app.domains.integrations.gitlab.schemas import GitLabCommitDiffFile
 from app.domains.integrations.models import IntegrationConnection
 from app.domains.integrations.service import GitLabClientFactory, IntegrationService
 from app.domains.projects.models import Project
@@ -211,6 +214,11 @@ class SyncService:
             )
 
             email_map = await self._dev_repo.get_email_map()
+            exclusion_service = FileExclusionService(self._session)
+            project_matcher = await exclusion_service.build_matcher_for_project(project)
+            indexed_shas = await self._repo.list_indexed_commit_shas(
+                project.id, [c.sha for c in commits]
+            )
             tz = self._settings.timezone
             imported = 0
             updated = 0
@@ -224,6 +232,44 @@ class SyncService:
                     unmapped += 1
 
                 report_date = ensure_utc(item.committed_at).astimezone(tz).date()
+                already_indexed = item.sha in indexed_shas
+                diff_files: list[GitLabCommitDiffFile] | None = None
+                excluded_flags: list[bool] = []
+                effective_additions = item.additions
+                effective_deletions = item.deletions
+                files_indexed = already_indexed
+
+                should_fetch_diff = (
+                    not already_indexed
+                    and self._settings.gitlab_collect_file_diffs
+                    and not (self._settings.exclude_merge_commits and item.parent_count > 1)
+                )
+                if should_fetch_diff:
+                    try:
+                        diff_files = await client.list_commit_diffs(
+                            project.gitlab_project_id,
+                            item.sha,
+                        )
+                        (
+                            effective_additions,
+                            effective_deletions,
+                            excluded_flags,
+                        ) = compute_effective_commit_stats(
+                            diff_files,
+                            raw_additions=item.additions,
+                            raw_deletions=item.deletions,
+                            matcher=project_matcher,
+                        )
+                        files_indexed = True
+                    except Exception as diff_exc:
+                        logger.warning(
+                            "Commit diff lookup failed for commit %s: %s",
+                            item.sha[:12],
+                            redact_secrets(str(diff_exc)),
+                        )
+                        diff_files = None
+                        files_indexed = False
+
                 commit_id, was_inserted = await self._repo.upsert_commit(
                     project_id=project.id,
                     sha=item.sha,
@@ -236,14 +282,26 @@ class SyncService:
                     title=item.title,
                     message=item.message,
                     parent_count=item.parent_count,
-                    additions=item.additions,
-                    deletions=item.deletions,
+                    additions=effective_additions,
+                    deletions=effective_deletions,
+                    raw_additions=item.additions,
+                    raw_deletions=item.deletions,
+                    files_indexed=files_indexed,
+                    preserve_effective_stats=already_indexed,
                     web_url=item.web_url or f"{project.web_url}/-/commit/{item.sha}",
                 )
                 if was_inserted:
                     imported += 1
                 else:
                     updated += 1
+
+                if diff_files is not None:
+                    await self._repo.replace_commit_files(
+                        commit_id=commit_id,
+                        files=diff_files,
+                        excluded_flags=excluded_flags,
+                    )
+                    indexed_shas.add(item.sha)
 
                 if self._settings.gitlab_collect_branch_refs:
                     try:

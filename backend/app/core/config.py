@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     # GitLab ingestion and worker policy
     gitlab_sync_all_refs: bool = True
     gitlab_collect_branch_refs: bool = True
+    gitlab_collect_file_diffs: bool = True
     gitlab_request_timeout_seconds: float = 30.0
     gitlab_max_concurrency_per_host: int = 4
     gitlab_max_retries: int = 4

@@ -674,4 +674,170 @@ describe("CommitsPage sortable Commit log", () => {
     });
     expect(await within(dialog).findByRole("link", { name: "Alice Tan" })).toBeInTheDocument();
   });
+
+  it("displays counted vs excluded files and raw line totals in CommitDetailModal", async () => {
+    const user = userEvent.setup();
+    storeToken("viewer-jwt", true);
+
+    const detailSha = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const rawUrl =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const parsed = new URL(rawUrl, "http://127.0.0.1:5173");
+
+      if (parsed.pathname.endsWith("/me")) {
+        return mockJson({
+          id: "viewer-1",
+          email: "viewer@acme.com",
+          username: "viewer",
+          display_name: "Viewer User",
+          role: "viewer",
+          is_active: true,
+        });
+      }
+      if (parsed.pathname.endsWith("/developers")) {
+        return mockJson({
+          items: [
+            {
+              id: "dev-1",
+              display_name: "Alice Tan",
+              initials: "AT",
+              role: "Engineer",
+              color: "#4d15c9",
+              avatar_color: "#4d15c9",
+              is_active: true,
+              identities: [],
+            },
+          ],
+        });
+      }
+      if (parsed.pathname.endsWith("/projects")) {
+        return mockJson({
+          items: [
+            {
+              id: "proj-1",
+              connection_id: "conn-1",
+              gitlab_project_id: 101,
+              name: "Core API",
+              repository_path: "acme/core-api",
+              description: null,
+              web_url: "https://gitlab.com/acme/core-api",
+              default_branch: "main",
+              color: "#4d15c9",
+              is_active: true,
+              created_at: "2026-11-01T00:00:00Z",
+              updated_at: "2026-11-01T00:00:00Z",
+            },
+          ],
+        });
+      }
+      if (parsed.pathname.endsWith(`/projects/proj-1/commits/${detailSha}`)) {
+        return mockJson({
+          project_id: "proj-1",
+          project_name: "Core API",
+          repository_path: "acme/core-api",
+          developer_id: "dev-1",
+          developer_name: "Alice Tan",
+          sha: detailSha,
+          short_sha: "eeeeeee",
+          title: "Add invoice migration",
+          message: "Add invoice migration",
+          author_name: "Alice Tan",
+          author_email: "alice@acme.com",
+          authored_at: "2026-12-09T06:54:00Z",
+          committed_at: "2026-12-09T06:54:00Z",
+          parent_count: 1,
+          added: 15,
+          removed: 3,
+          total_lines: 18,
+          raw_added: 2015,
+          raw_removed: 3,
+          raw_total_lines: 2018,
+          excluded_added: 2000,
+          excluded_removed: 0,
+          files_indexed: true,
+          files: [
+            {
+              file_path: "src/InvoiceService.cs",
+              old_path: null,
+              added: 15,
+              removed: 3,
+              total_lines: 18,
+              is_generated: false,
+              is_excluded: false,
+              too_large: false,
+            },
+            {
+              file_path: "src/Migrations/20261209_Init.cs",
+              old_path: null,
+              added: 2000,
+              removed: 0,
+              total_lines: 2000,
+              is_generated: false,
+              is_excluded: true,
+              too_large: false,
+            },
+          ],
+          branches: ["main"],
+          web_url: `https://gitlab.com/acme/core-api/-/commit/${detailSha}`,
+        });
+      }
+      if (parsed.pathname.endsWith("/commits")) {
+        return mockJson({
+          items: [
+            {
+              project_id: "proj-1",
+              developer_id: "dev-1",
+              sha: detailSha,
+              short_sha: "eeeeeee",
+              title: "Add invoice migration",
+              committed_at: "2026-12-09T06:54:00Z",
+              added: 15,
+              removed: 3,
+              total_lines: 18,
+              excluded_lines: 2000,
+              branches: ["main"],
+              web_url: `https://gitlab.com/acme/core-api/-/commit/${detailSha}`,
+            },
+          ],
+          page: 1,
+          page_size: 12,
+          total: 1,
+        });
+      }
+      if (parsed.pathname.endsWith("/analytics/summary")) {
+        return mockJson({
+          from: "2026-12-03",
+          to: "2026-12-09",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: 15,
+            removed: 3,
+            total_lines: 18,
+            commits: 1,
+            active_projects: 1,
+            active_developers: 1,
+          },
+          developers: [],
+          projects: [],
+          data_as_of: "2026-12-09T07:55:00Z",
+        });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/commits");
+
+    await user.click(await screen.findByText("Add invoice migration"));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Raw +2,015")).toBeInTheDocument();
+    expect(within(dialog).getByText("Excluded 2,000")).toBeInTheDocument();
+    expect(within(dialog).getByText("Changed files (2)")).toBeInTheDocument();
+    expect(within(dialog).getByText("1 counted")).toBeInTheDocument();
+    expect(within(dialog).getByText("1 excluded")).toBeInTheDocument();
+    expect(within(dialog).getByText("src/InvoiceService.cs")).toBeInTheDocument();
+    expect(within(dialog).getByText("src/Migrations/20261209_Init.cs")).toBeInTheDocument();
+  });
 });

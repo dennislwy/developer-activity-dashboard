@@ -158,7 +158,7 @@ class CommitRepository:
             select(Commit, Project, Developer)
             .join(Project, Commit.project_id == Project.id)
             .outerjoin(Developer, Commit.developer_id == Developer.id)
-            .options(selectinload(Commit.branches))
+            .options(selectinload(Commit.branches), selectinload(Commit.files))
             .where(Commit.project_id == project_id, func.lower(Commit.sha) == cleaned_sha)
         )
         row = (await self._session.execute(stmt)).one_or_none()

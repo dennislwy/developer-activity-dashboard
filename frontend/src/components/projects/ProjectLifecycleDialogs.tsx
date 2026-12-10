@@ -3,7 +3,7 @@ import { AlertCircle, AlertTriangle, Loader2 } from "lucide-react";
 import { useDeleteProject, useUpdateProject } from "@/hooks/useIntegrations";
 import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import type { Project } from "@/types/api";
+import type { FileExclusionMode, Project } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -55,6 +55,11 @@ export function ProjectEditDialog({ project, onClose, onSaved }: ProjectEditDial
   const [defaultBranch, setDefaultBranch] = useState("");
   const [color, setColor] = useState("#4d15c9");
   const [isActive, setIsActive] = useState(true);
+  const [exclusionMode, setExclusionMode] = useState<FileExclusionMode>("inherit");
+  const [exclusionPatternsText, setExclusionPatternsText] = useState("");
+  const [excludeGeneratedOverride, setExcludeGeneratedOverride] = useState<
+    "inherit" | "true" | "false"
+  >("inherit");
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -66,6 +71,15 @@ export function ProjectEditDialog({ project, onClose, onSaved }: ProjectEditDial
     setDefaultBranch(project.default_branch);
     setColor(project.color);
     setIsActive(project.is_active);
+    setExclusionMode(project.file_exclusion_mode ?? "inherit");
+    setExclusionPatternsText((project.file_exclusion_patterns ?? []).join("\n"));
+    setExcludeGeneratedOverride(
+      project.exclude_gitlab_generated_override === true
+        ? "true"
+        : project.exclude_gitlab_generated_override === false
+          ? "false"
+          : "inherit",
+    );
     setFormError(null);
   }, [project]);
 
@@ -93,6 +107,18 @@ export function ProjectEditDialog({ project, onClose, onSaved }: ProjectEditDial
     }
 
     setFormError(null);
+    const parsedPatterns = exclusionPatternsText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !line.startsWith("#"));
+    const resolvedGeneratedOverride =
+      exclusionMode === "inherit"
+        ? null
+        : excludeGeneratedOverride === "true"
+          ? true
+          : excludeGeneratedOverride === "false"
+            ? false
+            : null;
     try {
       const updated = await updateProject.mutateAsync({
         id: project.id,
@@ -102,6 +128,9 @@ export function ProjectEditDialog({ project, onClose, onSaved }: ProjectEditDial
           default_branch: trimmedBranch,
           color: trimmedColor,
           is_active: isActive,
+          file_exclusion_mode: exclusionMode,
+          file_exclusion_patterns: parsedPatterns,
+          exclude_gitlab_generated_override: resolvedGeneratedOverride,
         },
       });
       onSaved(updated);
@@ -120,7 +149,7 @@ export function ProjectEditDialog({ project, onClose, onSaved }: ProjectEditDial
         }
       }}
     >
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit project</DialogTitle>
           <DialogDescription>
@@ -258,6 +287,75 @@ export function ProjectEditDialog({ project, onClose, onSaved }: ProjectEditDial
                 </span>
               </span>
             </label>
+          </div>
+
+          <div className="space-y-3 rounded-xl border border-[#e6e7f2] bg-[#f8f8fd] p-3.5">
+            <div className="space-y-1">
+              <label
+                htmlFor="project-exclusion-mode"
+                className="block text-xs font-semibold text-[#191c21]"
+              >
+                File exclusion rules
+              </label>
+              <p className="text-[11px] text-[#5e5f6a]">
+                Control which auto-generated files are excluded from line counts in this repository.
+                Saving recalculates indexed commits immediately.
+              </p>
+              <select
+                id="project-exclusion-mode"
+                value={exclusionMode}
+                onChange={(e) => setExclusionMode(e.target.value as FileExclusionMode)}
+                className="mt-1 h-9 w-full rounded-lg border border-[#d6d7e4] bg-white px-2.5 text-xs text-[#191c21] focus:border-[#4d15c9] focus:outline-none"
+              >
+                <option value="inherit">Inherit global rules</option>
+                <option value="extend">Extend global rules (global + repository patterns)</option>
+                <option value="override">Override global rules (repository patterns only)</option>
+              </select>
+            </div>
+
+            {exclusionMode !== "inherit" && (
+              <div className="space-y-2.5 pt-0.5">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="project-exclusion-patterns"
+                    className="block text-[11px] font-medium text-[#191c21]"
+                  >
+                    {exclusionMode === "extend"
+                      ? "Additional glob patterns (one per line)"
+                      : "Repository glob patterns (one per line)"}
+                  </label>
+                  <textarea
+                    id="project-exclusion-patterns"
+                    value={exclusionPatternsText}
+                    onChange={(e) => setExclusionPatternsText(e.target.value)}
+                    rows={4}
+                    placeholder={"**/*Migrations/*.cs\n**/Generated/**"}
+                    className="w-full rounded-lg border border-[#d6d7e4] bg-white px-2.5 py-1.5 font-mono text-xs text-[#191c21] placeholder:text-[#8c8d9b] focus:border-[#4d15c9] focus:outline-none"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="project-exclude-generated"
+                    className="block text-[11px] font-medium text-[#191c21]"
+                  >
+                    GitLab generated-file flag (.gitattributes)
+                  </label>
+                  <select
+                    id="project-exclude-generated"
+                    value={excludeGeneratedOverride}
+                    onChange={(e) =>
+                      setExcludeGeneratedOverride(e.target.value as "inherit" | "true" | "false")
+                    }
+                    className="h-9 w-full rounded-lg border border-[#d6d7e4] bg-white px-2.5 text-xs text-[#191c21] focus:border-[#4d15c9] focus:outline-none"
+                  >
+                    <option value="inherit">Inherit global setting</option>
+                    <option value="true">Always exclude GitLab generated files</option>
+                    <option value="false">Do not auto-exclude GitLab generated files</option>
+                  </select>
+                </div>
+              </div>
+            )}
           </div>
 
           <DialogFooter>

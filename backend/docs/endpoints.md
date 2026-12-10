@@ -107,10 +107,10 @@ GitLab access tokens are **write-only**, encrypted at rest with Fernet, and neve
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/projects` | User | List active tracked projects (`?include_inactive=true` for all) with `gitlab_group_id`, `repository_path`, `web_url`, `archived`, `marked_for_deletion`, and chart colour. |
+| `GET` | `/api/v1/projects` | User | List active tracked projects (`?include_inactive=true` for all) with `gitlab_group_id`, `repository_path`, `web_url`, `archived`, `marked_for_deletion`, file-exclusion overrides (`file_exclusion_mode`, `file_exclusion_patterns`, `exclude_gitlab_generated_override`), and chart colour. |
 | `GET` | `/api/v1/projects/groups` | User | List synced GitLab groups and subgroups ordered by `full_path` for hierarchical project views and filters. |
 | `POST` | `/api/v1/projects` | Admin | Register a GitLab repository under an existing integration connection and initialize its sync state. Returns `201`. |
-| `PATCH` | `/api/v1/projects/{project_id}` | Admin | Update tracked project metadata (`name`, `description`, `default_branch`, `color`, `is_active`). |
+| `PATCH` | `/api/v1/projects/{project_id}` | Admin | Update tracked project metadata (`name`, `description`, `default_branch`, `color`, `is_active`) or per-project file-exclusion overrides (`file_exclusion_mode`, `file_exclusion_patterns`, `exclude_gitlab_generated_override`). Changing file-exclusion settings automatically recalculates that project's indexed commits locally. |
 | `DELETE` | `/api/v1/projects/{project_id}` | Admin | Delete a tracked project and cascade-delete its ingested commits and sync history. Returns `204`. |
 
 ---
@@ -132,8 +132,8 @@ All analytics endpoints query stored commits using the shared filter and qualifi
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/commits` | User | Filtered, searchable (`?q=`), sortable (`?sort_by=commit\|project\|developer\|added\|removed\|total\|committed_at&sort_dir=asc\|desc`, defaults `committed_at` `desc`), stably paginated (`?page=1&page_size=12`, max 100) commit listing. |
-| `GET` | `/api/v1/projects/{project_id}/commits/{sha}` | User | Full details for a single commit including full message, author metadata, branch list, and statistics. |
+| `GET` | `/api/v1/commits` | User | Filtered, searchable (`?q=`), sortable (`?sort_by=commit\|project\|developer\|added\|removed\|total\|committed_at&sort_dir=asc\|desc`, defaults `committed_at` `desc`), stably paginated (`?page=1&page_size=12`, max 100) commit listing with effective line counts and `excluded_lines`. |
+| `GET` | `/api/v1/projects/{project_id}/commits/{sha}` | User | Full details for a single commit including full message, author metadata, branch list, effective vs. raw/excluded statistics (`raw_added`, `raw_removed`, `raw_total_lines`, `excluded_added`, `excluded_removed`), `files_indexed`, and ordered per-file breakdown (`files`). |
 | `GET` | `/api/v1/commits/export.csv` | User | Export **all** commits matching the active filters, `?q=` search, and `?sort_by=` / `?sort_dir=` sorting as UTF-8 CSV with spreadsheet formula sanitization (`Date,Time,Project,Repository,Developer,Commit,Message,Branches,Lines added,Lines removed,Total lines`). |
 
 ---
@@ -145,3 +145,13 @@ All analytics endpoints query stored commits using the shared filter and qualifi
 | `GET` | `/api/v1/sync/status` | User | Per-project sync health, `last_success_at`, `watermark_at`, and latest run status/error. |
 | `POST` | `/api/v1/sync/runs` | Admin | Queue manual or backfill sync runs (`project_ids`, optional `window_from`/`window_to`, `trigger`) for the background worker. Returns `202`. |
 | `GET` | `/api/v1/sync/runs/{run_id}` | User | Poll execution status, commit counters, and sanitized error details for a sync run. |
+
+---
+
+## Settings (File Exclusion Rules)
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/settings/file-exclusions` | User | Return active global file-exclusion glob `patterns`, shipped `default_patterns`, `exclude_gitlab_generated` flag, and commit file-indexing coverage (`indexed_commits`, `total_commits`). |
+| `PUT` | `/api/v1/settings/file-exclusions` | Admin | Save global file-exclusion `patterns` and `exclude_gitlab_generated`; when `recalculate` is `true` (default), immediately recalculates `commit_files.is_excluded` and `commits.additions`/`deletions` locally across all indexed commits without calling GitLab. |
+| `POST` | `/api/v1/settings/file-exclusions/recalculate` | Admin | Re-evaluate effective commit line counts locally from stored `commit_files` for one optional `project_id` or all projects. |

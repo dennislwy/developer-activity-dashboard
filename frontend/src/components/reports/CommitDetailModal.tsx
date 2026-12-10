@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   ExternalLink,
+  FileCode2,
   GitBranch,
   GitCommitHorizontal,
   Loader2,
@@ -14,7 +15,7 @@ import { useDevelopers } from "@/hooks/useCatalog";
 import { useAddDeveloperIdentity } from "@/hooks/useDevelopersAdmin";
 import { useCommitDetail } from "@/hooks/useCommits";
 import { ApiError } from "@/lib/api";
-import { formatNumber, formatTimestampParts } from "@/lib/utils";
+import { cn, formatNumber, formatTimestampParts } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -98,10 +99,17 @@ export function CommitDetailModal({ projectId, sha, onClose }: CommitDetailModal
 
   const committedTs = detail ? formatTimestampParts(detail.committed_at) : null;
   const authoredTs = detail ? formatTimestampParts(detail.authored_at) : null;
+  const commitFiles = detail?.files ?? [];
+  const excludedFileCount = commitFiles.filter((file) => file.is_excluded).length;
+  const countedFileCount = commitFiles.length - excludedFileCount;
+  const excludedAdded = detail?.excluded_added ?? 0;
+  const excludedRemoved = detail?.excluded_removed ?? 0;
+  const excludedTotal = excludedAdded + excludedRemoved;
+  const hasExcludedStats = Boolean(detail?.files_indexed && excludedTotal > 0);
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 pr-6">
             <GitCommitHorizontal className="h-5 w-5 shrink-0 text-[#4d15c9]" aria-hidden="true" />
@@ -173,12 +181,22 @@ export function CommitDetailModal({ projectId, sha, onClose }: CommitDetailModal
                 <div className="mt-1 text-lg font-bold text-[#0e6746] tabular-nums">
                   +{formatNumber(detail.added)}
                 </div>
+                {hasExcludedStats && (
+                  <div className="mt-0.5 text-[11px] text-[#777886] tabular-nums">
+                    Raw +{formatNumber(detail.raw_added ?? detail.added)}
+                  </div>
+                )}
               </div>
               <div className="rounded-xl border border-[#eceef7] bg-white p-3 text-center">
                 <div className="text-[11px] font-semibold text-[#777886] uppercase">Removed</div>
                 <div className="mt-1 text-lg font-bold text-[#93000a] tabular-nums">
                   −{formatNumber(detail.removed)}
                 </div>
+                {hasExcludedStats && (
+                  <div className="mt-0.5 text-[11px] text-[#777886] tabular-nums">
+                    Raw −{formatNumber(detail.raw_removed ?? detail.removed)}
+                  </div>
+                )}
               </div>
               <div className="rounded-xl border border-[#eceef7] bg-white p-3 text-center">
                 <div className="text-[11px] font-semibold text-[#777886] uppercase">
@@ -187,6 +205,11 @@ export function CommitDetailModal({ projectId, sha, onClose }: CommitDetailModal
                 <div className="mt-1 text-lg font-bold text-[#191c21] tabular-nums">
                   {formatNumber(detail.total_lines)}
                 </div>
+                {hasExcludedStats && (
+                  <div className="mt-0.5 text-[11px] text-[#777886] tabular-nums">
+                    Excluded {formatNumber(excludedTotal)}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -307,6 +330,86 @@ export function CommitDetailModal({ projectId, sha, onClose }: CommitDetailModal
                 </dd>
               </div>
             </dl>
+
+            {detail.files_indexed && commitFiles.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-[#777886] uppercase">
+                    <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Changed files ({formatNumber(commitFiles.length)})
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold tabular-nums">
+                    <span className="rounded-full bg-[#e6f5ee] px-2 py-0.5 text-[#0e6746]">
+                      {formatNumber(countedFileCount)} counted
+                    </span>
+                    {excludedFileCount > 0 && (
+                      <span className="rounded-full bg-[#f1f2f9] px-2 py-0.5 text-[#5e5f6a]">
+                        {formatNumber(excludedFileCount)} excluded
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="max-h-48 overflow-y-auto rounded-xl border border-[#eceef7] bg-white divide-y divide-[#f0f1f8]">
+                  {commitFiles.map((file) => (
+                    <div
+                      key={file.file_path}
+                      className={cn(
+                        "flex items-center justify-between gap-3 px-3 py-2 text-xs",
+                        file.is_excluded && "bg-[#f8f8fd]/80 text-[#777886]",
+                      )}
+                    >
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span
+                          className={cn(
+                            "truncate font-mono text-[11px]",
+                            file.is_excluded
+                              ? "text-[#777886] line-through"
+                              : "text-[#191c21]",
+                          )}
+                          title={
+                            file.old_path
+                              ? `${file.old_path} → ${file.file_path}`
+                              : file.file_path
+                          }
+                        >
+                          {file.file_path}
+                        </span>
+                        {file.is_excluded && (
+                          <span className="shrink-0 rounded bg-[#eceef7] px-1.5 py-0.5 text-[10px] font-semibold text-[#5e5f6a]">
+                            Excluded
+                          </span>
+                        )}
+                        {file.is_generated && (
+                          <span className="shrink-0 rounded bg-[#f2f3ff] px-1.5 py-0.5 text-[10px] font-semibold text-[#4d15c9]">
+                            Generated
+                          </span>
+                        )}
+                        {file.too_large && (
+                          <span className="shrink-0 rounded bg-[#fff4e5] px-1.5 py-0.5 text-[10px] font-semibold text-[#9a5700]">
+                            Too large
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        className={cn(
+                          "shrink-0 font-mono text-[11px] tabular-nums",
+                          file.is_excluded && "opacity-60",
+                        )}
+                      >
+                        {file.too_large && file.total_lines === 0 ? (
+                          <span className="text-[#777886]">diff omitted</span>
+                        ) : (
+                          <>
+                            <span className="text-[#0e6746]">+{formatNumber(file.added)}</span>{" "}
+                            <span className="text-[#93000a]">−{formatNumber(file.removed)}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {detail.message && detail.message.trim() !== detail.title.trim() && (
               <div className="space-y-1.5">

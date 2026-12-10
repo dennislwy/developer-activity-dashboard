@@ -1,15 +1,17 @@
 """Database repository for sync state, atomic run claiming, and commit upserts."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Any, cast
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import dialect_upsert, utc_now
-from app.domains.commits.models import Commit, CommitBranch
+from app.domains.commits.models import Commit, CommitBranch, CommitFile
+from app.domains.integrations.gitlab.schemas import GitLabCommitDiffFile
 from app.domains.projects.models import Project
 from app.domains.sync.models import ProjectSyncState, SyncRun
 
@@ -116,6 +118,27 @@ class SyncRepository:
         await self._session.commit()
         return int(result.rowcount or 0) == 1
 
+    async def list_indexed_commit_shas(
+        self,
+        project_id: uuid.UUID,
+        shas: Sequence[str],
+    ) -> set[str]:
+        """Return the subset of SHAs already stored with files_indexed=True for a project."""
+        if not shas:
+            return set()
+        indexed: set[str] = set()
+        chunk_size = 400
+        sha_list = list(shas)
+        for start in range(0, len(sha_list), chunk_size):
+            chunk = sha_list[start : start + chunk_size]
+            stmt = select(Commit.sha).where(
+                Commit.project_id == project_id,
+                Commit.sha.in_(chunk),
+                Commit.files_indexed.is_(True),
+            )
+            indexed.update(row[0] for row in (await self._session.execute(stmt)).all())
+        return indexed
+
     async def upsert_commit(
         self,
         *,
@@ -133,8 +156,15 @@ class SyncRepository:
         additions: int,
         deletions: int,
         web_url: str,
+        raw_additions: int | None = None,
+        raw_deletions: int | None = None,
+        files_indexed: bool = False,
+        preserve_effective_stats: bool = False,
     ) -> tuple[uuid.UUID, bool]:
         """Idempotently upsert a commit by (project_id, sha) on SQLite or PostgreSQL.
+
+        When ``preserve_effective_stats`` is True for an already-indexed commit, metadata and
+        raw line statistics are updated without overwriting the filtered effective counts.
 
         Returns:
             Tuple of (commit_id, was_inserted).
@@ -143,6 +173,8 @@ class SyncRepository:
         existing_id = (await self._session.execute(existing_stmt)).scalar_one_or_none()
         now = utc_now()
         commit_id = existing_id or uuid.uuid4()
+        resolved_raw_add = additions if raw_additions is None else raw_additions
+        resolved_raw_del = deletions if raw_deletions is None else raw_deletions
 
         bind = self._session.get_bind()
         dialect_name = bind.dialect.name if bind is not None else "sqlite"
@@ -161,35 +193,81 @@ class SyncRepository:
             parent_count=parent_count,
             additions=additions,
             deletions=deletions,
+            raw_additions=resolved_raw_add,
+            raw_deletions=resolved_raw_del,
+            files_indexed=files_indexed,
             stats_complete=True,
             web_url=web_url,
             created_at=now,
             updated_at=now,
         )
+        update_values: dict[str, Any] = {
+            "author_name": author_name,
+            "author_email": author_email,
+            "developer_id": developer_id,
+            "authored_at": authored_at,
+            "committed_at": committed_at,
+            "report_date": report_date,
+            "title": title,
+            "message": message,
+            "parent_count": parent_count,
+            "raw_additions": resolved_raw_add,
+            "raw_deletions": resolved_raw_del,
+            "stats_complete": True,
+            "web_url": web_url,
+            "updated_at": now,
+        }
+        if not preserve_effective_stats:
+            update_values["additions"] = additions
+            update_values["deletions"] = deletions
+            update_values["files_indexed"] = files_indexed
+
         upsert = insert_stmt.on_conflict_do_update(
             index_elements=["project_id", "sha"],
-            set_={
-                "author_name": author_name,
-                "author_email": author_email,
-                "developer_id": developer_id,
-                "authored_at": authored_at,
-                "committed_at": committed_at,
-                "report_date": report_date,
-                "title": title,
-                "message": message,
-                "parent_count": parent_count,
-                "additions": additions,
-                "deletions": deletions,
-                "stats_complete": True,
-                "web_url": web_url,
-                "updated_at": now,
-            },
+            set_=update_values,
         )
         await self._session.execute(upsert)
         if existing_id is None:
             resolved_id = (await self._session.execute(existing_stmt)).scalar_one()
             return resolved_id, True
         return existing_id, False
+
+    async def replace_commit_files(
+        self,
+        *,
+        commit_id: uuid.UUID,
+        files: Sequence[GitLabCommitDiffFile],
+        excluded_flags: Sequence[bool],
+    ) -> None:
+        """Replace stored per-file line stats for a commit idempotently."""
+        await self._session.execute(delete(CommitFile).where(CommitFile.commit_id == commit_id))
+        if not files:
+            return
+        bind = self._session.get_bind()
+        dialect_name = bind.dialect.name if bind is not None else "sqlite"
+        for file_item, is_excluded in zip(files, excluded_flags, strict=True):
+            insert_stmt = dialect_upsert(dialect_name, CommitFile.__table__).values(
+                commit_id=commit_id,
+                file_path=file_item.file_path,
+                old_path=file_item.old_path,
+                additions=file_item.additions,
+                deletions=file_item.deletions,
+                is_generated=file_item.is_generated,
+                is_excluded=is_excluded,
+                too_large=file_item.too_large,
+            )
+            upsert = insert_stmt.on_conflict_do_update(
+                index_elements=["commit_id", "file_path"],
+                set_={
+                    "old_path": file_item.old_path,
+                    "additions": file_item.additions,
+                    "deletions": file_item.deletions,
+                    "is_generated": file_item.is_generated,
+                    "is_excluded": is_excluded,
+                    "too_large": file_item.too_large,
+                },
+            )
+            await self._session.execute(upsert)
 
     async def upsert_commit_branches(
         self,

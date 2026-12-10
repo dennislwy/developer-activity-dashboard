@@ -7,6 +7,10 @@ import {
 } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/api";
 import type {
+  FileExclusionRecalculateResponse,
+  FileExclusionSettingsResponse,
+  FileExclusionSettingsUpdateRequest,
+  FileExclusionSettingsUpdateResponse,
   GitLabConnection,
   GitLabConnectionCreateRequest,
   GitLabConnectionListResponse,
@@ -388,6 +392,77 @@ export function useTriggerSyncRun(): UseMutationResult<
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["sync"] });
+    },
+  });
+}
+
+/**
+ * Fetches global file-exclusion glob patterns and indexing coverage from
+ * `GET /api/v1/settings/file-exclusions`.
+ *
+ * @param enabled - Whether the query should execute.
+ * @returns TanStack Query result with global file exclusion configuration.
+ */
+export function useFileExclusionSettings(
+  enabled = true,
+): UseQueryResult<FileExclusionSettingsResponse> {
+  return useQuery({
+    queryKey: ["settings", "file-exclusions"],
+    queryFn: ({ signal }) =>
+      apiRequest<FileExclusionSettingsResponse>("/settings/file-exclusions", { signal }),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * Saves global file-exclusion rules and recalculates indexed commits via
+ * `PUT /api/v1/settings/file-exclusions`.
+ *
+ * @returns Mutation hook updating global rules and refreshing analytics and commit caches.
+ */
+export function useUpdateFileExclusionSettings(): UseMutationResult<
+  FileExclusionSettingsUpdateResponse,
+  Error,
+  FileExclusionSettingsUpdateRequest
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) =>
+      apiRequest<FileExclusionSettingsUpdateResponse>("/settings/file-exclusions", {
+        method: "PUT",
+        body: payload,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["settings", "file-exclusions"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      void queryClient.invalidateQueries({ queryKey: ["commits"] });
+    },
+  });
+}
+
+/**
+ * Recalculates effective commit stats locally from stored `commit_files` via
+ * `POST /api/v1/settings/file-exclusions/recalculate`.
+ *
+ * @returns Mutation hook recalculating commit stats for one or all projects.
+ */
+export function useRecalculateFileExclusions(): UseMutationResult<
+  FileExclusionRecalculateResponse,
+  Error,
+  string | undefined
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (projectId) =>
+      apiRequest<FileExclusionRecalculateResponse>("/settings/file-exclusions/recalculate", {
+        method: "POST",
+        body: projectId ? { project_id: projectId } : {},
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["settings", "file-exclusions"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      void queryClient.invalidateQueries({ queryKey: ["commits"] });
     },
   });
 }

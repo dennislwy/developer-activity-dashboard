@@ -20,6 +20,7 @@ import type { ProjectSyncStatusItem } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DateRangePicker } from "@/components/filters/DateRangePicker";
+import { FileExclusionRulesCard } from "@/components/sync/FileExclusionRulesCard";
 import { SortableTableHead, type SortDirection } from "@/components/reports/SortableTableHead";
 import {
   Dialog,
@@ -521,6 +522,8 @@ export function SyncPage() {
           </Button>
         </form>
       </section>
+
+      <FileExclusionRulesCard />
 
       <section className="surface-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eceef7] px-5 py-4">

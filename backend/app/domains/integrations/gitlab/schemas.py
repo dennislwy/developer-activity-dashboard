@@ -48,6 +48,17 @@ class GitLabCommitData(BaseModel):
     web_url: str
 
 
+class GitLabCommitDiffFile(BaseModel):
+    """Normalized per-file diff statistics parsed from GitLab's commit diff endpoint."""
+
+    file_path: str
+    old_path: str | None = None
+    additions: int = Field(ge=0, default=0)
+    deletions: int = Field(ge=0, default=0)
+    is_generated: bool = False
+    too_large: bool = False
+
+
 class GitLabAuthTestResult(BaseModel):
     """Outcome of testing connectivity and token read access against GitLab."""
 

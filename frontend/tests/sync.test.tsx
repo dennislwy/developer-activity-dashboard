@@ -295,4 +295,80 @@ describe("SyncPage", () => {
     await user.click(screen.getByRole("button", { name: /^Latest error$/i }));
     expect(getFirstRowText()).toContain("Gamma Service");
   });
+
+  it("loads, edits, and saves global file exclusion rules on Sync page", async () => {
+    const user = userEvent.setup();
+    storeToken("admin-jwt", true);
+
+    const savedPayloads: unknown[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const method = init?.method ?? "GET";
+
+      if (url.endsWith("/me")) {
+        return mockJson({
+          id: "admin-1",
+          email: "admin@acme.local",
+          username: "admin",
+          display_name: "Admin User",
+          role: "admin",
+          is_active: true,
+        });
+      }
+      if (url.endsWith("/sync/status")) {
+        return mockJson({ items: [] });
+      }
+      if (url.endsWith("/settings/file-exclusions") && method === "GET") {
+        return mockJson({
+          patterns: ["**/*Migrations/*.cs", "**/packages.lock.json"],
+          default_patterns: ["**/*Migrations/*.cs", "**/packages.lock.json", "**/openapi.json"],
+          exclude_gitlab_generated: true,
+          indexed_commits: 42,
+          total_commits: 50,
+          updated_at: "2026-12-10T09:00:00Z",
+        });
+      }
+      if (url.endsWith("/settings/file-exclusions") && method === "PUT") {
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        savedPayloads.push(body);
+        return mockJson({
+          patterns: body.patterns,
+          default_patterns: ["**/*Migrations/*.cs", "**/packages.lock.json", "**/openapi.json"],
+          exclude_gitlab_generated: body.exclude_gitlab_generated,
+          indexed_commits: 42,
+          total_commits: 50,
+          updated_at: "2026-12-10T10:00:00Z",
+          recalculated_commits: 42,
+          updated_commits: 7,
+        });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/sync");
+
+    expect(await screen.findByText("2 patterns")).toBeInTheDocument();
+    expect(screen.getByText("42 / 50 commits indexed")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Configure rules/i }));
+
+    const textarea = await screen.findByLabelText(/Global glob patterns/i);
+    await user.clear(textarea);
+    await user.type(textarea, "**/*Migrations/*.cs{enter}**/openapi.json");
+    await user.click(screen.getByRole("button", { name: /Save & recalculate/i }));
+
+    await waitFor(() => {
+      expect(savedPayloads).toEqual([
+        {
+          patterns: ["**/*Migrations/*.cs", "**/openapi.json"],
+          exclude_gitlab_generated: true,
+          recalculate: true,
+        },
+      ]);
+    });
+    expect(
+      await screen.findByText(/recalculated 42 indexed commits \(7 updated\)/i),
+    ).toBeInTheDocument();
+  });
 });
