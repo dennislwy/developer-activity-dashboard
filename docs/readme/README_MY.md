@@ -50,14 +50,27 @@ Developer Activity Dashboard menyedut sejarah komit dan statistik perubahan bari
 
 ## Ciri Utama
 
-- **Analitik aktiviti**: Kad ringkasan KPI (jumlah baris berubah, ditambah, dipadam, komit), carta bertindih **Lines changed** dengan legenda boleh lipat, togol tindanan **By developer / By repository** yang diingati pada halaman Dashboard dan Kumpulan Projek, garis masa **Daily** berisikan sifar yang bertukar automatik ke **Monthly** bagi julat melebihi 2 bulan, carta **Weekday** dan **Hour** zon waktu tempatan pada paparan Dashboard, Kumpulan Projek, Projek, dan Pembangun, serta pecahan sumbangan bertaraf dengan carian, penomboran halaman, dan tindanan avatar pembangun aktif.
-- **Hierarki kumpulan & subkumpulan GitLab**: Kesan dan jejak kumpulan serta subkumpulan bersarang GitLab secara pukal (dengan pilihan mengecualikan repositori yang diarkib atau dijadualkan untuk dipadam), layari kad kumpulan produk dan halaman butiran kumpulan khusus (dengan kesetaraan carta Dashboard serta jadual repositori ahli yang boleh dicari dan disusun), serta kemas kini laluan projek dan kumpulan secara automatik apabila repositori dipindahkan merentasi ruang nama.
-- **Penapis global kekal & zon waktu pelayar**: Pemilih julat tarikh kalendar bermula hari Isnin (11 pratetap termasuk `Last 7 days`, `Last 30 days`, `This week`, `This month`, `This year`, `Last year`), penapis berbilang pilihan Pembangun dan Projek mengikut ruang nama, serta pengesanan automatik zon waktu pelayar (`?tz=<IANA>`) dengan sandaran `REPORTING_TIMEZONE` pelayan.
-- **Peneroka komit, pemberitahuan & eksport CSV**: Log komit sisi pelayan yang boleh dicari, disusun, dan berhalaman, pop-up **Sync & Activity** pada bar atas untuk komit terkini dan status kesihatan penyegerakan masa nyata, modal butiran komit interaktif (pautan projek dan pembangun boleh klik, pemetaan pengarang sebaris untuk pentadbir, salin SHA, tag cabang, kiraan induk, pautan terus GitLab), dan eksport CSV set data penuh selamat formula.
-- **Pekerja penyegerakan GitLab kendiri**: Peninjauan berjadual dan tugas penyegerakan manual/isi semula melalui GitLab REST API v4, pengambilan berbilang cabang, sandaran statistik komit, penyelarasan metadata kumpulan/projek secara automatik, pengehadan kadar mengikut hos dengan cubaan semula berundur, dan penyembunyian rahsia automatik dalam log serta rekod ralat.
-- **Pengurusan pembangun, avatar & pemetaan identiti**: Antara muka dan API pentadbir untuk mencipta, menyunting, menyahaktifkan, dan memadam pembangun, memilih daripada 16 warna carta mesra rabun warna (Okabe-Ito & Paul Tol), memuat naik atau membuang imej avatar tersuai (saiz ideal `192 × 192` px, maksimum `200 KB`, sandaran inisial automatik) atau mengimport avatar terus daripada GitLab, memetakan berbilang e-mel Git dengan pemetaan semula komit terdahulu, serta panel pengelasan pengarang Git belum dipetakan.
-- **Pentadbiran & keselamatan**: Kawalan akses berasaskan peranan (`admin` dan `viewer`) menggunakan pencincangan kata laluan Argon2id dan pengesahan HS256 JWT, token akses GitLab tulis-sahaja yang disulitkan dengan Fernet, antara muka pengurusan pengguna dengan penjejakan **Last login** serta CLI, dan sokongan tema cerah / gelap / sistem.
-- **Kemudahalihan dwi-pangkalan data**: Berjalan pada SQLite (`aiosqlite`, mod WAL) secara lalai atau PostgreSQL (`asyncpg`) menggunakan satu kod asas SQLAlchemy tak segerak dan satu sejarah migrasi Alembic.
+### Analitik & Wawasan
+- **KPI eksekutif & trend bertindih** — Pantau jumlah baris berubah, ditambah, dipadam, dan komit merentasi paparan Dashboard, Kumpulan, Projek, dan Pembangun.
+- **Paparan fleksibel** — Tukar antara paparan **By developer** dan **By repository**, dengan penggabungan automatik **Daily → Monthly** bagi julat melebihi 2 bulan.
+- **Keterlihatan corak kerja** — Kenal pasti corak pengekodan melalui carta **Weekday** dan **Hour** tempatan yang dilaraskan mengikut zon waktu pelayar setiap pengguna.
+- **Penapisan global pantas** — Tapis setiap halaman menggunakan 11 pratetap kalendar serta penapis berbilang pilihan Pembangun dan Projek yang kekal.
+
+### Penyegerakan & Organisasi GitLab
+- **Hierarki kumpulan automatik** — Jejak kumpulan dan subkumpulan bersarang GitLab secara pukal, dengan kemas kini laluan automatik apabila repositori berpindah.
+- **Pekerja latar belakang berdaya tahan** — Pengambilan berbilang cabang, cubaan semula berundur bagi had kadar, isi semula atas permintaan, dan penyembunyian rahsia log tersedia terus.
+- **Peneroka komit & eksport CSV** — Cari, susun, dan periksa metadata komit (cabang, statistik baris, pautan terus GitLab) serta eksport CSV selamat formula.
+- **Suapan Sync & Activity masa nyata** — Pantau kesihatan penyegerakan repositori dan terus buka komit terkini dari bar atas.
+
+### Pasukan & Identiti
+- **Profil pembangun bersepadu** — Gabungkan beberapa e-mel Git ke dalam satu profil dengan pemetaan semula komit sejarah secara automatik.
+- **Avatar tersuai & palet mesra akses** — Import avatar GitLab, muat naik foto tersuai (dengan sandaran inisial), dan pilih daripada 16 warna carta mesra rabun warna.
+- **Pengelasan pengarang belum dipetakan** — Paparkan pengkomit Git yang tidak dikenali dan tetapkan kepada pembangun secara sebaris dalam beberapa saat.
+
+### Keselamatan & Penggunaan
+- **Kawalan akses berasaskan peranan & penyulitan** — Peranan `admin` dan `viewer`, pencincangan kata laluan Argon2id, pengesahan HS256 JWT, dan token GitLab disulitkan Fernet.
+- **Pengurusan pengguna & tema** — Urus akaun melalui UI atau CLI dengan penjejakan **Last login** serta tema cerah / gelap / sistem.
+- **Pilihan pangkalan data tanpa halangan** — Mula serta-merta dengan SQLite (mod WAL) atau skalakan ke PostgreSQL dengan satu kod asas dan satu sejarah migrasi.
 
 ## Seni Bina
 

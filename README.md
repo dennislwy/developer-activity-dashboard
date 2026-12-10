@@ -50,14 +50,27 @@ Developer Activity Dashboard ingests commit history and line-change statistics f
 
 ## Features
 
-- **Activity analytics**: KPI summary cards (lines changed, added, removed, commits), **Lines changed** stacked charts with collapsible legends, persisted **By developer** / **By repository** stacking toggles on Dashboard and Project Group pages, zero-filled **Daily** timelines that auto-switch to **Monthly** for ranges over 2 months, **Weekday** and local-**Hour** activity charts across Dashboard, Project Group, Project, and Developer detail views, and ranked contribution breakdowns with search, pagination, and active developer avatar stacks.
-- **GitLab group & subgroup hierarchy**: Discover and bulk-track GitLab groups and nested subgroups (with optional archived and pending-deletion exclusions), browse product group cards and dedicated group detail pages (with full Dashboard chart parity and searchable, sortable member repository tables), and automatically refresh project paths and group assignments when repositories move across namespaces.
-- **Persistent global filters & browser timezone**: Monday-start calendar date range picker (11 presets including `Last 7 days`, `Last 30 days`, `This week`, `This month`, `This year`, `Last year`), multi-select Developer and namespace-grouped Project filters, and automatic browser timezone detection (`?tz=<IANA>`) with server `REPORTING_TIMEZONE` fallback.
-- **Commit explorer, notifications & CSV export**: Server-side searchable, sortable, and paginated commit log, a topbar **Sync & Activity** popover for recent commits and live sync health, an interactive commit detail modal (clickable project and developer links, inline admin author mapping, SHA copy, branch tags, parent count, GitLab deep link), and formula-safe full-dataset CSV export.
-- **Standalone GitLab sync worker**: Scheduled polling and on-demand/backfill sync jobs via GitLab REST API v4, multi-branch ingestion, commit stat fallback, automatic group/project metadata reconciliation, per-host rate limiting with backoff, and automatic secret redaction in logs and error records.
-- **Developer management, avatars & identity mapping**: Admin UI and API to create, edit, deactivate, and delete developers, choose from 16 color-blind-friendly chart colors (Okabe-Ito & Paul Tol), upload or remove custom avatar images (ideal `192 × 192` px, max `200 KB`, automatic initials fallback) or import avatars directly from GitLab, map multiple Git author emails with historical commit remapping, and triage unmapped Git authors.
-- **Administration & security**: Role-based access (`admin` and `viewer`) using Argon2id password hashing and HS256 JWT auth, Fernet-encrypted write-only GitLab access tokens, user management UI with **Last login** tracking and CLI, and light/dark/system theme support.
-- **Dual-database portability**: Runs on SQLite (`aiosqlite`, WAL mode) by default or PostgreSQL (`asyncpg`) using one SQLAlchemy async codebase and one Alembic migration history.
+### Analytics & Insights
+- **Executive KPIs & stacked trends** — Track lines changed, additions, deletions, and commits across Dashboard, Group, Project, and Developer views.
+- **Flexible slicing** — Switch between **By developer** and **By repository** views, with automatic **Daily → Monthly** rollups for ranges over 2 months.
+- **Work-rhythm visibility** — Spot coding patterns with **Weekday** and local-**Hour** charts adjusted to each viewer's browser timezone.
+- **Fast global filtering** — Slice every page with 11 calendar presets and persistent multi-select Developer and Project filters.
+
+### GitLab Sync & Organization
+- **Automatic group hierarchy** — Bulk-track GitLab groups and nested subgroups, with automatic path updates whenever repositories move.
+- **Resilient background worker** — Multi-branch ingestion, rate-limit backoff, on-demand backfills, and redacted error logs out of the box.
+- **Commit explorer & CSV export** — Search, sort, and inspect commit metadata (branches, line stats, GitLab deep links) and export formula-safe CSVs.
+- **Live Sync & Activity feed** — Monitor repository sync health and jump straight into recent commits from the top bar.
+
+### People & Identities
+- **Unified developer profiles** — Merge multiple Git author emails into one profile with automatic historical commit remapping.
+- **Custom avatars & accessible palettes** — Import GitLab avatars, upload custom photos (with initials fallback), and choose from 16 color-blind-friendly chart colors.
+- **Unmapped author triage** — Surface unknown Git committers and assign them to developers inline in seconds.
+
+### Security & Deployment
+- **Role-based access & encryption** — `admin` and `viewer` roles, Argon2id password hashing, HS256 JWT auth, and Fernet-encrypted GitLab tokens.
+- **User & theme management** — Manage accounts via UI or CLI with **Last login** tracking and light/dark/system themes.
+- **Zero-friction database choice** — Start immediately on SQLite (WAL mode) or scale to PostgreSQL with one codebase and one migration history.
 
 ## Architecture
 
