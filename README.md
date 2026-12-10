@@ -26,25 +26,25 @@ Developer Activity Dashboard ingests commit history and line-change statistics f
 
 ## Preview
 
-| Executive Dashboard (Light · By developer) | Dark Mode & Repository Breakdown (By repository) |
-| :---: | :---: |
+|                                                               Executive Dashboard (Light · By developer)                                                                |                                                               Dark Mode & Repository Breakdown (By repository)                                                               |
+| :---------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
 | ![Dashboard overview showing KPI cards, Lines changed stacked bar chart, and Developer contribution with photo and initials avatars](docs/media/dashboard-overview.png) | ![Dashboard in dark mode showing the vertical-flow 3-column Repository breakdown with active developer avatar stacks and Lines changed chart](docs/media/dashboard-dark.png) |
-| *Track code volume, additions/deletions, and ranked developer output side by side.* | *Toggle to **By repository** (persisted per page) for a searchable 3-column repository breakdown and per-developer stacked chart.* |
+|                                           *Track code volume, additions/deletions, and ranked developer output side by side.*                                           |                      *Toggle to **By repository** (persisted per page) for a searchable 3-column repository breakdown and per-developer stacked chart.*                      |
 
-| Daily, Weekday & Hourly Trends | GitLab Groups & Project Comparison |
-| :---: | :---: |
+|                                       Daily, Weekday & Hourly Trends                                       |                                                   GitLab Groups & Project Comparison                                                   |
+| :--------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------: |
 | ![Daily, Weekday, and Hour code activity stacked charts in local timezone](docs/media/activity-trends.png) | ![Projects page showing Active product groups with avatar stacks and expanded Project comparison tree](docs/media/projects-groups.png) |
-| *Zero-filled timelines automatically roll up from **Daily** to **Monthly** for ranges over 2 months.* | *Explore nested GitLab groups, active repo counts, avatar stacks, and collapsible group trees.* |
+|   *Zero-filled timelines automatically roll up from **Daily** to **Monthly** for ranges over 2 months.*    |                    *Explore nested GitLab groups, active repo counts, avatar stacks, and collapsible group trees.*                     |
 
-| Individual Project Analytics | Developers Overview |
-| :---: | :---: |
+|                                                   Individual Project Analytics                                                    |                                                              Developers Overview                                                               |
+| :-------------------------------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------------------------------------------------: |
 | ![Individual project page showing Core API KPIs, Daily activity chart, and Developer contribution](docs/media/project-detail.png) | ![Developers overview showing photo and initials avatar summary cards and stacked Developer contributions](docs/media/developers-overview.png) |
-| *Drill into any repository for daily/monthly, weekday, and hourly trends plus ranked contributors.* | *Compare engineering output across custom photo avatars and automatic initials fallbacks.* |
+|                *Drill into any repository for daily/monthly, weekday, and hourly trends plus ranked contributors.*                |                           *Compare engineering output across custom photo avatars and automatic initials fallbacks.*                           |
 
-| Individual Developer Profile | Commit Explorer & Detail Modal |
-| :---: | :---: |
+|                                                     Individual Developer Profile                                                     |                                                      Commit Explorer & Detail Modal                                                       |
+| :----------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------: |
 | ![Individual developer profile with Daily activity chart and searchable paged Project distribution](docs/media/developer-detail.png) | ![Commit explorer with Commit detail modal showing line counts, SHA copy, branch tags, and clickable links](docs/media/commits-modal.png) |
-| *Inspect per-engineer output, searchable **Project distribution**, and working-hour rhythms.* | *Search, sort, and inspect full commit metadata, branch tags, and export formula-safe CSVs.* |
+|                    *Inspect per-engineer output, searchable **Project distribution**, and working-hour rhythms.*                     |                       *Search, sort, and inspect full commit metadata, branch tags, and export formula-safe CSVs.*                        |
 
 ## Features
 
@@ -68,14 +68,14 @@ flowchart LR
     Worker -- "REST API v4" --> GitLab["GitLab"]
 ```
 
-| Layer | Technologies |
-| --- | --- |
-| **Frontend** | React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4, Radix UI / shadcn/ui, Recharts, TanStack Query v5, React Router v7 (`pnpm`) |
-| **Backend API** | Python 3.14 (`>=3.13`), FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2 (async), Alembic, Scalar OpenAPI (`uv`) |
-| **Sync Worker** | Standalone `asyncio` worker (`app.worker_main`), `httpx`, GitLab REST API v4 |
-| **Database** | SQLite (`aiosqlite`, default) or PostgreSQL 17 (`asyncpg`) |
-| **Security** | Argon2id (`pwdlib`), HS256 JWT (`pyjwt`), Fernet token encryption (`cryptography`) |
-| **Deployment** | Docker Compose (`nginx:1.27-alpine` reverse proxy + Python 3.14 slim runtime) |
+| Layer           | Technologies                                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Frontend**    | React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4, Radix UI / shadcn/ui, Recharts, TanStack Query v5, React Router v7 (`pnpm`) |
+| **Backend API** | Python 3.14 (`>=3.13`), FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2 (async), Alembic, Scalar OpenAPI (`uv`)                    |
+| **Sync Worker** | Standalone `asyncio` worker (`app.worker_main`), `httpx`, GitLab REST API v4                                                   |
+| **Database**    | SQLite (`aiosqlite`, default) or PostgreSQL 17 (`asyncpg`)                                                                     |
+| **Security**    | Argon2id (`pwdlib`), HS256 JWT (`pyjwt`), Fernet token encryption (`cryptography`)                                             |
+| **Deployment**  | Docker Compose (`nginx:1.27-alpine` reverse proxy + Python 3.14 slim runtime)                                                  |
 
 ## Quick Start (Docker Compose)
 
@@ -124,12 +124,12 @@ docker compose run --rm api python -m app.db.seed --admin-only
 - **Scalar API Reference** (host only): <http://localhost:8000/scalar>
 - **Swagger UI** (host only): <http://localhost:8000/docs>
 
-| Service | Purpose | Host Port |
-| --- | --- | --- |
-| `frontend` | Nginx serves the React bundle and proxies `/api` to `api` | `FRONTEND_PORT` (`8080`) |
-| `api` | Runs `alembic upgrade head`, then serves FastAPI | `127.0.0.1:${API_PORT}` (`8000`) |
-| `worker` | Runs the GitLab sync worker after `api` passes health checks | — |
-| `postgres` | Optional PostgreSQL 17 service (`--profile postgres`) | — |
+| Service    | Purpose                                                      | Host Port                        |
+| ---------- | ------------------------------------------------------------ | -------------------------------- |
+| `frontend` | Nginx serves the React bundle and proxies `/api` to `api`    | `FRONTEND_PORT` (`8080`)         |
+| `api`      | Runs `alembic upgrade head`, then serves FastAPI             | `127.0.0.1:${API_PORT}` (`8000`) |
+| `worker`   | Runs the GitLab sync worker after `api` passes health checks | —                                |
+| `postgres` | Optional PostgreSQL 17 service (`--profile postgres`)        | —                                |
 
 ### Optional: Use PostgreSQL in Docker
 
@@ -212,21 +212,21 @@ Open <http://localhost:5173>. The Vite dev server proxies `/api/*` requests to `
 - **Local backend**: [`backend/.env.example`](backend/.env.example) (copied to `backend/.env`), which lists all 29 backend settings and defaults.
 - **Frontend**: [`frontend/.env.example`](frontend/.env.example) (`VITE_API_BASE_URL`, defaults to `/api/v1`).
 
-| Variable | Default (`config.py`) | Description |
-| --- | --- | --- |
-| `APP_ENV` | `development` | `development`, `test`, or `production` (Docker defaults to `production`) |
-| `DATABASE_URL` | `sqlite+aiosqlite:///./data/app.db` | Async SQLAlchemy URL (`sqlite+aiosqlite://` or `postgresql+asyncpg://`) |
-| `JWT_SECRET_KEY` | *(dev placeholder)* | Signing secret for HS256 JWTs — **required in production** |
-| `CREDENTIAL_ENCRYPTION_KEY` | `""` | Fernet key for GitLab tokens — **required in production** |
-| `REPORTING_TIMEZONE` | `Asia/Kuala_Lumpur` | Default IANA timezone used when syncing `report_date` and as fallback when no `?tz=` is provided |
-| `EXCLUDE_MERGE_COMMITS` | `true` | Exclude commits with `parent_count > 1` from reports |
-| `UNKNOWN_AUTHOR_POLICY` | `exclude` | `exclude` or `include_unknown` for commits without a mapped developer |
-| `MAX_REPORT_DAYS` | `366` | Maximum allowed reporting window length in days |
-| `SYNC_INTERVAL_SECONDS` | `900` | Interval between scheduled sync runs per active project |
-| `SYNC_INITIAL_BACKFILL_DAYS` | `90` | Initial lookback window on a project's first sync |
-| `GITLAB_SYNC_ALL_REFS` | `true` | Sync commits across all repository branches instead of default branch only |
-| `GITLAB_COLLECT_BRANCH_REFS` | `true` | Fetch and record branch names per commit |
-| `VITE_API_BASE_URL` | `/api/v1` | Frontend API base path (build arg in Docker, env var in Vite) |
+| Variable                     | Default (`config.py`)               | Description                                                                                      |
+| ---------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `APP_ENV`                    | `development`                       | `development`, `test`, or `production` (Docker defaults to `production`)                         |
+| `DATABASE_URL`               | `sqlite+aiosqlite:///./data/app.db` | Async SQLAlchemy URL (`sqlite+aiosqlite://` or `postgresql+asyncpg://`)                          |
+| `JWT_SECRET_KEY`             | *(dev placeholder)*                 | Signing secret for HS256 JWTs — **required in production**                                       |
+| `CREDENTIAL_ENCRYPTION_KEY`  | `""`                                | Fernet key for GitLab tokens — **required in production**                                        |
+| `REPORTING_TIMEZONE`         | `Asia/Kuala_Lumpur`                 | Default IANA timezone used when syncing `report_date` and as fallback when no `?tz=` is provided |
+| `EXCLUDE_MERGE_COMMITS`      | `true`                              | Exclude commits with `parent_count > 1` from reports                                             |
+| `UNKNOWN_AUTHOR_POLICY`      | `exclude`                           | `exclude` or `include_unknown` for commits without a mapped developer                            |
+| `MAX_REPORT_DAYS`            | `366`                               | Maximum allowed reporting window length in days                                                  |
+| `SYNC_INTERVAL_SECONDS`      | `900`                               | Interval between scheduled sync runs per active project                                          |
+| `SYNC_INITIAL_BACKFILL_DAYS` | `90`                                | Initial lookback window on a project's first sync                                                |
+| `GITLAB_SYNC_ALL_REFS`       | `true`                              | Sync commits across all repository branches instead of default branch only                       |
+| `GITLAB_COLLECT_BRANCH_REFS` | `true`                              | Fetch and record branch names per commit                                                         |
+| `VITE_API_BASE_URL`          | `/api/v1`                           | Frontend API base path (build arg in Docker, env var in Vite)                                    |
 
 ## Testing & Code Quality
 
@@ -290,5 +290,4 @@ developer-activity-dashboard/
 - **Backend internals**: [`how-backend-works.md`](backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](backend/docs/how-sync-worker-works.md) · [`database.md`](backend/docs/database.md) · [`endpoints.md`](backend/docs/endpoints.md)
 - **Visual HTML handbooks**: [`backend/docs/show-me-html/`](backend/docs/show-me-html/) (self-contained interactive guides for backend architecture, sync worker, database schema, and API endpoints)
 - **Frontend internals**: [`how-frontend-works.md`](frontend/docs/how-frontend-works.md)
-- **Preview media assets**: [`docs/media/README.md`](docs/media/README.md) (reproducible guide to regenerate all screenshots and the showcase GIF)
 - **Interactive API docs** (when API is running): `/scalar` (Scalar) and `/docs` (Swagger UI)
