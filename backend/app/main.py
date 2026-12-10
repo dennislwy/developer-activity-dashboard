@@ -11,6 +11,7 @@ from app.api.router import api_v1_router
 from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.security import resolve_jwt_secret_key
 from app.db import models as _models  # noqa: F401
 from app.db.session import create_engine_from_url, create_session_factory
 from app.domains.integrations.service import GitLabClientFactory
@@ -32,6 +33,8 @@ def create_app(
     """
     resolved_settings = settings or get_settings()
     configure_logging(resolved_settings.log_level)
+    if resolved_settings.app_env == "production":
+        resolve_jwt_secret_key(resolved_settings)
 
     engine = create_engine_from_url(
         resolved_settings.database_url,

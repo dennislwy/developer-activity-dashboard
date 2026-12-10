@@ -7,6 +7,9 @@ from zoneinfo import ZoneInfo
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEFAULT_JWT_SECRET_KEY = "change-me-in-production-use-a-long-random-secret"
+MIN_PRODUCTION_JWT_SECRET_LENGTH = 32
+
 
 class Settings(BaseSettings):
     """Typed configuration for the FastAPI API and GitLab sync worker."""
@@ -32,7 +35,7 @@ class Settings(BaseSettings):
     db_echo: bool = False
 
     # Security and authentication
-    jwt_secret_key: str = "change-me-in-production-use-a-long-random-secret"
+    jwt_secret_key: str = DEFAULT_JWT_SECRET_KEY
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 480
     credential_encryption_key: str = ""

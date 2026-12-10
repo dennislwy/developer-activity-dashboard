@@ -9,7 +9,11 @@ import jwt
 from cryptography.fernet import Fernet, InvalidToken
 from pwdlib import PasswordHash
 
-from app.core.config import Settings
+from app.core.config import (
+    DEFAULT_JWT_SECRET_KEY,
+    MIN_PRODUCTION_JWT_SECRET_LENGTH,
+    Settings,
+)
 from app.core.exceptions import AppError, UnauthorizedError
 
 _password_hasher = PasswordHash.recommended()
@@ -23,6 +27,43 @@ def hash_password(password: str) -> str:
 def verify_password(plain_password: str, password_hash: str) -> bool:
     """Verify a plaintext password against a stored hash."""
     return _password_hasher.verify(plain_password, password_hash)
+
+
+def resolve_jwt_secret_key(settings: Settings) -> str:
+    """Validate and return the signing key used for HS256 JWT tokens.
+
+    Args:
+        settings: Application settings containing `app_env` and `jwt_secret_key`.
+
+    Returns:
+        Validated JWT signing secret.
+
+    Raises:
+        AppError: When `JWT_SECRET_KEY` is missing, or in `APP_ENV=production` when it
+            still uses the development placeholder or is shorter than 32 characters.
+    """
+    secret = settings.jwt_secret_key.strip()
+    if settings.app_env == "production":
+        if (
+            not secret
+            or secret == DEFAULT_JWT_SECRET_KEY
+            or len(secret) < MIN_PRODUCTION_JWT_SECRET_LENGTH
+        ):
+            raise AppError(
+                code="invalid_jwt_secret_key",
+                message=(
+                    "JWT_SECRET_KEY must be set to a random secret of at least "
+                    f"{MIN_PRODUCTION_JWT_SECRET_LENGTH} characters in production"
+                ),
+                status_code=500,
+            )
+    elif not secret:
+        raise AppError(
+            code="invalid_jwt_secret_key",
+            message="JWT_SECRET_KEY must not be empty",
+            status_code=500,
+        )
+    return secret
 
 
 def create_access_token(
@@ -42,6 +83,7 @@ def create_access_token(
     Returns:
         Tuple of the encoded JWT string and its UTC expiration timestamp.
     """
+    signing_key = resolve_jwt_secret_key(settings)
     now = datetime.now(UTC)
     expire_at = now + (expires_delta or timedelta(minutes=settings.jwt_access_token_expire_minutes))
     payload: dict[str, Any] = {
@@ -50,7 +92,7 @@ def create_access_token(
         "iat": int(now.timestamp()),
         "exp": int(expire_at.timestamp()),
     }
-    token = jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    token = jwt.encode(payload, signing_key, algorithm=settings.jwt_algorithm)
     return token, expire_at
 
 
@@ -67,10 +109,11 @@ def decode_access_token(token: str, settings: Settings) -> dict[str, Any]:
     Raises:
         UnauthorizedError: If the token is invalid or expired.
     """
+    signing_key = resolve_jwt_secret_key(settings)
     try:
         payload: dict[str, Any] = jwt.decode(
             token,
-            settings.jwt_secret_key,
+            signing_key,
             algorithms=[settings.jwt_algorithm],
         )
     except jwt.PyJWTError as exc:

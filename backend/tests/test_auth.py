@@ -188,3 +188,44 @@ async def test_seed_admin_only_rejects_empty_password(
     async with factory() as session:
         user_count = (await session.execute(select(func.count(User.id)))).scalar_one()
     assert user_count == 0
+
+
+def test_jwt_secret_key_production_guard(test_settings: Settings) -> None:
+    """Production refuses empty, placeholder, or short JWT_SECRET_KEY values."""
+    from app.core.config import DEFAULT_JWT_SECRET_KEY
+    from app.core.exceptions import AppError
+    from app.core.security import create_access_token, decode_access_token
+    from app.main import create_app
+
+    for bad_secret in ("", "   ", DEFAULT_JWT_SECRET_KEY, "too-short-secret"):
+        prod_settings = test_settings.model_copy(
+            update={"app_env": "production", "jwt_secret_key": bad_secret}
+        )
+        with pytest.raises(AppError) as exc_info:
+            create_access_token("user-1", "admin", prod_settings)
+        assert exc_info.value.code == "invalid_jwt_secret_key"
+
+        with pytest.raises(AppError) as decode_exc:
+            decode_access_token("not-a-token", prod_settings)
+        assert decode_exc.value.code == "invalid_jwt_secret_key"
+
+        with pytest.raises(AppError) as app_exc:
+            create_app(prod_settings)
+        assert app_exc.value.code == "invalid_jwt_secret_key"
+
+    valid_prod = test_settings.model_copy(
+        update={
+            "app_env": "production",
+            "jwt_secret_key": "a-strong-random-production-jwt-secret-key-64-chars-minimum",
+        }
+    )
+    token, _ = create_access_token("user-1", "admin", valid_prod)
+    payload = decode_access_token(token, valid_prod)
+    assert payload["sub"] == "user-1"
+
+    # Development keeps working with the default placeholder secret.
+    dev_settings = test_settings.model_copy(
+        update={"app_env": "development", "jwt_secret_key": DEFAULT_JWT_SECRET_KEY}
+    )
+    dev_token, _ = create_access_token("user-1", "admin", dev_settings)
+    assert decode_access_token(dev_token, dev_settings)["sub"] == "user-1"

@@ -48,7 +48,7 @@ Developer Activity Dashboard ingests commit history and line-change statistics f
 
 ## Features
 
-- **Activity analytics**: KPI summary cards (lines changed, added, removed, commits), **Lines changed** stacked charts with collapsible legends, persisted **By developer** / **By repository** stacking toggles on Dashboard and Project Group pages, zero-filled **Daily** timelines that auto-switch to **Monthly** for ranges over 2 months, **Weekday** and local-**Hour** activity charts across all views, and ranked contribution breakdowns with search, pagination, and active developer avatar stacks.
+- **Activity analytics**: KPI summary cards (lines changed, added, removed, commits), **Lines changed** stacked charts with collapsible legends, persisted **By developer** / **By repository** stacking toggles on Dashboard and Project Group pages, zero-filled **Daily** timelines that auto-switch to **Monthly** for ranges over 2 months, **Weekday** and local-**Hour** activity charts across Dashboard, Project Group, Project, and Developer detail views, and ranked contribution breakdowns with search, pagination, and active developer avatar stacks.
 - **GitLab group & subgroup hierarchy**: Discover and bulk-track GitLab groups and nested subgroups (with optional archived and pending-deletion exclusions), browse product group cards and dedicated group detail pages (with full Dashboard chart parity and searchable, sortable member repository tables), and automatically refresh project paths and group assignments when repositories move across namespaces.
 - **Persistent global filters & browser timezone**: Monday-start calendar date range picker (11 presets including `Last 7 days`, `Last 30 days`, `This week`, `This month`, `This year`, `Last year`), multi-select Developer and namespace-grouped Project filters, and automatic browser timezone detection (`?tz=<IANA>`) with server `REPORTING_TIMEZONE` fallback.
 - **Commit explorer, notifications & CSV export**: Server-side searchable, sortable, and paginated commit log, a topbar **Sync & Activity** popover for recent commits and live sync health, an interactive commit detail modal (clickable project and developer links, inline admin author mapping, SHA copy, branch tags, parent count, GitLab deep link), and formula-safe full-dataset CSV export.
@@ -91,15 +91,15 @@ Copy the root template and generate the required secrets:
 cp .env.example .env
 ```
 
-Generate keys for `JWT_SECRET_KEY` and `CREDENTIAL_ENCRYPTION_KEY`, and set `SEED_ADMIN_PASSWORD` in `.env`:
+Generate keys for `JWT_SECRET_KEY` and `CREDENTIAL_ENCRYPTION_KEY`, and set `SEED_ADMIN_PASSWORD` in `.env` (uses Python standard library only, or run inside Docker with `docker compose run --rm --no-deps api python -c ...`):
 
 ```sh
 python -c "import secrets; print(secrets.token_urlsafe(48))"
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+python -c "import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
 ```
 
 > [!IMPORTANT]
-> Keep `CREDENTIAL_ENCRYPTION_KEY` backed up and unchanged. It encrypts stored GitLab personal access tokens; rotating or losing it makes existing saved tokens unreadable. In `APP_ENV=production`, the backend refuses to encrypt or decrypt credentials if this key is empty.
+> Keep `CREDENTIAL_ENCRYPTION_KEY` backed up and unchanged. It encrypts stored GitLab personal access tokens; rotating or losing it makes existing saved tokens unreadable. In `APP_ENV=production`, the backend refuses to start with an empty, placeholder, or short (`< 32` chars) `JWT_SECRET_KEY`, and refuses to encrypt or decrypt credentials if `CREDENTIAL_ENCRYPTION_KEY` is empty.
 
 ### 2. Build and start the stack
 
@@ -116,7 +116,7 @@ docker compose run --rm api python -m app.db.seed --admin-only
 ```
 
 > [!TIP]
-> Omit `--admin-only` to also load demo developers, projects, and 32 days of sample commits for exploring the UI before connecting GitLab.
+> Omit `--admin-only` to also load demo developers, projects, and a 32-day window of weekday sample commits for exploring the UI before connecting GitLab.
 
 ### 4. Open the application
 
@@ -173,7 +173,7 @@ By default, `api` and `worker` share a SQLite database in the `backend_data` vol
    .\start_all.ps1
    ```
 
-   Useful flags: `-Install` (run `uv sync` and `pnpm install`), `-Migrate` (run `alembic upgrade head`), `-NoReload`, `-Open`, `-BackendPort`, `-FrontendPort`. Press `Ctrl+C` to cleanly stop all three process trees.
+   Useful flags: `-Install` (run `uv sync` and `pnpm install`), `-Migrate` (run `alembic upgrade head`), `-NoReload`, `-Open`, `-BackendHost`, `-BackendPort`, `-FrontendHost`, `-FrontendPort`. Press `Ctrl+C` to cleanly stop all three process trees.
 
 ### Option B: Run each service manually
 
@@ -212,11 +212,11 @@ Open <http://localhost:5173>. The Vite dev server proxies `/api/*` requests to `
 - **Local backend**: [`backend/.env.example`](backend/.env.example) (copied to `backend/.env`), which lists all 29 backend settings and defaults.
 - **Frontend**: [`frontend/.env.example`](frontend/.env.example) (`VITE_API_BASE_URL`, defaults to `/api/v1`).
 
-| Variable                     | Default (`config.py`)               | Description                                                                                      |
+| Variable                     | Default                             | Description                                                                                      |
 | ---------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `APP_ENV`                    | `development`                       | `development`, `test`, or `production` (Docker defaults to `production`)                         |
 | `DATABASE_URL`               | `sqlite+aiosqlite:///./data/app.db` | Async SQLAlchemy URL (`sqlite+aiosqlite://` or `postgresql+asyncpg://`)                          |
-| `JWT_SECRET_KEY`             | *(dev placeholder)*                 | Signing secret for HS256 JWTs — **required in production**                                       |
+| `JWT_SECRET_KEY`             | *(dev placeholder)*                 | Signing secret for HS256 JWTs — **required in production** (`>= 32` chars, non-placeholder)      |
 | `CREDENTIAL_ENCRYPTION_KEY`  | `""`                                | Fernet key for GitLab tokens — **required in production**                                        |
 | `REPORTING_TIMEZONE`         | `Asia/Kuala_Lumpur`                 | Default IANA timezone used when syncing `report_date` and as fallback when no `?tz=` is provided |
 | `EXCLUDE_MERGE_COMMITS`      | `true`                              | Exclude commits with `parent_count > 1` from reports                                             |
@@ -270,10 +270,11 @@ developer-activity-dashboard/
 │   └── tests/                # Pytest async integration & migration tests
 ├── frontend/                 # React + TypeScript + Vite SPA
 │   ├── src/
-│   │   ├── components/       # Charts, filters, layout, reports, Radix/shadcn UI primitives
+│   │   ├── components/       # Charts, filters, layout, projects, reports, Radix/shadcn UI primitives
 │   │   ├── context/          # Auth, global filter state, and theme contexts
 │   │   ├── hooks/            # TanStack Query and persisted UI preference hooks
 │   │   ├── pages/            # Dashboard, Projects, Project Groups, Developers, Commits, Integrations, Sync, Users
+│   │   ├── types/            # Shared TypeScript API response and request contracts
 │   │   └── lib/              # API client, date presets, group/contributor helpers, formatting utilities
 │   ├── docs/                 # Frontend architecture documentation
 │   └── tests/                # Vitest + Testing Library suite
@@ -288,6 +289,6 @@ developer-activity-dashboard/
 
 - **Subproject guides**: [`backend/README.md`](backend/README.md) · [`frontend/README.md`](frontend/README.md)
 - **Backend internals**: [`how-backend-works.md`](backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](backend/docs/how-sync-worker-works.md) · [`database.md`](backend/docs/database.md) · [`endpoints.md`](backend/docs/endpoints.md)
-- **Visual HTML handbooks**: [`backend/docs/show-me-html/`](backend/docs/show-me-html/) (self-contained interactive guides for backend architecture, sync worker, database schema, and API endpoints)
+- **Visual HTML handbooks**: [`backend/docs/show-me-html/`](backend/docs/show-me-html/) (backend architecture, sync worker, database schema, API endpoints) · [`frontend/docs/show-me-html/how-frontend-works.html`](frontend/docs/show-me-html/how-frontend-works.html) (frontend architecture)
 - **Frontend internals**: [`how-frontend-works.md`](frontend/docs/how-frontend-works.md)
 - **Interactive API docs** (when API is running): `/scalar` (Scalar) and `/docs` (Swagger UI)
