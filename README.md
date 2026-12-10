@@ -12,9 +12,9 @@
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**English** | [简体中文](docs/readme/README_CN.md) | [繁體中文](docs/readme/README_TW.md) | [日本語](docs/readme/README_JA.md) | [한국어](docs/readme/README_KO.md) | [Bahasa Melayu](docs/readme/README_MY.md)
-
 [Preview](#preview) · [Features](#features) · [Architecture](#architecture) · [Quick Start](#quick-start-docker-compose) · [Local Development](#local-development) · [Configuration](#configuration) · [Documentation](#documentation)
+
+**English** | [简体中文](docs/readme/README_CN.md) | [繁體中文](docs/readme/README_TW.md) | [日本語](docs/readme/README_JA.md) | [한국어](docs/readme/README_KO.md) | [Bahasa Melayu](docs/readme/README_MY.md)
 
 <br />
 
