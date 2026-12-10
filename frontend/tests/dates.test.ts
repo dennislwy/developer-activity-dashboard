@@ -4,7 +4,9 @@ import {
   buildDatePresets,
   formatFieldRange,
   getMondayOfWeek,
+  isDateRangeMoreThanTwoMonths,
 } from "@/lib/dates";
+import { mapMonthlyBuckets } from "@/components/charts/timeBuckets";
 
 describe("date utilities", () => {
   it("computes Monday start dates across weekdays including Sunday", () => {
@@ -56,5 +58,60 @@ describe("date utilities", () => {
 
   it("formats trigger field ranges as DD-MMM-YYYY – DD-MMM-YYYY", () => {
     expect(formatFieldRange("2026-11-26", "2026-12-02")).toBe("26-Nov-2026 – 02-Dec-2026");
+  });
+
+  it("detects when an inclusive date range spans more than 2 calendar months", () => {
+    // Exactly 2 calendar months -> false
+    expect(isDateRangeMoreThanTwoMonths("2026-01-01", "2026-02-28")).toBe(false);
+    expect(isDateRangeMoreThanTwoMonths("2026-07-01", "2026-08-31")).toBe(false);
+    expect(isDateRangeMoreThanTwoMonths("2026-01-15", "2026-03-14")).toBe(false);
+    // More than 2 calendar months -> true
+    expect(isDateRangeMoreThanTwoMonths("2026-01-01", "2026-03-01")).toBe(true);
+    expect(isDateRangeMoreThanTwoMonths("2026-07-01", "2026-09-01")).toBe(true);
+    expect(isDateRangeMoreThanTwoMonths("2026-01-15", "2026-03-15")).toBe(true);
+    expect(isDateRangeMoreThanTwoMonths("2025-01-01", "2025-12-31")).toBe(true);
+  });
+
+  it("rolls daily buckets into chronological monthly buckets", () => {
+    const monthly = mapMonthlyBuckets([
+      {
+        date: "2025-12-10",
+        weekday: "Wed",
+        total_lines: 100,
+        series: [{ id: "dev-1", added: 80, removed: 20, total_lines: 100, commits: 2 }],
+      },
+      {
+        date: "2025-12-20",
+        weekday: "Sat",
+        total_lines: 50,
+        series: [{ id: "dev-1", added: 40, removed: 10, total_lines: 50, commits: 1 }],
+      },
+      {
+        date: "2026-01-05",
+        weekday: "Mon",
+        total_lines: 200,
+        series: [{ id: "dev-2", added: 150, removed: 50, total_lines: 200, commits: 3 }],
+      },
+    ]);
+
+    expect(monthly).toHaveLength(2);
+    expect(monthly[0]).toMatchObject({
+      key: "2025-12",
+      tooltipLabel: "December 2025",
+      totalLines: 150,
+      commits: 3,
+    });
+    expect(monthly[0]?.series).toEqual([
+      { id: "dev-1", added: 120, removed: 30, total_lines: 150, commits: 3 },
+    ]);
+    expect(monthly[1]).toMatchObject({
+      key: "2026-01",
+      tooltipLabel: "January 2026",
+      totalLines: 200,
+      commits: 3,
+    });
+    // Cross-year ranges include the 2-digit year on axis labels to avoid ambiguity.
+    expect(monthly[0]?.axisLabel).toMatch(/25/);
+    expect(monthly[1]?.axisLabel).toMatch(/26/);
   });
 });

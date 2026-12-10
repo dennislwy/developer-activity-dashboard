@@ -263,6 +263,21 @@ describe("DashboardPage and role navigation", () => {
       ).toBe(true);
     });
 
+    // Switching to a range longer than 2 months ("Last year") auto-switches Daily -> Monthly.
+    await user.click(screen.getByRole("button", { name: "Select date range" }));
+    await user.click(screen.getByRole("button", { name: "Last year" }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Code activity (Monthly)" })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("heading", { name: "Code activity (Daily)" })).not.toBeInTheDocument();
+
+    // Switching back to "Last 7 days" restores Code activity (Daily).
+    await user.click(screen.getByRole("button", { name: "Select date range" }));
+    await user.click(screen.getByRole("button", { name: "Last 7 days" }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Code activity (Daily)" })).toBeInTheDocument();
+    });
+
     // Re-mounting Dashboard restores the remembered By repository preference.
     const remount = renderAt("/dashboard");
     await waitFor(() => {

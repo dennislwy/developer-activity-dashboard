@@ -93,6 +93,28 @@ export function shiftIsoMonth(monthStartIso: string, months: number): string {
 }
 
 /**
+ * Returns `true` when the inclusive calendar date range (`from`..`to`) spans more than 2 calendar months.
+ *
+ * @param from - Inclusive start date (`YYYY-MM-DD`).
+ * @param to - Inclusive end date (`YYYY-MM-DD`).
+ * @returns `true` if `to` reaches or passes the same day 2 calendar months after `from`.
+ */
+export function isDateRangeMoreThanTwoMonths(from: string, to: string): boolean {
+  if (!from || !to || to <= from) {
+    return false;
+  }
+  const start = parseIsoDateUtc(from);
+  const targetYear = start.getUTCFullYear();
+  const targetMonth = start.getUTCMonth() + 2;
+  const lastDayOfTargetMonth = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(start.getUTCDate(), lastDayOfTargetMonth);
+  const threshold = new Date(Date.UTC(targetYear, targetMonth, clampedDay))
+    .toISOString()
+    .slice(0, 10);
+  return to >= threshold;
+}
+
+/**
  * Computes the Monday start date of the week containing `iso`.
  *
  * @param iso - Reference calendar date (`YYYY-MM-DD`).

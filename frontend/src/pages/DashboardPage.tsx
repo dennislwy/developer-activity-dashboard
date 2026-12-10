@@ -347,6 +347,8 @@ export function DashboardPage() {
             ? "Lines changed each calendar day, stacked by repository"
             : "Lines changed each calendar day, stacked by developer"
         }
+        from={filterParams.from}
+        to={filterParams.to}
         days={dailyQuery.data?.days ?? []}
         series={activeActivitySeries}
         isLoading={dailyQuery.isLoading}

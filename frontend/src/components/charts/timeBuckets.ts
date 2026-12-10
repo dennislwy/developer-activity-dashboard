@@ -1,4 +1,21 @@
-import type { DailySeriesItem, HourBucketItem, WeekdayBucketItem } from "@/types/api";
+import { formatMonthHeading, parseIsoDateUtc } from "@/lib/dates";
+import type {
+  DailyBucketItem,
+  DailySeriesItem,
+  HourBucketItem,
+  WeekdayBucketItem,
+} from "@/types/api";
+
+const shortMonthFormatter = new Intl.DateTimeFormat("en-MY", {
+  month: "short",
+  timeZone: "UTC",
+});
+
+const shortMonthYearFormatter = new Intl.DateTimeFormat("en-MY", {
+  month: "short",
+  year: "2-digit",
+  timeZone: "UTC",
+});
 
 const FULL_WEEKDAY_NAMES: Record<string, string> = {
   Mon: "Monday",
@@ -61,6 +78,64 @@ export function mapHourBuckets(hours: HourBucketItem[]): ActivityBucket[] {
       totalLines: item.total_lines,
       commits: item.commits,
       series: item.series,
+    };
+  });
+}
+
+/**
+ * Rolls daily zero-filled analytics buckets up into chronological calendar-month buckets
+ * (`YYYY-MM`) for multi-month ranges.
+ *
+ * @param days - Daily buckets returned by `GET /api/v1/analytics/daily`.
+ * @returns Chronological monthly buckets ready for `BucketedActivityChart`.
+ */
+export function mapMonthlyBuckets(days: DailyBucketItem[]): ActivityBucket[] {
+  if (days.length === 0) {
+    return [];
+  }
+
+  const years = new Set(days.map((day) => day.date.slice(0, 4)));
+  const spansMultipleYears = years.size > 1;
+  const byMonth = new Map<
+    string,
+    { totalLines: number; commits: number; seriesMap: Map<string, DailySeriesItem> }
+  >();
+
+  for (const day of days) {
+    const monthKey = day.date.slice(0, 7);
+    let bucket = byMonth.get(monthKey);
+    if (!bucket) {
+      bucket = { totalLines: 0, commits: 0, seriesMap: new Map() };
+      byMonth.set(monthKey, bucket);
+    }
+    bucket.totalLines += day.total_lines;
+    for (const item of day.series) {
+      bucket.commits += item.commits;
+      const existing = bucket.seriesMap.get(item.id);
+      if (existing) {
+        existing.added += item.added;
+        existing.removed += item.removed;
+        existing.total_lines += item.total_lines;
+        existing.commits += item.commits;
+      } else {
+        bucket.seriesMap.set(item.id, { ...item });
+      }
+    }
+  }
+
+  return Array.from(byMonth.entries()).map(([monthKey, acc]) => {
+    const monthStartIso = `${monthKey}-01`;
+    const monthDate = parseIsoDateUtc(monthStartIso);
+    const axisLabel = spansMultipleYears
+      ? shortMonthYearFormatter.format(monthDate)
+      : shortMonthFormatter.format(monthDate);
+    return {
+      key: monthKey,
+      axisLabel,
+      tooltipLabel: formatMonthHeading(monthStartIso),
+      totalLines: acc.totalLines,
+      commits: acc.commits,
+      series: Array.from(acc.seriesMap.values()),
     };
   });
 }

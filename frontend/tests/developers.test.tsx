@@ -140,10 +140,28 @@ describe("DevelopersPage comparison sorting", () => {
     expect(getFirstRowText()).toContain("Aaron Tan");
   });
 
-  it("renders Daily, Weekday, and Hour code activity charts on DeveloperDetailPage", async () => {
+  it("renders Daily, Weekday, and Hour code activity charts and paged Project distribution on DeveloperDetailPage", async () => {
+    const user = userEvent.setup();
     storeToken("viewer-jwt", true);
     const requestedUrls: string[] = [];
     const weekdayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const devProjects = Array.from({ length: 6 }, (_, idx) => {
+      const n = idx + 1;
+      return {
+        id: `proj-${n}`,
+        connection_id: "conn-1",
+        gitlab_project_id: 100 + n,
+        name: n === 1 ? "Core API" : `Service 0${n}`,
+        repository_path: n === 1 ? "acme/core-api" : `acme/service-0${n}`,
+        description: "Tracked service",
+        web_url: `https://gitlab.com/acme/service-0${n}`,
+        default_branch: "main",
+        color: "#0e8a6d",
+        is_active: true,
+        created_at: "2026-11-01T00:00:00Z",
+        updated_at: "2026-12-01T00:00:00Z",
+      };
+    });
 
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -178,50 +196,36 @@ describe("DevelopersPage comparison sorting", () => {
         });
       }
       if (url.includes("/projects")) {
-        return mockJson({
-          items: [
-            {
-              id: "proj-1",
-              connection_id: "conn-1",
-              gitlab_project_id: 101,
-              name: "Core API",
-              repository_path: "acme/core-api",
-              description: "Primary backend service",
-              web_url: "https://gitlab.com/acme/core-api",
-              default_branch: "main",
-              color: "#0e8a6d",
-              is_active: true,
-              created_at: "2026-11-01T00:00:00Z",
-              updated_at: "2026-12-01T00:00:00Z",
-            },
-          ],
-        });
+        return mockJson({ items: devProjects });
       }
       if (url.includes("/analytics/summary")) {
+        const projectStats = devProjects.map((p, idx) => {
+          const added = (6 - idx) * 100;
+          return {
+            project_id: p.id,
+            added,
+            removed: 20,
+            total_lines: added + 20,
+            commits: 2,
+            active_developers: 1,
+            last_activity_at: "2026-12-01T08:00:00Z",
+          };
+        });
+        const totalLines = projectStats.reduce((sum, item) => sum + item.total_lines, 0);
         return mockJson({
           from: "2026-11-26",
           to: "2026-12-02",
           timezone: "Asia/Kuala_Lumpur",
           totals: {
-            added: 300,
-            removed: 50,
-            total_lines: 350,
-            commits: 3,
-            active_projects: 1,
+            added: totalLines - 120,
+            removed: 120,
+            total_lines: totalLines,
+            commits: 12,
+            active_projects: 6,
             active_developers: 1,
           },
           developers: [],
-          projects: [
-            {
-              project_id: "proj-1",
-              added: 300,
-              removed: 50,
-              total_lines: 350,
-              commits: 3,
-              active_developers: 1,
-              last_activity_at: "2026-12-01T08:00:00Z",
-            },
-          ],
+          projects: projectStats,
           data_as_of: "2026-12-02T09:00:00Z",
         });
       }
@@ -277,9 +281,39 @@ describe("DevelopersPage comparison sorting", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Code activity (Daily)" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Project distribution" })).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Code activity (Weekday)" })).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Code activity (Hour)" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Recent commits" })).toBeInTheDocument();
       expect(screen.getByText("Asia/Kuala_Lumpur")).toBeInTheDocument();
+    });
+
+    // Project distribution places the count badge top-right with a full-width search bar below, paged at 4 repos.
+    const repoCountBadge = screen.getByText("6 repos");
+    const projectSearch = screen.getByRole("searchbox", { name: /Search project distribution/i });
+    expect(
+      repoCountBadge.compareDocumentPosition(projectSearch) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(projectSearch.parentElement).toHaveClass("w-full");
+    expect(screen.getByText("Showing 1–4 of 6")).toBeInTheDocument();
+    expect(screen.getByText("acme/core-api")).toBeInTheDocument();
+    expect(screen.queryByText("acme/service-05")).not.toBeInTheDocument();
+    expect(screen.queryByText("acme/service-06")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Next/i }));
+    expect(screen.getByText("Showing 5–6 of 6")).toBeInTheDocument();
+    expect(screen.getByText("acme/service-05")).toBeInTheDocument();
+    expect(screen.getByText("acme/service-06")).toBeInTheDocument();
+
+    await user.type(projectSearch, "service-06");
+    expect(screen.getByText("1 repo")).toBeInTheDocument();
+    expect(screen.getByText("acme/service-06")).toBeInTheDocument();
+
+    // Selecting "Last year" (> 2 months) switches developer Code activity (Daily) to Monthly.
+    await user.click(screen.getByRole("button", { name: "Select date range" }));
+    await user.click(screen.getByRole("button", { name: "Last year" }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Code activity (Monthly)" })).toBeInTheDocument();
     });
 
     expect(

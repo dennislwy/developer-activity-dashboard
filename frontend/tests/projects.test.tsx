@@ -683,6 +683,14 @@ describe("ProjectsPage lifecycle controls", () => {
           u.includes("project_ids=proj-1"),
       ),
     ).toBe(true);
+
+    // Selecting "Last year" (> 2 months) switches Code activity (Daily) to Code activity (Monthly).
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Select date range" }));
+    await user.click(screen.getByRole("button", { name: "Last year" }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Code activity (Monthly)" })).toBeInTheDocument();
+    });
   });
 
   it("groups multi-namespace projects on ProjectsPage and opens ProjectGroupDetailPage", async () => {
@@ -1006,13 +1014,17 @@ describe("ProjectsPage lifecycle controls", () => {
     expect(screen.getByText("Gsf.Central.Core")).toBeInTheDocument();
     expect(within(projectsTable).getAllByRole("link", { name: "Dennis" }).length).toBe(2);
 
-    // Navigate directly to Group Detail page and verify all 3 charts and Subgroups & repositories controls.
+    // Navigate directly to Group Detail page and verify all charts, Lines changed, and preserved cards.
     const detailRender = renderAt("/projects/groups/g-30");
     const detailScope = within(detailRender.container);
     await waitFor(() => {
+      expect(detailScope.getByRole("heading", { name: "Lines changed" })).toBeInTheDocument();
+      expect(detailScope.getByRole("heading", { name: "Developer contribution" })).toBeInTheDocument();
       expect(detailScope.getByRole("heading", { name: "Code activity (Daily)" })).toBeInTheDocument();
       expect(detailScope.getByRole("heading", { name: "Code activity (Weekday)" })).toBeInTheDocument();
       expect(detailScope.getByRole("heading", { name: "Code activity (Hour)" })).toBeInTheDocument();
+      expect(detailScope.getByRole("heading", { name: "Subgroups & repositories" })).toBeInTheDocument();
+      expect(detailScope.getByRole("heading", { name: "Recent commits" })).toBeInTheDocument();
       expect(detailScope.getByText("Asia/Kuala_Lumpur")).toBeInTheDocument();
     });
 
@@ -1053,6 +1065,34 @@ describe("ProjectsPage lifecycle controls", () => {
     await user.click(stackButtons[1]);
     expect(stackButtons[1]).toHaveAttribute("aria-pressed", "true");
     expect(localStorage.getItem("dad_project_group_stack_by")).toBe("project");
+
+    // Option B in By repository mode places full-width Repository breakdown above Lines changed above Daily chart.
+    const groupRepoBreakdown = detailScope.getByRole("heading", { name: "Repository breakdown" });
+    const groupLinesChanged = detailScope.getByRole("heading", { name: "Lines changed" });
+    const groupDailyChart = detailScope.getByRole("heading", { name: "Code activity (Daily)" });
+    expect(
+      groupRepoBreakdown.compareDocumentPosition(groupLinesChanged) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      groupLinesChanged.compareDocumentPosition(groupDailyChart) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(detailScope.getByText("2 repos")).toBeInTheDocument();
+    expect(
+      detailScope.getByRole("searchbox", { name: /Search repository breakdown/i }),
+    ).toBeInTheDocument();
+    expect(detailScope.getByRole("heading", { name: "Subgroups & repositories" })).toBeInTheDocument();
+    expect(detailScope.getByRole("heading", { name: "Recent commits" })).toBeInTheDocument();
+
+    // Selecting "Last year" (> 2 months) switches group Code activity (Daily) to Monthly.
+    await user.click(detailScope.getByRole("button", { name: "Select date range" }));
+    await user.click(screen.getByRole("button", { name: "Last year" }));
+    await waitFor(() => {
+      expect(
+        detailScope.getByRole("heading", { name: "Code activity (Monthly)" }),
+      ).toBeInTheDocument();
+    });
 
     // Re-mounting ProjectGroupDetailPage restores the remembered By repository choice.
     const secondDetailRender = renderAt("/projects/groups/g-30");

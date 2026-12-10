@@ -160,6 +160,8 @@ function BucketTooltip({
  * @param props - Card copy, normalized buckets, series metadata, and optional formatting flags.
  * @returns Styled card containing a Recharts stacked bar chart and interactive legend.
  */
+const COLLAPSED_LEGEND_LIMIT = 10;
+
 export function BucketedActivityChart({
   title,
   subtitle,
@@ -174,6 +176,7 @@ export function BucketedActivityChart({
 }: BucketedActivityChartProps) {
   const { isDark } = useTheme();
   const [hoveredSeriesId, setHoveredSeriesId] = useState<string | null>(null);
+  const [legendExpanded, setLegendExpanded] = useState(false);
   const hasAnyActivity = useMemo(() => buckets.some((bucket) => bucket.totalLines > 0), [buckets]);
 
   const activeSeries = useMemo(
@@ -183,6 +186,21 @@ export function BucketedActivityChart({
       ),
     [buckets, series],
   );
+  const legendSeries = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const bucket of buckets) {
+      for (const item of bucket.series) {
+        totals.set(item.id, (totals.get(item.id) ?? 0) + item.total_lines);
+      }
+    }
+    return [...activeSeries].sort((a, b) => (totals.get(b.id) ?? 0) - (totals.get(a.id) ?? 0));
+  }, [activeSeries, buckets]);
+  const canCollapseLegend = legendSeries.length > COLLAPSED_LEGEND_LIMIT;
+  const visibleLegendSeries =
+    canCollapseLegend && !legendExpanded
+      ? legendSeries.slice(0, COLLAPSED_LEGEND_LIMIT)
+      : legendSeries;
+  const hiddenLegendCount = legendSeries.length - visibleLegendSeries.length;
 
   const chartData = useMemo<BucketChartDatum[]>(() => {
     return buckets.map((bucket) => {
@@ -328,7 +346,7 @@ export function BucketedActivityChart({
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-[#f0f1f8] pt-3">
-            {activeSeries.map((meta) => {
+            {visibleLegendSeries.map((meta) => {
               const isTargeted = hoveredSeriesId === meta.id;
               const isDimmed = hoveredSeriesId !== null && !isTargeted;
               return (
@@ -357,6 +375,15 @@ export function BucketedActivityChart({
                 </div>
               );
             })}
+            {canCollapseLegend && (
+              <button
+                type="button"
+                onClick={() => setLegendExpanded((prev) => !prev)}
+                className="rounded-full border border-[#d6d7e4] px-2.5 py-0.5 text-xs font-semibold text-[#4d15c9] transition-colors hover:bg-[#f2f3ff]"
+              >
+                {legendExpanded ? "Show less" : `+${hiddenLegendCount} more`}
+              </button>
+            )}
           </div>
         </>
       )}

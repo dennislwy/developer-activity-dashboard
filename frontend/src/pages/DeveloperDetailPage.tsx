@@ -268,10 +268,12 @@ export function DeveloperDetailPage() {
         commitsCaption={`Across ${activeProjects} active ${activeProjects === 1 ? "project" : "projects"}`}
       />
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] xl:items-start">
         <DailyActivityChart
           title="Code activity (Daily)"
           subtitle="Lines changed by this developer each day, stacked by repository"
+          from={filterParams.from}
+          to={filterParams.to}
           days={dailyQuery.data?.days ?? []}
           series={projectSeries}
           isLoading={dailyQuery.isLoading}
@@ -282,6 +284,10 @@ export function DeveloperDetailPage() {
           subtitle="Share of this developer's code volume across repositories"
           items={projectDistribution}
           isLoading={summaryQuery.isLoading}
+          searchable
+          searchPlaceholder="Search repositories…"
+          pageSize={4}
+          itemLabel={{ singular: "repo", plural: "repos" }}
         />
       </div>
 

@@ -10,9 +10,11 @@ import {
   YAxis,
 } from "recharts";
 import { useTheme } from "@/context/ThemeContext";
-import { formatShortDay, formatSummaryDate } from "@/lib/dates";
+import { formatShortDay, formatSummaryDate, isDateRangeMoreThanTwoMonths } from "@/lib/dates";
 import { cn, formatNumber } from "@/lib/utils";
 import type { DailyBucketItem, DailySeriesItem } from "@/types/api";
+import { BucketedActivityChart } from "@/components/charts/BucketedActivityChart";
+import { mapMonthlyBuckets } from "@/components/charts/timeBuckets";
 import type { StackedSeriesMeta } from "@/components/charts/StackedCategoryChart";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -20,10 +22,18 @@ import { Skeleton } from "@/components/ui/skeleton";
  * Props accepted by `DailyActivityChart`.
  */
 export interface DailyActivityChartProps {
-  /** Card title. */
+  /** Card title (shown in Daily mode). */
   title: string;
-  /** Card subtitle. */
+  /** Card subtitle (shown in Daily mode). */
   subtitle: string;
+  /** Optional card title when auto-switched to Monthly mode (defaults to `"Code activity (Monthly)"`). */
+  monthlyTitle?: string;
+  /** Optional card subtitle when auto-switched to Monthly mode. */
+  monthlySubtitle?: string;
+  /** Optional inclusive start date (`YYYY-MM-DD`); with `to`, switches to Monthly when range exceeds 2 months. */
+  from?: string;
+  /** Optional inclusive end date (`YYYY-MM-DD`); with `from`, switches to Monthly when range exceeds 2 months. */
+  to?: string;
   /** Zero-filled calendar day buckets returned by `GET /api/v1/analytics/daily`. */
   days: DailyBucketItem[];
   /** Metadata (name and fixed colour) for each stackable entity. */
@@ -170,9 +180,15 @@ function DailyTooltip({ active, payload, series, hoveredSeriesId }: DailyTooltip
  * @param props - Heading, daily buckets, stack series metadata, and loading/empty state props.
  * @returns Styled card containing a scrollable Recharts daily bar chart and legend.
  */
+const COLLAPSED_LEGEND_LIMIT = 10;
+
 export function DailyActivityChart({
   title,
   subtitle,
+  monthlyTitle = "Code activity (Monthly)",
+  monthlySubtitle,
+  from,
+  to,
   days,
   series,
   isLoading = false,
@@ -180,6 +196,15 @@ export function DailyActivityChart({
 }: DailyActivityChartProps) {
   const { isDark } = useTheme();
   const [hoveredSeriesId, setHoveredSeriesId] = useState<string | null>(null);
+  const [legendExpanded, setLegendExpanded] = useState(false);
+  const showMonthly = useMemo(
+    () => Boolean(from && to && isDateRangeMoreThanTwoMonths(from, to)),
+    [from, to],
+  );
+  const monthlyBuckets = useMemo(
+    () => (showMonthly ? mapMonthlyBuckets(days) : []),
+    [showMonthly, days],
+  );
   const hasAnyActivity = useMemo(() => days.some((day) => day.total_lines > 0), [days]);
   const activeSeries = useMemo(
     () =>
@@ -188,6 +213,21 @@ export function DailyActivityChart({
       ),
     [days, series],
   );
+  const legendSeries = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const day of days) {
+      for (const item of day.series) {
+        totals.set(item.id, (totals.get(item.id) ?? 0) + item.total_lines);
+      }
+    }
+    return [...activeSeries].sort((a, b) => (totals.get(b.id) ?? 0) - (totals.get(a.id) ?? 0));
+  }, [activeSeries, days]);
+  const canCollapseLegend = legendSeries.length > COLLAPSED_LEGEND_LIMIT;
+  const visibleLegendSeries =
+    canCollapseLegend && !legendExpanded
+      ? legendSeries.slice(0, COLLAPSED_LEGEND_LIMIT)
+      : legendSeries;
+  const hiddenLegendCount = legendSeries.length - visibleLegendSeries.length;
 
   const { weekdayByDate, chartData } = useMemo(() => {
     const weekdays: Record<string, string> = {};
@@ -214,6 +254,23 @@ export function DailyActivityChart({
 
   const needsScroll = days.length > 14;
   const minChartWidth = Math.max(days.length * 52, 620);
+
+  if (showMonthly) {
+    const resolvedMonthlySubtitle =
+      monthlySubtitle ?? subtitle.replace(/each (?:calendar )?day/i, "each calendar month");
+    return (
+      <BucketedActivityChart
+        title={monthlyTitle}
+        subtitle={resolvedMonthlySubtitle}
+        buckets={monthlyBuckets}
+        series={series}
+        isLoading={isLoading}
+        emptyMessage="No monthly activity recorded for the selected filters."
+        emptyBucketMessage="No commits recorded in this month."
+        minScrollWidth={monthlyBuckets.length > 12 ? monthlyBuckets.length * 64 : undefined}
+      />
+    );
+  }
 
   return (
     <section className="surface-card flex flex-col p-5">
@@ -321,7 +378,7 @@ export function DailyActivityChart({
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-[#f0f1f8] pt-3">
-            {activeSeries.map((meta) => {
+            {visibleLegendSeries.map((meta) => {
               const isTargeted = hoveredSeriesId === meta.id;
               const isDimmed = hoveredSeriesId !== null && !isTargeted;
               return (
@@ -348,6 +405,15 @@ export function DailyActivityChart({
                 </div>
               );
             })}
+            {canCollapseLegend && (
+              <button
+                type="button"
+                onClick={() => setLegendExpanded((prev) => !prev)}
+                className="rounded-full border border-[#d6d7e4] px-2.5 py-0.5 text-xs font-semibold text-[#4d15c9] transition-colors hover:bg-[#f2f3ff]"
+              >
+                {legendExpanded ? "Show less" : `+${hiddenLegendCount} more`}
+              </button>
+            )}
           </div>
         </>
       )}

@@ -394,6 +394,8 @@ export function ProjectDetailPage() {
         <DailyActivityChart
           title="Code activity (Daily)"
           subtitle="Lines changed in this repository each day, stacked by developer"
+          from={filterParams.from}
+          to={filterParams.to}
           days={dailyQuery.data?.days ?? []}
           series={developerSeries}
           isLoading={dailyQuery.isLoading}

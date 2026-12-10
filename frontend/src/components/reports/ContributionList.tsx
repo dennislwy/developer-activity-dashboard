@@ -125,57 +125,80 @@ export function ContributionList({
     ? Math.min(currentPage * effectivePageSize, filteredItems.length)
     : filteredItems.length;
 
+  const countBadge =
+    itemLabel && !isLoading ? (
+      <span className="shrink-0 rounded-full bg-[#f2f3ff] px-2.5 py-1 text-xs font-semibold text-[#4d15c9] tabular-nums">
+        {formatNumber(filteredItems.length)}{" "}
+        {filteredItems.length === 1 ? itemLabel.singular : itemLabel.plural}
+      </span>
+    ) : null;
+
+  const searchInput = searchable ? (
+    <div className={cn("relative w-full", isGrid && "sm:w-[260px]")}>
+      <Search
+        className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#777886]"
+        aria-hidden="true"
+      />
+      <Input
+        type="search"
+        aria-label={`Search ${title.toLowerCase()}`}
+        placeholder={searchPlaceholder}
+        value={searchQuery}
+        onChange={(e) => {
+          setSearchQuery(e.target.value);
+          setPage(1);
+        }}
+        className="h-9 pr-8 pl-9 text-xs"
+      />
+      {searchQuery && (
+        <button
+          type="button"
+          aria-label={`Clear ${title.toLowerCase()} search`}
+          onClick={() => {
+            setSearchQuery("");
+            setPage(1);
+          }}
+          className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-[#777886] hover:bg-[#f2f3ff] hover:text-[#4d15c9]"
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  ) : null;
+
   return (
     <section className="surface-card flex flex-col p-5">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-[16px] font-bold tracking-[-0.015em] text-[#191c21]">{title}</h2>
-          <p className="mt-0.5 text-xs text-[#5e5f6a]">{subtitle}</p>
-        </div>
-
-        {(searchable || itemLabel) && (
-          <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
-            {searchable && (
-              <div className="relative w-full sm:w-[260px]">
-                <Search
-                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#777886]"
-                  aria-hidden="true"
-                />
-                <Input
-                  type="search"
-                  aria-label={`Search ${title.toLowerCase()}`}
-                  placeholder={searchPlaceholder}
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setPage(1);
-                  }}
-                  className="h-9 pr-8 pl-9 text-xs"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    aria-label={`Clear ${title.toLowerCase()} search`}
-                    onClick={() => {
-                      setSearchQuery("");
-                      setPage(1);
-                    }}
-                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-[#777886] hover:bg-[#f2f3ff] hover:text-[#4d15c9]"
-                  >
-                    <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-            )}
-            {itemLabel && !isLoading && (
-              <span className="shrink-0 rounded-full bg-[#f2f3ff] px-2.5 py-1 text-xs font-semibold text-[#4d15c9] tabular-nums">
-                {formatNumber(filteredItems.length)}{" "}
-                {filteredItems.length === 1 ? itemLabel.singular : itemLabel.plural}
-              </span>
-            )}
+      {isGrid ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-[16px] font-bold tracking-[-0.015em] text-[#191c21]">{title}</h2>
+            <p className="mt-0.5 text-xs text-[#5e5f6a]">{subtitle}</p>
           </div>
-        )}
-      </div>
+
+          {(searchInput || countBadge) && (
+            <div className="ml-auto flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+              {searchInput}
+              {countBadge}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          <div
+            className={cn(
+              "flex items-start justify-between gap-3",
+              searchInput ? "mb-3" : "mb-4",
+            )}
+          >
+            <div className="min-w-0">
+              <h2 className="text-[16px] font-bold tracking-[-0.015em] text-[#191c21]">{title}</h2>
+              <p className="mt-0.5 text-xs text-[#5e5f6a]">{subtitle}</p>
+            </div>
+            {countBadge}
+          </div>
+          {searchInput && <div className="mb-4">{searchInput}</div>}
+        </>
+      )}
 
       {isLoading ? (
         <div

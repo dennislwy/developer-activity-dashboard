@@ -42,7 +42,12 @@ import { CommitTable } from "@/components/reports/CommitTable";
 import { CommitDetailModal } from "@/components/reports/CommitDetailModal";
 import { ExportCsvButton } from "@/components/reports/ExportCsvButton";
 import { SortableTableHead, type SortDirection } from "@/components/reports/SortableTableHead";
-import type { StackedSeriesMeta } from "@/components/charts/StackedCategoryChart";
+import {
+  StackedCategoryChart,
+  type StackedCategoryRow,
+  type StackedSegmentMetrics,
+  type StackedSeriesMeta,
+} from "@/components/charts/StackedCategoryChart";
 import { Input } from "@/components/ui/input";
 
 type GroupRepoSortColumn =
@@ -198,6 +203,10 @@ export function ProjectGroupDetailPage() {
         .filter((p): p is NonNullable<typeof p> => Boolean(p)),
     [groupNode, projectsById],
   );
+  const groupProjectsById = useMemo(
+    () => Object.fromEntries(groupProjects.map((p) => [p.id, p])),
+    [groupProjects],
+  );
 
   const activeSeries = useMemo<StackedSeriesMeta[]>(() => {
     if (stackBy === "developer") {
@@ -222,6 +231,81 @@ export function ProjectGroupDetailPage() {
     () => mapHourBuckets(timeDistQuery.data?.hours ?? []),
     [timeDistQuery.data?.hours],
   );
+
+  const projectRows = useMemo<StackedCategoryRow[]>(() => {
+    const rowsByProject = new Map<string, StackedCategoryRow>();
+
+    for (const item of breakdownQuery.data?.items ?? []) {
+      const project = groupProjectsById[item.project_id];
+      if (!project) {
+        continue;
+      }
+      let row = rowsByProject.get(item.project_id);
+      if (!row) {
+        row = {
+          id: project.id,
+          label: project.name,
+          totalLines: 0,
+          segments: {},
+        };
+        rowsByProject.set(project.id, row);
+      }
+      const existing: StackedSegmentMetrics = row.segments[item.developer_id] ?? {
+        added: 0,
+        removed: 0,
+        totalLines: 0,
+        commits: 0,
+      };
+      row.segments[item.developer_id] = {
+        added: existing.added + item.added,
+        removed: existing.removed + item.removed,
+        totalLines: existing.totalLines + item.total_lines,
+        commits: existing.commits + item.commits,
+      };
+      row.totalLines += item.total_lines;
+    }
+
+    return Array.from(rowsByProject.values()).sort((a, b) => b.totalLines - a.totalLines);
+  }, [breakdownQuery.data, groupProjectsById]);
+
+  const developerRows = useMemo<StackedCategoryRow[]>(() => {
+    const rowsByDev = new Map<string, StackedCategoryRow>();
+
+    for (const item of breakdownQuery.data?.items ?? []) {
+      if (!groupProjectsById[item.project_id]) {
+        continue;
+      }
+      const dev = developersById[item.developer_id];
+      if (!dev) {
+        continue;
+      }
+      let row = rowsByDev.get(item.developer_id);
+      if (!row) {
+        row = {
+          id: dev.id,
+          label: dev.display_name,
+          totalLines: 0,
+          segments: {},
+        };
+        rowsByDev.set(item.developer_id, row);
+      }
+      const existing: StackedSegmentMetrics = row.segments[item.project_id] ?? {
+        added: 0,
+        removed: 0,
+        totalLines: 0,
+        commits: 0,
+      };
+      row.segments[item.project_id] = {
+        added: existing.added + item.added,
+        removed: existing.removed + item.removed,
+        totalLines: existing.totalLines + item.total_lines,
+        commits: existing.commits + item.commits,
+      };
+      row.totalLines += item.total_lines;
+    }
+
+    return Array.from(rowsByDev.values()).sort((a, b) => b.totalLines - a.totalLines);
+  }, [breakdownQuery.data, developersById, groupProjectsById]);
 
   const developersByProjectId = useMemo(
     () => buildContributorsByProject(breakdownQuery.data?.items ?? [], developersById),
@@ -258,7 +342,7 @@ export function ProjectGroupDetailPage() {
     const totalLines = summaryQuery.data?.totals.total_lines ?? 0;
     return (summaryQuery.data?.projects ?? [])
       .map((entry) => {
-        const proj = projectsById[entry.project_id];
+        const proj = groupProjectsById[entry.project_id];
         if (!proj || entry.commits <= 0) {
           return null;
         }
@@ -278,7 +362,7 @@ export function ProjectGroupDetailPage() {
       })
       .filter((item): item is NonNullable<typeof item> => item !== null)
       .sort((a, b) => b.totalLines - a.totalLines);
-  }, [stackBy, summaryQuery.data, developersById, projectsById, developersByProjectId]);
+  }, [stackBy, summaryQuery.data, developersById, groupProjectsById, developersByProjectId]);
 
   function handleRepoSortChange(column: GroupRepoSortColumn) {
     if (repoSortColumn === column) {
@@ -506,30 +590,62 @@ export function ProjectGroupDetailPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-        <DailyActivityChart
-          title="Code activity (Daily)"
-          subtitle={
-            stackBy === "project"
-              ? "Lines changed in this group each day, stacked by repository"
-              : "Lines changed in this group each day, stacked by developer"
-          }
-          days={dailyQuery.data?.days ?? []}
-          series={activeSeries}
-          isLoading={dailyQuery.isLoading}
-        />
+      {stackBy === "project" ? (
+        <div className="space-y-5">
+          <ContributionList
+            title="Repository breakdown"
+            subtitle="Repositories in this group ranked by lines changed"
+            items={contributionItems}
+            isLoading={summaryQuery.isLoading}
+            layout="grid"
+            searchable
+            searchPlaceholder="Search repositories…"
+            pageSize={9}
+            itemLabel={{ singular: "repo", plural: "repos" }}
+          />
 
-        <ContributionList
-          title={stackBy === "project" ? "Repository breakdown" : "Developer contribution"}
-          subtitle={
-            stackBy === "project"
-              ? "Repositories in this group ranked by lines changed"
-              : "Contributors in this group ranked by lines changed"
-          }
-          items={contributionItems}
-          isLoading={summaryQuery.isLoading}
-        />
-      </div>
+          <StackedCategoryChart
+            title="Lines changed"
+            subtitle="Total lines added and removed per developer in this group, stacked by repository"
+            rows={developerRows}
+            series={activeSeries}
+            isLoading={breakdownQuery.isLoading}
+            onCategoryClick={(entityId) => navigate(`/developers/${entityId}`)}
+          />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+          <StackedCategoryChart
+            title="Lines changed"
+            subtitle="Total lines added and removed per repository in this group, stacked by developer"
+            rows={projectRows}
+            series={activeSeries}
+            isLoading={breakdownQuery.isLoading}
+            onCategoryClick={(entityId) => navigate(`/projects/${entityId}`)}
+          />
+
+          <ContributionList
+            title="Developer contribution"
+            subtitle="Contributors in this group ranked by lines changed"
+            items={contributionItems}
+            isLoading={summaryQuery.isLoading}
+          />
+        </div>
+      )}
+
+      <DailyActivityChart
+        title="Code activity (Daily)"
+        subtitle={
+          stackBy === "project"
+            ? "Lines changed in this group each day, stacked by repository"
+            : "Lines changed in this group each day, stacked by developer"
+        }
+        from={filterParams.from}
+        to={filterParams.to}
+        days={dailyQuery.data?.days ?? []}
+        series={activeSeries}
+        isLoading={dailyQuery.isLoading}
+      />
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]">
         <BucketedActivityChart
