@@ -12,7 +12,11 @@
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[Features](#features) · [Architecture](#architecture) · [Quick Start](#quick-start-docker-compose) · [Local Development](#local-development) · [Configuration](#configuration) · [Documentation](#documentation)
+[Preview](#preview) · [Features](#features) · [Architecture](#architecture) · [Quick Start](#quick-start-docker-compose) · [Local Development](#local-development) · [Configuration](#configuration) · [Documentation](#documentation)
+
+<br />
+
+<img src="docs/media/dashboard-showcase.gif" alt="Animated walkthrough of Developer Activity Dashboard showcasing light and dark modes, repository breakdown, activity trends, GitLab groups, developer profiles, and commit details" width="100%" />
 
 </div>
 
@@ -20,15 +24,37 @@
 
 Developer Activity Dashboard ingests commit history and line-change statistics from GitLab repositories into a local SQLite or PostgreSQL database, maps Git author emails to developer profiles, and exposes interactive reporting views and CSV exports.
 
+## Preview
+
+| Executive Dashboard (Light · By developer) | Dark Mode & Repository Breakdown (By repository) |
+| :---: | :---: |
+| ![Dashboard overview showing KPI cards, Lines changed stacked bar chart, and Developer contribution with photo and initials avatars](docs/media/dashboard-overview.png) | ![Dashboard in dark mode showing the vertical-flow 3-column Repository breakdown with active developer avatar stacks and Lines changed chart](docs/media/dashboard-dark.png) |
+| *Track code volume, additions/deletions, and ranked developer output side by side.* | *Toggle to **By repository** (persisted per page) for a searchable 3-column repository breakdown and per-developer stacked chart.* |
+
+| Daily, Weekday & Hourly Trends | GitLab Groups & Project Comparison |
+| :---: | :---: |
+| ![Daily, Weekday, and Hour code activity stacked charts in local timezone](docs/media/activity-trends.png) | ![Projects page showing Active product groups with avatar stacks and expanded Project comparison tree](docs/media/projects-groups.png) |
+| *Zero-filled timelines automatically roll up from **Daily** to **Monthly** for ranges over 2 months.* | *Explore nested GitLab groups, active repo counts, avatar stacks, and collapsible group trees.* |
+
+| Individual Project Analytics | Developers Overview |
+| :---: | :---: |
+| ![Individual project page showing Core API KPIs, Daily activity chart, and Developer contribution](docs/media/project-detail.png) | ![Developers overview showing photo and initials avatar summary cards and stacked Developer contributions](docs/media/developers-overview.png) |
+| *Drill into any repository for daily/monthly, weekday, and hourly trends plus ranked contributors.* | *Compare engineering output across custom photo avatars and automatic initials fallbacks.* |
+
+| Individual Developer Profile | Commit Explorer & Detail Modal |
+| :---: | :---: |
+| ![Individual developer profile with Daily activity chart and searchable paged Project distribution](docs/media/developer-detail.png) | ![Commit explorer with Commit detail modal showing line counts, SHA copy, branch tags, and clickable links](docs/media/commits-modal.png) |
+| *Inspect per-engineer output, searchable **Project distribution**, and working-hour rhythms.* | *Search, sort, and inspect full commit metadata, branch tags, and export formula-safe CSVs.* |
+
 ## Features
 
-- **Activity analytics**: KPI summary cards (lines changed, added, removed, commits), stacked project and developer contribution charts, zero-filled daily timelines, weekday and local-hour activity distribution charts on project and developer detail pages, and ranked contribution breakdowns with developer avatar stacks.
-- **GitLab group & subgroup hierarchy**: Discover and bulk-track GitLab groups and nested subgroups (with optional archived and pending-deletion exclusions), browse collapsible group cards and dedicated group detail pages, and automatically refresh project paths and group assignments when repositories move across namespaces.
-- **Persistent global filters & browser timezone**: Monday-start calendar date range picker (11 presets including `Last 7 days`, `Last 30 days`, `This week`, `This month`, `This year`), multi-select Developer and namespace-grouped Project filters, and automatic browser timezone detection (`?tz=<IANA>`) with server `REPORTING_TIMEZONE` fallback.
-- **Commit explorer, notifications & CSV export**: Server-side searchable, sortable, and paginated commit log, a topbar **Sync & Activity** popover for live sync health and recent commits, an interactive commit detail modal (clickable project and developer links, inline admin author mapping, SHA copy, branch tags, parent count, GitLab deep link), and formula-safe full-dataset CSV export.
+- **Activity analytics**: KPI summary cards (lines changed, added, removed, commits), **Lines changed** stacked charts with collapsible legends, persisted **By developer** / **By repository** stacking toggles on Dashboard and Project Group pages, zero-filled **Daily** timelines that auto-switch to **Monthly** for ranges over 2 months, **Weekday** and local-**Hour** activity charts across all views, and ranked contribution breakdowns with search, pagination, and active developer avatar stacks.
+- **GitLab group & subgroup hierarchy**: Discover and bulk-track GitLab groups and nested subgroups (with optional archived and pending-deletion exclusions), browse product group cards and dedicated group detail pages (with full Dashboard chart parity and searchable, sortable member repository tables), and automatically refresh project paths and group assignments when repositories move across namespaces.
+- **Persistent global filters & browser timezone**: Monday-start calendar date range picker (11 presets including `Last 7 days`, `Last 30 days`, `This week`, `This month`, `This year`, `Last year`), multi-select Developer and namespace-grouped Project filters, and automatic browser timezone detection (`?tz=<IANA>`) with server `REPORTING_TIMEZONE` fallback.
+- **Commit explorer, notifications & CSV export**: Server-side searchable, sortable, and paginated commit log, a topbar **Sync & Activity** popover for recent commits and live sync health, an interactive commit detail modal (clickable project and developer links, inline admin author mapping, SHA copy, branch tags, parent count, GitLab deep link), and formula-safe full-dataset CSV export.
 - **Standalone GitLab sync worker**: Scheduled polling and on-demand/backfill sync jobs via GitLab REST API v4, multi-branch ingestion, commit stat fallback, automatic group/project metadata reconciliation, per-host rate limiting with backoff, and automatic secret redaction in logs and error records.
-- **Developer management, avatars & identity mapping**: Admin UI and API to create, edit, deactivate, and delete developers, upload or remove custom avatar images (ideal `192 × 192` px, max `200 KB`, automatic initials fallback) or import avatars directly from GitLab, map multiple Git author emails with historical commit remapping, and triage unmapped Git authors.
-- **Administration & security**: Role-based access (`admin` and `viewer`) using Argon2id password hashing and HS256 JWT auth, Fernet-encrypted write-only GitLab access tokens, user management UI and CLI, and light/dark/system theme support.
+- **Developer management, avatars & identity mapping**: Admin UI and API to create, edit, deactivate, and delete developers, choose from 16 color-blind-friendly chart colors (Okabe-Ito & Paul Tol), upload or remove custom avatar images (ideal `192 × 192` px, max `200 KB`, automatic initials fallback) or import avatars directly from GitLab, map multiple Git author emails with historical commit remapping, and triage unmapped Git authors.
+- **Administration & security**: Role-based access (`admin` and `viewer`) using Argon2id password hashing and HS256 JWT auth, Fernet-encrypted write-only GitLab access tokens, user management UI with **Last login** tracking and CLI, and light/dark/system theme support.
 - **Dual-database portability**: Runs on SQLite (`aiosqlite`, WAL mode) by default or PostgreSQL (`asyncpg`) using one SQLAlchemy async codebase and one Alembic migration history.
 
 ## Architecture
@@ -246,11 +272,13 @@ developer-activity-dashboard/
 │   ├── src/
 │   │   ├── components/       # Charts, filters, layout, reports, Radix/shadcn UI primitives
 │   │   ├── context/          # Auth, global filter state, and theme contexts
-│   │   ├── hooks/            # TanStack Query hooks
+│   │   ├── hooks/            # TanStack Query and persisted UI preference hooks
 │   │   ├── pages/            # Dashboard, Projects, Project Groups, Developers, Commits, Integrations, Sync, Users
 │   │   └── lib/              # API client, date presets, group/contributor helpers, formatting utilities
 │   ├── docs/                 # Frontend architecture documentation
 │   └── tests/                # Vitest + Testing Library suite
+├── docs/
+│   └── media/                # Desktop preview PNGs, showcase GIF, sample avatars, and generator script
 ├── docker-compose.yml        # Full-stack container orchestration
 ├── start_all.ps1             # Windows all-in-one local dev launcher
 └── .env.example              # Docker Compose environment template
@@ -262,4 +290,5 @@ developer-activity-dashboard/
 - **Backend internals**: [`how-backend-works.md`](backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](backend/docs/how-sync-worker-works.md) · [`database.md`](backend/docs/database.md) · [`endpoints.md`](backend/docs/endpoints.md)
 - **Visual HTML handbooks**: [`backend/docs/show-me-html/`](backend/docs/show-me-html/) (self-contained interactive guides for backend architecture, sync worker, database schema, and API endpoints)
 - **Frontend internals**: [`how-frontend-works.md`](frontend/docs/how-frontend-works.md)
+- **Preview media assets**: [`docs/media/README.md`](docs/media/README.md) (reproducible guide to regenerate all screenshots and the showcase GIF)
 - **Interactive API docs** (when API is running): `/scalar` (Scalar) and `/docs` (Swagger UI)
