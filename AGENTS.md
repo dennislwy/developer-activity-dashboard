@@ -55,3 +55,15 @@ When proving summary or required next actions after you done something, give me 
 ## UI layout proposals
 
 When suggesting UI layout changes or design options, build an interactive HTML visual preview (using the `generative_ui` skill) before asking me to decide. Show each proposed option alongside the current state with realistic sample data and working controls (tabs, search, filters, or toggles), then wait for my choice before editing app code.
+
+## Multilingual README sync
+
+Whenever you edit root `README.md`, regenerate every translated copy under `docs/readme/` in the same pass so they stay in sync:
+
+- `docs/readme/README_CN.md` (简体中文)
+- `docs/readme/README_TW.md` (繁體中文)
+- `docs/readme/README_JA.md` (日本語)
+- `docs/readme/README_KO.md` (한국어)
+- `docs/readme/README_MY.md` (Malay)
+
+Preserve structure, badges, code blocks, and commands, adjust relative paths for `docs/readme/` (e.g. `../media/...`, `../../backend/...`, `../../frontend/...`), and keep language switcher links across all three READMEs.

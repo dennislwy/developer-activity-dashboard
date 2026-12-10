@@ -12,6 +12,8 @@
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
+**English** | [简体中文](docs/readme/README_CN.md) | [繁體中文](docs/readme/README_TW.md) | [日本語](docs/readme/README_JA.md) | [한국어](docs/readme/README_KO.md) | [Bahasa Melayu](docs/readme/README_MY.md)
+
 [Preview](#preview) · [Features](#features) · [Architecture](#architecture) · [Quick Start](#quick-start-docker-compose) · [Local Development](#local-development) · [Configuration](#configuration) · [Documentation](#documentation)
 
 <br />
@@ -279,7 +281,8 @@ developer-activity-dashboard/
 │   ├── docs/                 # Frontend architecture documentation
 │   └── tests/                # Vitest + Testing Library suite
 ├── docs/
-│   └── media/                # Desktop preview PNGs, showcase GIF, sample avatars, and generator script
+│   ├── media/                # Desktop preview PNGs, showcase GIF, sample avatars, and generator script
+│   └── readme/               # Translated READMEs (README_CN.md, README_TW.md, README_JA.md, README_KO.md, README_MY.md)
 ├── docker-compose.yml        # Full-stack container orchestration
 ├── start_all.ps1             # Windows all-in-one local dev launcher
 └── .env.example              # Docker Compose environment template
@@ -291,4 +294,5 @@ developer-activity-dashboard/
 - **Backend internals**: [`how-backend-works.md`](backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](backend/docs/how-sync-worker-works.md) · [`database.md`](backend/docs/database.md) · [`endpoints.md`](backend/docs/endpoints.md)
 - **Visual HTML handbooks**: [`backend/docs/show-me-html/`](backend/docs/show-me-html/) (backend architecture, sync worker, database schema, API endpoints) · [`frontend/docs/show-me-html/how-frontend-works.html`](frontend/docs/show-me-html/how-frontend-works.html) (frontend architecture)
 - **Frontend internals**: [`how-frontend-works.md`](frontend/docs/how-frontend-works.md)
+- **Preview media assets**: [`docs/media/README.md`](docs/media/README.md) (reproducible guide to regenerate all screenshots and the showcase GIF)
 - **Interactive API docs** (when API is running): `/scalar` (Scalar) and `/docs` (Swagger UI)

@@ -1,0 +1,300 @@
+<div align="center">
+
+# Developer Activity Dashboard
+
+**非同期 FastAPI バックエンド、独立した同期ワーカー、React + TypeScript UI で構成された GitLab コミット分析ダッシュボード。**
+
+[![Python 3.13+](https://img.shields.io/badge/python-3.13%2B-3776AB?logo=python&logoColor=white)](../../backend/pyproject.toml)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](../../frontend/package.json)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](../../frontend/tsconfig.json)
+[![uv](https://img.shields.io/badge/managed%20with-uv-DE5FE9)](https://docs.astral.sh/uv/)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](../../LICENSE)
+
+[English](../../README.md) | [简体中文](README_CN.md) | [繁體中文](README_TW.md) | **日本語** | [한국어](README_KO.md) | [Bahasa Melayu](README_MY.md)
+
+[プレビュー](#プレビュー) · [主な機能](#主な機能) · [アーキテクチャ](#アーキテクチャ) · [クイックスタート](#クイックスタート) · [ローカル開発](#ローカル開発) · [設定](#設定) · [ドキュメント](#ドキュメント)
+
+<br />
+
+<img src="../media/dashboard-showcase.gif" alt="ライトモード・ダークモード、リポジトリ別内訳、アクティビティ推移、GitLab グループ、開発者プロフィール、コミット詳細モーダルを紹介する Developer Activity Dashboard のアニメーションプレビュー" width="100%" />
+
+</div>
+
+---
+
+Developer Activity Dashboard は、GitLab リポジトリからコミット履歴とコード変更行数の統計を取り込んでローカルの SQLite または PostgreSQL データベースに保存し、Git 作成者メールアドレスを開発者プロフィールへ紐付けて、インタラクティブなレポート画面と CSV エクスポートを提供します。
+
+## プレビュー
+
+| ダッシュボード概要（ライト · 開発者別） | ダークモードとリポジトリ別内訳（リポジトリ別） |
+| :---: | :---: |
+| ![KPI カード、Lines changed 積み上げ棒グラフ、写真とイニシャルアバター付きの Developer contribution を表示するダッシュボード概要](../media/dashboard-overview.png) | ![ダークモードで縦方向 3 列の Repository breakdown、アクティブ開発者アバタースタック、Lines changed チャートを表示するダッシュボード](../media/dashboard-dark.png) |
+| *変更行数、追加・削除行数、開発者別の貢献ランキングを並べて確認できます。* | ***By repository** に切り替える（ページ単位で設定を保存）と、検索可能な 3 列リポジトリ内訳と開発者別の積み上げ棒グラフを表示します。* |
+
+| 日次・曜日別・時間帯別トレンド | GitLab グループとプロジェクト比較 |
+| :---: | :---: |
+| ![ローカルタイムゾーンでの日次・曜日別・時間帯別コードアクティビティ積み上げチャート](../media/activity-trends.png) | ![アバタースタック付きのアクティブ製品グループカードと展開済みプロジェクト比較ツリーを表示する Projects ページ](../media/projects-groups.png) |
+| *ゼロ埋めされたタイムラインは、期間が 2 か月を超えると自動的に **月次（Monthly）** 表示へ切り替わります。* | *ネストされた GitLab グループ、アクティブリポジトリ数、アバタースタック、折りたたみ可能なグループツリーを探索できます。* |
+
+| 個別プロジェクト分析 | 開発者一覧 |
+| :---: | :---: |
+| ![Core API の KPI、日次アクティビティチャート、Developer contribution を表示する個別プロジェクトページ](../media/project-detail.png) | ![写真アバターとイニシャルアバターのサマリーカードおよび積み上げ Developer contributions を表示する開発者一覧ページ](../media/developers-overview.png) |
+| *任意のリポジトリへドリルダウンし、日次/月次・曜日別・時間帯別の推移と貢献者ランキングを確認できます。* | *カスタム写真アバターと自動イニシャル表示を組み合わせて、チームメンバーのアウトプットを比較できます。* |
+
+| 個別開発者プロフィール | コミットエクスプローラーと詳細モーダル |
+| :---: | :---: |
+| ![日次アクティビティチャートと検索・ページング対応の Project distribution を表示する個別開発者ページ](../media/developer-detail.png) | ![変更行数、SHA コピー、ブランチタグ、プロジェクトと開発者へのクリック可能なリンクを表示するコミット詳細モーダル](../media/commits-modal.png) |
+| *エンジニアごとの成果、検索可能な **Project distribution**、作業時間帯のリズムを把握できます。* | *コミット履歴の検索・ソート・詳細確認、ブランチタグ表示、数式インジェクション対策済みの CSV エクスポートが可能です。* |
+
+## 主な機能
+
+- **アクティビティ分析**: KPI サマリーカード（総変更行数・追加・削除・コミット数）、凡例折りたたみ対応の **Lines changed** 積み上げチャート、Dashboard とプロジェクトグループ画面で記憶される **By developer / By repository** 切り替え、2 か月超で自動的に **Monthly** へロールアップされるゼロ埋め **Daily** タイムライン、Dashboard / プロジェクトグループ / プロジェクト詳細 / 開発者詳細画面の **Weekday**・ローカル **Hour** チャート、検索・ページネーション・アクティブ開発者アバタースタック付きのランキング表示を備えています。
+- **GitLab グループ・サブグループ階層**: GitLab グループおよびネストされたサブグループの検出と一括トラッキング（アーカイブ済み・削除予定リポジトリの除外オプション付き）、製品グループカードと専用のグループ詳細画面（Dashboard 同等のチャート群と検索・ソート対応メンバーリポジトリ表）、名前空間移動時のパス・グループ自動同期に対応します。
+- **永続的なグローバルフィルターとブラウザタイムゾーン**: 月曜始まりのカレンダー期間ピッカー（`Last 7 days`、`Last 30 days`、`This week`、`This month`、`This year`、`Last year` を含む 11 種類のプリセット）、複数選択可能な開発者フィルターと名前空間別プロジェクトフィルター、ブラウザタイムゾーンの自動検出（`?tz=<IANA>`）とサーバー `REPORTING_TIMEZONE` フォールバックをサポートします。
+- **コミットエクスプローラー、通知と CSV エクスポート**: サーバーサイドで検索・ソート・ページングされるコミットログ、最新コミットと同期ステータスを確認できるトップバーの **Sync & Activity** ポップオーバー、インタラクティブなコミット詳細モーダル（プロジェクト・開発者リンク、管理者向けインライン作成者紐付け、SHA コピー、ブランチタグ、親コミット数、GitLab 直リンク）、数式エスケープ対応の全件 CSV エクスポートを提供します。
+- **独立した GitLab 同期ワーカー**: GitLab REST API v4 による定期ポーリングおよび手動・バックフィル同期、マルチブランチ取り込み、コミット統計のフォールバック取得、グループ・プロジェクトメタデータの自動整合、ホスト単位のレート制限とバックオフリトライ、ログおよびエラー記録からのシークレット自動マスクを実装しています。
+- **開発者管理、アバターと ID マッピング**: 開発者の作成・編集・無効化・削除を行う管理者 UI/API、色覚多様性に配慮した 16 色のチャートパレット（Okabe-Ito & Paul Tol）、カスタムアバター画像のアップロード/削除（推奨 `192 × 192` px、最大 `200 KB`、未設定時はイニシャル表示）および GitLab アバターの直接インポート、複数 Git メールアドレスの紐付けと過去コミットの再マッピング、未紐付け Git 作成者のトリアージ機能を備えています。
+- **管理機能とセキュリティ**: Argon2id パスワードハッシュと HS256 JWT によるロールベースアクセス制御（`admin` / `viewer`）、Fernet 暗号化による書き込み専用 GitLab アクセストークン、**Last login** 記録付きのユーザー管理 UI および CLI、ライト / ダーク / システム連動テーマに対応します。
+- **デュアルデータベース対応**: デフォルトの SQLite（`aiosqlite`、WAL モード）または PostgreSQL（`asyncpg`）で動作し、単一の非同期 SQLAlchemy コードベースと単一の Alembic マイグレーション履歴を共有します。
+
+## アーキテクチャ
+
+```mermaid
+flowchart LR
+    Browser["Browser"] --> Frontend["Frontend<br/>React + Vite / Nginx"]
+    Frontend -- "/api/v1" --> API["Backend API<br/>FastAPI + Uvicorn"]
+    API --> DB[("SQLite / PostgreSQL")]
+    Worker["Sync Worker<br/>asyncio polling loop"] --> DB
+    Worker -- "REST API v4" --> GitLab["GitLab"]
+```
+
+| レイヤー | 技術スタック |
+| --- | --- |
+| **フロントエンド** | React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4, Radix UI / shadcn/ui, Recharts, TanStack Query v5, React Router v7 (`pnpm`) |
+| **バックエンド API** | Python 3.14 (`>=3.13`), FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2 (async), Alembic, Scalar OpenAPI (`uv`) |
+| **同期ワーカー** | 独立した `asyncio` ワーカー (`app.worker_main`), `httpx`, GitLab REST API v4 |
+| **データベース** | SQLite (`aiosqlite`、デフォルト) または PostgreSQL 17 (`asyncpg`) |
+| **セキュリティ** | Argon2id (`pwdlib`), HS256 JWT (`pyjwt`), Fernet トークン暗号化 (`cryptography`) |
+| **デプロイ** | Docker Compose (`nginx:1.27-alpine` リバースプロキシ + Python 3.14 slim ランタイム) |
+
+## クイックスタート
+
+**Docker Compose** を使って全サービスをまとめて起動できます。
+
+### 前提条件
+
+- Docker および Docker Compose
+
+### 1. 環境変数を設定する
+
+ルートディレクトリのテンプレートをコピーし、必要なシークレットキーを生成します。
+
+```sh
+cp .env.example .env
+```
+
+`JWT_SECRET_KEY` と `CREDENTIAL_ENCRYPTION_KEY` を生成し、`.env` に `SEED_ADMIN_PASSWORD` を設定します（Python 標準ライブラリのみで実行可能。または `docker compose run --rm --no-deps api python -c ...` でコンテナ内実行も可能）。
+
+```sh
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+python -c "import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
+```
+
+> [!IMPORTANT]
+> `CREDENTIAL_ENCRYPTION_KEY` は必ずバックアップし、変更しないでください。保存済みの GitLab パーソナルアクセストークンの暗号化に使用されるため、紛失・変更すると復号できなくなります。`APP_ENV=production` では、`JWT_SECRET_KEY` が空・プレースホルダー・32 文字未満の場合にバックエンドは起動を拒否し、`CREDENTIAL_ENCRYPTION_KEY` が空の場合は認証情報の暗号化/復号を拒否します。
+
+### 2. スタックをビルドして起動する
+
+```sh
+docker compose up -d --build
+```
+
+### 3. 初期管理者アカウントを作成する
+
+`.env` の `SEED_ADMIN_*` を使用して管理者アカウントをシードします。
+
+```sh
+docker compose run --rm api python -m app.db.seed --admin-only
+```
+
+> [!TIP]
+> `--admin-only` を省略すると、GitLab 連携前に UI を試せるデモ開発者・デモプロジェクト・32 日間の平日サンプルコミットも同時に投入されます。
+
+### 4. アプリケーションを開く
+
+- **ダッシュボード**: <http://localhost:8080>
+- **Scalar API リファレンス**（ホストのみ）: <http://localhost:8000/scalar>
+- **Swagger UI**（ホストのみ）: <http://localhost:8000/docs>
+
+| サービス | 役割 | ホストポート |
+| --- | --- | --- |
+| `frontend` | Nginx が React バンドルを配信し、`/api` を `api` へプロキシ | `FRONTEND_PORT` (`8080`) |
+| `api` | `alembic upgrade head` 実行後、FastAPI を起動 | `127.0.0.1:${API_PORT}` (`8000`) |
+| `worker` | `api` のヘルスチェック通過後に GitLab 同期ワーカーを起動 | — |
+| `postgres` | オプションの PostgreSQL 17 サービス（`--profile postgres`） | — |
+
+### オプション: Docker で PostgreSQL を使用する
+
+デフォルトでは `api` と `worker` は `backend_data` ボリューム上の SQLite を共有します。PostgreSQL を使用する場合:
+
+1. `.env` の PostgreSQL 用 `DATABASE_URL` のコメントを外します。
+
+   ```dotenv
+   DATABASE_URL=postgresql+asyncpg://app_user:app_password@postgres:5432/developer_activity
+   ```
+
+2. `postgres` プロファイルを有効にして起動します。
+
+   ```sh
+   docker compose --profile postgres up -d --build
+   ```
+
+## ローカル開発
+
+### 前提条件
+
+- **Python 3.14**（`backend/.python-version` 参照、`pyproject.toml` は `>=3.13` をサポート）および [uv](https://docs.astral.sh/uv/)
+- **Node.js 22+**（または 20+）および [pnpm](https://pnpm.io/)
+
+### 方法 A: オールインワンスクリプト（Windows PowerShell）
+
+1. 初回のみバックエンド環境のセットアップとデモデータ投入を行います。
+
+   ```powershell
+   Copy-Item backend\.env.example backend\.env
+   cd backend
+   uv sync
+   uv run alembic upgrade head
+   uv run python -m app.db.seed
+   cd ..
+   ```
+
+2. バックエンド API、GitLab 同期ワーカー、Vite 開発サーバーをまとめて起動します。
+
+   ```powershell
+   .\start_all.ps1
+   ```
+
+   主なフラグ: `-Install`（`uv sync` と `pnpm install` を実行）、`-Migrate`（`alembic upgrade head` を実行）、`-NoReload`、`-Open`、`-BackendHost`、`-BackendPort`、`-FrontendHost`、`-FrontendPort`。`Ctrl+C` で 3 つのプロセスツリーを安全に停止できます。
+
+### 方法 B: 各サービスを手動で起動する
+
+**バックエンド API & 同期ワーカー**（`backend/` で 2 つのターミナルを使用）:
+
+```sh
+cd backend
+cp .env.example .env
+uv sync
+uv run alembic upgrade head
+uv run python -m app.db.seed
+
+# ターミナル 1 — API サーバー (http://127.0.0.1:8000)
+uv run uvicorn app.main:app --reload --reload-dir app --port 8000
+
+# ターミナル 2 — GitLab 同期ワーカー
+uv run python -m app.worker_main
+```
+
+**フロントエンド**（`frontend/` で 3 つ目のターミナルを使用）:
+
+```sh
+cd frontend
+pnpm install
+pnpm dev
+```
+
+<http://localhost:5173> を開きます。Vite 開発サーバーは `/api/*` リクエストを `http://127.0.0.1:8000` にプロキシします。
+
+> [!NOTE]
+> `backend/.env.example` のデフォルト開発用シード認証情報は、ユーザー名 `acmeadmin`（`admin@acme.com`）、パスワード `changeme123` です。`backend/` 内で `uv run python -m app.cli --help` を実行すると、アカウントの追加やパスワードリセットを行えます。
+
+## 設定
+
+- **Docker Compose**: ルートの [`.env.example`](../../.env.example)（`.env` にコピー）
+- **ローカルバックエンド**: [`backend/.env.example`](../../backend/.env.example)（`backend/.env` にコピー、全 29 件のバックエンド設定とデフォルト値を記載）
+- **フロントエンド**: [`frontend/.env.example`](../../frontend/.env.example)（`VITE_API_BASE_URL`、デフォルトは `/api/v1`）
+
+| 変数 | デフォルト | 説明 |
+| --- | --- | --- |
+| `APP_ENV` | `development` | `development`、`test`、または `production`（Docker のデフォルトは `production`） |
+| `DATABASE_URL` | `sqlite+aiosqlite:///./data/app.db` | 非同期 SQLAlchemy 接続 URL（`sqlite+aiosqlite://` または `postgresql+asyncpg://`） |
+| `JWT_SECRET_KEY` | *(開発用プレースホルダー)* | HS256 JWT の署名シークレット — **本番環境で必須**（32 文字以上、プレースホルダー不可） |
+| `CREDENTIAL_ENCRYPTION_KEY` | `""` | GitLab トークン暗号化用 Fernet キー — **本番環境で必須** |
+| `REPORTING_TIMEZONE` | `Asia/Kuala_Lumpur` | 同期時の `report_date` 計算および `?tz=` 未指定時のフォールバック IANA タイムゾーン |
+| `EXCLUDE_MERGE_COMMITS` | `true` | `parent_count > 1` のマージコミットをレポートから除外 |
+| `UNKNOWN_AUTHOR_POLICY` | `exclude` | 未マッピング開発者コミットの扱い（`exclude` または `include_unknown`） |
+| `MAX_REPORT_DAYS` | `366` | レポートクエリで許可される最大日数 |
+| `SYNC_INTERVAL_SECONDS` | `900` | アクティブプロジェクトごとの定期同期間隔（秒） |
+| `SYNC_INITIAL_BACKFILL_DAYS` | `90` | プロジェクト初回同期時の遡及日数 |
+| `GITLAB_SYNC_ALL_REFS` | `true` | デフォルトブランチだけでなく全ブランチのコミットを同期 |
+| `GITLAB_COLLECT_BRANCH_REFS` | `true` | 各コミットが属するブランチ名を取得・保存 |
+| `VITE_API_BASE_URL` | `/api/v1` | フロントエンド API ベースパス（Docker ビルド引数 / Vite 環境変数） |
+
+## テストとコード品質
+
+### バックエンド（`backend/`）
+
+```sh
+cd backend
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy app
+```
+
+SQLite に加えて PostgreSQL でもバックエンドテストを実行する場合は、`uv run pytest` 実行前に専用のテスト用データベース URL（`postgresql+asyncpg://...`）を `TEST_POSTGRES_URL` に設定してください。
+
+### フロントエンド（`frontend/`）
+
+```sh
+cd frontend
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build
+```
+
+## プロジェクト構成
+
+```text
+developer-activity-dashboard/
+├── backend/                  # FastAPI API、ドメインサービス、Alembic マイグレーション、同期ワーカー
+│   ├── alembic/              # データベースマイグレーション履歴
+│   ├── app/
+│   │   ├── api/v1/           # バージョン付き REST エンドポイント (/api/v1)
+│   │   ├── core/             # 設定、JWT 認証、Fernet 暗号化、マスク付きログ
+│   │   ├── db/               # 非同期エンジン/セッション、ORM 登録、シードスクリプト
+│   │   ├── domains/          # analytics, auth, commits, developers, integrations, projects, sync
+│   │   ├── cli.py            # ユーザー管理用管理者 CLI
+│   │   ├── main.py           # FastAPI エントリポイント
+│   │   └── worker_main.py    # 独立した GitLab 同期ワーカーループ
+│   ├── docs/                 # バックエンド設計・スキーマ・エンドポイント資料および HTML ハンドブック
+│   └── tests/                # Pytest 非同期統合・マイグレーションテスト
+├── frontend/                 # React + TypeScript + Vite SPA
+│   ├── src/
+│   │   ├── components/       # チャート、フィルター、レイアウト、プロジェクト、レポート、Radix/shadcn UI
+│   │   ├── context/          # 認証、グローバルフィルター、テーマコンテキスト
+│   │   ├── hooks/            # TanStack Query および UI 設定永続化フック
+│   │   ├── pages/            # Dashboard, Projects, Project Groups, Developers, Commits, Integrations, Sync, Users
+│   │   ├── types/            # 共有 TypeScript API 型定義
+│   │   └── lib/              # API クライアント、日付プリセット、グループ/貢献者ヘルパー
+│   ├── docs/                 # フロントエンドアーキテクチャドキュメント
+│   └── tests/                # Vitest + Testing Library テストスイート
+├── docs/
+│   ├── media/                # デスクトッププレビュー PNG、ショーケース GIF、サンプルアバター、生成スクリプト
+│   └── readme/               # 多言語 README（README_CN.md、README_TW.md、README_JA.md、README_KO.md、README_MY.md）
+├── docker-compose.yml        # フルスタックコンテナ構成
+├── start_all.ps1             # Windows オールインワンローカル開発ランチャー
+└── .env.example              # Docker Compose 環境変数テンプレート
+```
+
+## ドキュメント
+
+- **サブプロジェクトガイド**: [`backend/README.md`](../../backend/README.md) · [`frontend/README.md`](../../frontend/README.md)
+- **バックエンド詳細**: [`how-backend-works.md`](../../backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](../../backend/docs/how-sync-worker-works.md) · [`database.md`](../../backend/docs/database.md) · [`endpoints.md`](../../backend/docs/endpoints.md)
+- **ビジュアル HTML ハンドブック**: [`backend/docs/show-me-html/`](../../backend/docs/show-me-html/)（バックエンド構成・同期ワーカー・DB スキーマ・API エンドポイント） · [`frontend/docs/show-me-html/how-frontend-works.html`](../../frontend/docs/show-me-html/how-frontend-works.html)（フロントエンド構成）
+- **フロントエンド詳細**: [`how-frontend-works.md`](../../frontend/docs/how-frontend-works.md)
+- **プレビューメディア資産**: [`docs/media/README.md`](../media/README.md)（全スクリーンショットおよびショーケース GIF の再生成手順）
+- **インタラクティブ API ドキュメント**（API 起動時）: `/scalar`（Scalar）および `/docs`（Swagger UI）
