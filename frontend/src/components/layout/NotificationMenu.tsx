@@ -144,7 +144,7 @@ export function NotificationMenu() {
                             setSelectedCommit(commit);
                             setOpen(false);
                           }}
-                          className="-mx-2 flex w-[calc(100%+1rem)] items-start gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[#f2f3ff]/70 focus:bg-[#f2f3ff]/70 focus:outline-none"
+                          className="-mx-2 flex w-[calc(100%+1rem)] items-start gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[#f2f3ff]/70 focus-visible:bg-[#f2f3ff]/70 focus:outline-none"
                         >
                           <DeveloperAvatar
                             name={authorLabel}
