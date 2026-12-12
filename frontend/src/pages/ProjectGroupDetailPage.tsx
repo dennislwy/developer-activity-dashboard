@@ -2,14 +2,17 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
+  CheckCircle2,
   ChevronRight,
   ExternalLink,
+  FileX2,
   Folder,
   FolderGit2,
   Search,
   Users,
   X,
 } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { useFilters } from "@/context/FilterContext";
 import { useChartStackBy } from "@/hooks/useChartStackBy";
 import { useDevelopers, useProjectGroups, useProjects } from "@/hooks/useCatalog";
@@ -27,8 +30,10 @@ import {
   type ProjectMetricsRow,
 } from "@/lib/projectGroups";
 import { cn, formatNumber } from "@/lib/utils";
-import type { CommitListItem } from "@/types/api";
+import type { CommitListItem, ProjectGroup } from "@/types/api";
 import { FilterBar } from "@/components/filters/FilterBar";
+import { ProjectGroupExclusionDialog } from "@/components/projects/ProjectGroupExclusionDialog";
+import { Button } from "@/components/ui/button";
 import { DeveloperAvatarStack } from "@/components/reports/DeveloperAvatarStack";
 import { KpiGrid } from "@/components/reports/KpiGrid";
 import { DailyActivityChart } from "@/components/charts/DailyActivityChart";
@@ -67,6 +72,7 @@ type GroupRepoSortColumn =
 export function ProjectGroupDetailPage() {
   const { groupKey } = useParams<{ groupKey: string }>();
   const navigate = useNavigate();
+  const { isAdmin } = useAuth();
   const { buildParams } = useFilters();
   const developersQuery = useDevelopers();
   const projectsQuery = useProjects(true);
@@ -86,6 +92,8 @@ export function ProjectGroupDetailPage() {
   const [sortBy, setSortBy] = useState<CommitSortColumn>("committed_at");
   const [sortDir, setSortDir] = useState<SortDirection>("desc");
   const [selectedCommit, setSelectedCommit] = useState<CommitListItem | null>(null);
+  const [editingGroupRules, setEditingGroupRules] = useState<ProjectGroup | null>(null);
+  const [rulesBanner, setRulesBanner] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -122,6 +130,20 @@ export function ProjectGroupDetailPage() {
     }
     return null;
   }, [groupKey, structuralTree]);
+
+  const syncedGroup = useMemo(() => {
+    if (!groupNode) {
+      return null;
+    }
+    if (groupNode.gitlabGroupId !== null) {
+      const byGlId = syncedGroups.find((g) => g.gitlab_group_id === groupNode.gitlabGroupId);
+      if (byGlId) {
+        return byGlId;
+      }
+    }
+    const lowerPath = groupNode.fullPath.toLowerCase();
+    return syncedGroups.find((g) => g.full_path.toLowerCase() === lowerPath) ?? null;
+  }, [groupNode, syncedGroups]);
 
   const breadcrumbs = useMemo(
     () =>
@@ -505,6 +527,16 @@ export function ProjectGroupDetailPage() {
                 {groupNode.trackedRepoCount === 1 ? "repository" : "repositories"}
               </span>
             )}
+            {syncedGroup &&
+              syncedGroup.file_exclusion_mode &&
+              syncedGroup.file_exclusion_mode !== "inherit" && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#f2f3ff] px-2.5 py-0.5 text-xs font-semibold text-[#4d15c9]">
+                  <FileX2 className="h-3 w-3" aria-hidden="true" />
+                  {syncedGroup.file_exclusion_mode === "extend"
+                    ? `Extends exclusion rules (${(syncedGroup.file_exclusion_patterns ?? []).length})`
+                    : `Overrides exclusion rules (${(syncedGroup.file_exclusion_patterns ?? []).length})`}
+                </span>
+              )}
           </div>
 
           {groupNode && (
@@ -525,17 +557,53 @@ export function ProjectGroupDetailPage() {
           )}
         </div>
 
-        <ExportCsvButton
-          params={{
-            from: filterParams.from,
-            to: filterParams.to,
-            developer_ids: filterParams.developer_ids,
-            project_ids: filterParams.project_ids,
-            q: debouncedQuery || undefined,
-          }}
-          fallbackFilename={`${groupNode?.name ?? "group"}-commits.csv`}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          {isAdmin && syncedGroup && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setRulesBanner(null);
+                setEditingGroupRules(syncedGroup);
+              }}
+              className="h-9 gap-1.5 text-xs"
+            >
+              <FileX2 className="h-3.5 w-3.5" aria-hidden="true" />
+              File exclusion rules
+            </Button>
+          )}
+          <ExportCsvButton
+            params={{
+              from: filterParams.from,
+              to: filterParams.to,
+              developer_ids: filterParams.developer_ids,
+              project_ids: filterParams.project_ids,
+              q: debouncedQuery || undefined,
+            }}
+            fallbackFilename={`${groupNode?.name ?? "group"}-commits.csv`}
+          />
+        </div>
       </div>
+
+      {rulesBanner && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2.5 rounded-xl border border-[#b6e4cf] bg-[#e6f5ee] px-4 py-3 text-xs text-[#0e6746]"
+        >
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{rulesBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRulesBanner(null)}
+            className="text-xs font-semibold hover:underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <FilterBar
         developers={developers}
@@ -908,6 +976,17 @@ export function ProjectGroupDetailPage() {
         projectId={selectedCommit?.project_id ?? null}
         sha={selectedCommit?.sha ?? null}
         onClose={() => setSelectedCommit(null)}
+      />
+
+      <ProjectGroupExclusionDialog
+        group={editingGroupRules}
+        repositoryCount={groupNode?.trackedRepoCount ?? 0}
+        onClose={() => setEditingGroupRules(null)}
+        onSaved={(updated) => {
+          setRulesBanner(
+            `Saved file exclusion rules for ${updated.name} — recalculated ${formatNumber(updated.recalculated_commits)} indexed ${updated.recalculated_commits === 1 ? "commit" : "commits"} across ${formatNumber(updated.affected_projects)} ${updated.affected_projects === 1 ? "repository" : "repositories"} (${formatNumber(updated.updated_commits)} updated).`,
+          );
+        }}
       />
     </div>
   );

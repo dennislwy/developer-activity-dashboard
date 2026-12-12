@@ -194,15 +194,26 @@ class SyncService:
 
             client = self._integration_service.build_client_for_connection(connection)
             # Best-effort refresh of GitLab-owned metadata so moved/renamed repos stay current.
+            project_moved = False
             try:
                 remote_meta = await client.get_project(project.gitlab_project_id)
                 if remote_meta is not None:
-                    self._integration_service.apply_remote_project_metadata(project, remote_meta)
+                    _, project_moved = self._integration_service.apply_remote_project_metadata(
+                        project, remote_meta
+                    )
             except Exception as meta_exc:
                 logger.warning(
                     "Project metadata refresh skipped for GitLab project %d: %s",
                     project.gitlab_project_id,
                     redact_secrets(str(meta_exc)),
+                )
+
+            exclusion_service = FileExclusionService(self._session)
+            if project_moved:
+                await self._session.flush()
+                await exclusion_service.recalculate_commits(
+                    project_id=project.id,
+                    commit_transaction=False,
                 )
 
             commits = await client.list_commits(
@@ -214,7 +225,6 @@ class SyncService:
             )
 
             email_map = await self._dev_repo.get_email_map()
-            exclusion_service = FileExclusionService(self._session)
             project_matcher = await exclusion_service.build_matcher_for_project(project)
             indexed_shas = await self._repo.list_indexed_commit_shas(
                 project.id, [c.sha for c in commits]

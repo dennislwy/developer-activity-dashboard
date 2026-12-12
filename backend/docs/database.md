@@ -1,6 +1,6 @@
 # Backend Database Schema Reference
 
-Portable relational schema shared by **SQLite (`aiosqlite`)** and **PostgreSQL (`asyncpg`)** through SQLAlchemy 2.0 ORM models and Alembic migrations (`backend/alembic/versions/0001_initial_schema.py` through `0005_commit_files_and_ignore_rules.py`).
+Portable relational schema shared by **SQLite (`aiosqlite`)** and **PostgreSQL (`asyncpg`)** through SQLAlchemy 2.0 ORM models and Alembic migrations (`backend/alembic/versions/0001_initial_schema.py` through `0006_group_file_exclusions.py`).
 
 ## Conventions & Portability
 
@@ -94,6 +94,9 @@ Cached GitLab groups and nested subgroups synced from each integration connectio
 | `full_path` | `TEXT` | No | Indexed | Full slash-delimited namespace path (for example, `gsftech/cloud/ecacentral`). |
 | `description` | `TEXT` | Yes | `NULL` | Optional GitLab group description. |
 | `web_url` | `TEXT` | No | `""` | Browser URL to the group on GitLab. |
+| `file_exclusion_mode` | `TEXT` | No | `"inherit"` | Per-group cascade mode (`"inherit"`, `"extend"`, or `"override"`) evaluated top-down from Global → parent group(s) → subgroup → project. |
+| `file_exclusion_patterns_json` | `TEXT` | Yes | `NULL` | JSON array of group-specific glob patterns used in `"extend"` or `"override"` mode. |
+| `exclude_gitlab_generated_override` | `BOOLEAN` | Yes | `NULL` | Optional per-group override for GitLab `generated_file` exclusion (`NULL` inherits parent policy). |
 | `created_at` | `UTCDateTime` | No | `utc_now` | Creation timestamp (UTC). |
 | `updated_at` | `UTCDateTime` | No | `utc_now` (on update) | Last metadata sync timestamp (UTC). |
 

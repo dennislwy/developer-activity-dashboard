@@ -34,6 +34,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --primary: #7c5cff;
   --primary-container: #6b47f5;
   --primary-fixed: #2b2254;

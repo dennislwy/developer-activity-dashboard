@@ -27,6 +27,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - `start_all.ps1` launcher and PowerShell scripts to start the API and sync worker.
 - Backend and frontend documentation, including the API endpoints and database schema references.
 - MIT `LICENSE` file and README badges.
+- Per-file commit indexing with configurable file exclusion rules (glob patterns, with inherit, extend and override modes per project). Excluded files, such as lockfiles, migrations, generated code and build folders, do not count in line totals. Includes the `/api/v1/settings/file-exclusions` endpoints and a local recalculation action that needs no GitLab call.
+- File exclusion defaults now cover more generated files and `.gitignore`-style folder exclusions.
+- File exclusion rules card on the Sync page and per-file detail in the commit detail modal.
+- Developer avatars: upload an image or import one from GitLab.
+- Last login tracking for system users, shown on the System Users page.
+- "Stack by developer or repository" toggle on the Dashboard and Group Detail charts. The choice is saved in the browser.
+- Full-width, multi-column Repository breakdown on the Dashboard, with an avatar stack of active developers.
+- Multilingual README translations (简体中文, 繁體中文, 日本語, 한국어, Malay) under `docs/readme/`.
+- Preview screenshots, a showcase GIF and a generator script in `docs/media/`.
 
 ### Changed
 
@@ -37,11 +46,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - `start_all.ps1` binds the frontend to `0.0.0.0` by default and cleans up reliably on reload.
 - The default SQLite database path is now `data/app.db`.
 - Developers page uses the admin developer list (active and inactive) with a "show inactive" toggle.
+- Group Detail and Developer Detail pages use the same layout as the Dashboard.
+- Daily activity charts switch to monthly buckets automatically when the date range is long.
+- Unmapped authors panel is collapsed by default, and developer cards with zero commits are hidden.
+- The Integrations page shows the official GitLab logo.
+- Backend and frontend READMEs and docs now match the code.
 
 ### Removed
 
 - Obsolete login page screenshot and the old handoff and prototype documents from `docs/`.
 
+### Security
+
+- In production (`APP_ENV=production`), the API now refuses to start, and token signing fails, if `JWT_SECRET_KEY` is empty, is the development placeholder or has fewer than 32 characters.
+
 ### Fixed
 
+- Notification menu items show the focus highlight only for keyboard focus (`focus-visible`).
+- Actions column on the Sync page stays inside the table bounds.
 - GitLab sync stored only the newest 100 commits per project. It now lists branches first, pages through each branch and de-duplicates commit SHAs. `GITLAB_SYNC_ALL_REFS=false` still syncs only the default branch.

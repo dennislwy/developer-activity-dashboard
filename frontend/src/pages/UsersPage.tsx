@@ -36,6 +36,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 
 type RoleFilter = "all" | "admin" | "viewer" | "disabled";
@@ -559,16 +560,16 @@ export function UsersPage() {
                 <label htmlFor="user-role" className="block text-xs font-medium text-[#191c21]">
                   Role
                 </label>
-                <select
+                <Select
                   id="user-role"
                   value={role}
                   disabled={editingSelf}
                   onChange={(e) => setRole(e.target.value as "admin" | "viewer")}
-                  className="h-10 w-full rounded-lg border border-[#d6d7e4] bg-white px-3 text-sm text-[#191c21] focus:border-[#4d15c9] focus:outline-none disabled:bg-[#f8f8fd] disabled:text-[#777886]"
+                  className="h-10 text-sm"
                 >
                   <option value="admin">Admin</option>
                   <option value="viewer">Viewer</option>
-                </select>
+                </Select>
               </div>
 
               <div className="flex items-end pb-2">

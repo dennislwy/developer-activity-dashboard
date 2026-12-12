@@ -54,6 +54,7 @@ import {
 } from "@/components/projects/ProjectLifecycleDialogs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 
 type ProjectSortColumn =
@@ -1193,11 +1194,12 @@ export function ProjectsPage() {
                 </button>
               </div>
 
-              <select
+              <Select
                 aria-label="Filter by group"
+                containerClassName="max-w-[240px]"
                 value={selectedGroupKey ?? ""}
                 onChange={(e) => setSelectedGroupKey(e.target.value || null)}
-                className="h-9 max-w-[240px] rounded-lg border border-[#d6d7e4] bg-white px-2.5 text-xs font-medium text-[#191c21] focus:border-[#4d15c9] focus:outline-none"
+                className="font-medium"
               >
                 <option value="">All groups ({groupTree.distinctGroupCount})</option>
                 {flatGroupOptions.map((opt) => (
@@ -1205,7 +1207,7 @@ export function ProjectsPage() {
                     {`${"— ".repeat(Math.max(0, opt.depth))}${opt.name} (${opt.trackedRepoCount})`}
                   </option>
                 ))}
-              </select>
+              </Select>
 
               {effectiveViewMode === "grouped" && allTreeGroupKeys.length > 0 && (
                 <Button

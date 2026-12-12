@@ -25,6 +25,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
@@ -253,18 +254,19 @@ export function CommitDetailModal({ projectId, sha, onClose }: CommitDetailModal
                       </div>
                       {isAdmin && mappingOpen && (
                         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                          <select
+                          <Select
                             aria-label="Select developer for author mapping"
                             value={selectedDevId || activeDevelopers[0]?.id || ""}
                             onChange={(e) => setSelectedDevId(e.target.value)}
-                            className="h-7 rounded-md border border-[#d6d7e4] bg-white px-2 text-xs text-[#191c21] focus:border-[#4d15c9] focus:outline-none"
+                            className="h-7 rounded-md pr-7 pl-2"
+                            chevronClassName="right-2 h-3.5 w-3.5"
                           >
                             {activeDevelopers.map((dev) => (
                               <option key={dev.id} value={dev.id}>
                                 {dev.display_name}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                           <Button
                             type="button"
                             size="sm"

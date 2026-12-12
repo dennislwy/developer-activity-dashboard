@@ -108,7 +108,8 @@ GitLab access tokens are **write-only**, encrypted at rest with Fernet, and neve
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/projects` | User | List active tracked projects (`?include_inactive=true` for all) with `gitlab_group_id`, `repository_path`, `web_url`, `archived`, `marked_for_deletion`, file-exclusion overrides (`file_exclusion_mode`, `file_exclusion_patterns`, `exclude_gitlab_generated_override`), and chart colour. |
-| `GET` | `/api/v1/projects/groups` | User | List synced GitLab groups and subgroups ordered by `full_path` for hierarchical project views and filters. |
+| `GET` | `/api/v1/projects/groups` | User | List synced GitLab groups and subgroups ordered by `full_path` with per-group file-exclusion overrides (`file_exclusion_mode`, `file_exclusion_patterns`, `exclude_gitlab_generated_override`). |
+| `PATCH` | `/api/v1/projects/groups/{group_id}` | Admin | Update per-group file-exclusion rules (`file_exclusion_mode`: `inherit`\|`extend`\|`override`, `file_exclusion_patterns`, `exclude_gitlab_generated_override`) and immediately recalculate indexed commits across all descendant repositories and subgroups locally. |
 | `POST` | `/api/v1/projects` | Admin | Register a GitLab repository under an existing integration connection and initialize its sync state. Returns `201`. |
 | `PATCH` | `/api/v1/projects/{project_id}` | Admin | Update tracked project metadata (`name`, `description`, `default_branch`, `color`, `is_active`) or per-project file-exclusion overrides (`file_exclusion_mode`, `file_exclusion_patterns`, `exclude_gitlab_generated_override`). Changing file-exclusion settings automatically recalculates that project's indexed commits locally. |
 | `DELETE` | `/api/v1/projects/{project_id}` | Admin | Delete a tracked project and cascade-delete its ingested commits and sync history. Returns `204`. |

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 
 from sqlalchemy import func, select
@@ -13,11 +14,12 @@ from app.core.exceptions import NotFoundError, ValidationAppError
 from app.db.base import dialect_upsert, utc_now
 from app.domains.commits.file_exclusions import (
     DEFAULT_FILE_EXCLUSION_PATTERNS,
+    FileExclusionLayer,
     FileExclusionMatcher,
     compute_effective_commit_stats,
     normalize_patterns,
     parse_patterns_json,
-    resolve_effective_matcher,
+    resolve_effective_matcher_chain,
     serialize_patterns_json,
 )
 from app.domains.commits.models import Commit, FileExclusionConfig
@@ -27,7 +29,7 @@ from app.domains.commits.schemas import (
     FileExclusionSettingsUpdateRequest,
     FileExclusionSettingsUpdateResponse,
 )
-from app.domains.projects.models import Project
+from app.domains.projects.models import GitLabGroup, Project
 
 _GLOBAL_CONFIG_ID = "global"
 _MAX_PATTERN_COUNT = 300
@@ -49,8 +51,71 @@ def validate_exclusion_patterns(patterns: list[str]) -> list[str]:
     return cleaned
 
 
+def _extract_namespace_path(repository_path: str) -> str:
+    """Return the slash-delimited namespace prefix before the repository slug."""
+    cleaned = repository_path.strip().strip("/")
+    last_slash = cleaned.rfind("/")
+    if last_slash <= 0:
+        return ""
+    return cleaned[:last_slash].lower()
+
+
+def _resolve_ancestor_groups_for_project(
+    project: Project,
+    groups_by_gl_id: dict[int, GitLabGroup],
+    groups_by_path: dict[str, GitLabGroup],
+) -> list[GitLabGroup]:
+    """Return the project's ancestor GitLab groups ordered top-down (root -> immediate)."""
+    immediate: GitLabGroup | None = None
+    if project.gitlab_group_id is not None:
+        immediate = groups_by_gl_id.get(project.gitlab_group_id)
+    if immediate is None:
+        ns_path = _extract_namespace_path(project.repository_path)
+        if ns_path:
+            immediate = groups_by_path.get(ns_path)
+    if immediate is None:
+        return []
+
+    chain_bottom_up: list[GitLabGroup] = []
+    visited: set[int] = set()
+    current: GitLabGroup | None = immediate
+    while current is not None and current.gitlab_group_id not in visited:
+        visited.add(current.gitlab_group_id)
+        chain_bottom_up.append(current)
+        parent_id = current.parent_gitlab_group_id
+        current = groups_by_gl_id.get(parent_id) if parent_id is not None else None
+
+    chain_bottom_up.reverse()
+    return chain_bottom_up
+
+
+def _build_layers_for_project(
+    project: Project,
+    groups_by_gl_id: dict[int, GitLabGroup],
+    groups_by_path: dict[str, GitLabGroup],
+) -> list[FileExclusionLayer]:
+    """Construct top-down Group(s) -> Project FileExclusionLayer chain for a project."""
+    ancestors = _resolve_ancestor_groups_for_project(project, groups_by_gl_id, groups_by_path)
+    layers: list[FileExclusionLayer] = [
+        FileExclusionLayer(
+            mode=group.file_exclusion_mode,
+            patterns=parse_patterns_json(group.file_exclusion_patterns_json),
+            exclude_gitlab_generated_override=group.exclude_gitlab_generated_override,
+        )
+        for group in ancestors
+    ]
+    layers.append(
+        FileExclusionLayer(
+            mode=project.file_exclusion_mode,
+            patterns=parse_patterns_json(project.file_exclusion_patterns_json),
+            exclude_gitlab_generated_override=project.exclude_gitlab_generated_override,
+        )
+    )
+    return layers
+
+
 class FileExclusionService:
-    """Manages global file exclusion rules and local commit metric recalculation."""
+    """Manages global/group/project file exclusion rules and local commit metric recalculation."""
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
@@ -69,16 +134,69 @@ class FileExclusionService:
             row.updated_at,
         )
 
+    async def _load_groups_index(
+        self,
+        connection_ids: Sequence[uuid.UUID],
+    ) -> dict[uuid.UUID, tuple[dict[int, GitLabGroup], dict[str, GitLabGroup]]]:
+        """Load GitLabGroup lookup maps keyed by connection_id."""
+        unique_ids = list(set(connection_ids))
+        if not unique_ids:
+            return {}
+        stmt = select(GitLabGroup).where(GitLabGroup.connection_id.in_(unique_ids))
+        groups = list((await self._session.execute(stmt)).scalars().all())
+        by_conn: dict[uuid.UUID, tuple[dict[int, GitLabGroup], dict[str, GitLabGroup]]] = {}
+        for group in groups:
+            gl_map, path_map = by_conn.setdefault(group.connection_id, ({}, {}))
+            gl_map[group.gitlab_group_id] = group
+            path_map[group.full_path.strip().lower()] = group
+        return by_conn
+
+    async def find_descendant_project_ids(self, group: GitLabGroup) -> list[uuid.UUID]:
+        """Return UUIDs of all tracked projects in ``group`` or any nested subgroup under it."""
+        group_stmt = select(GitLabGroup).where(GitLabGroup.connection_id == group.connection_id)
+        conn_groups = list((await self._session.execute(group_stmt)).scalars().all())
+
+        children_by_parent: dict[int, list[int]] = {}
+        for item in conn_groups:
+            if item.parent_gitlab_group_id is not None:
+                children_by_parent.setdefault(item.parent_gitlab_group_id, []).append(
+                    item.gitlab_group_id
+                )
+
+        descendant_gl_ids: set[int] = set()
+        queue = [group.gitlab_group_id]
+        while queue:
+            current_gl_id = queue.pop()
+            if current_gl_id in descendant_gl_ids:
+                continue
+            descendant_gl_ids.add(current_gl_id)
+            queue.extend(children_by_parent.get(current_gl_id, ()))
+
+        group_path = group.full_path.strip().lower()
+        group_path_prefix = f"{group_path}/"
+
+        proj_stmt = select(Project).where(Project.connection_id == group.connection_id)
+        conn_projects = list((await self._session.execute(proj_stmt)).scalars().all())
+        matched_ids: list[uuid.UUID] = []
+        for project in conn_projects:
+            if project.gitlab_group_id in descendant_gl_ids:
+                matched_ids.append(project.id)
+                continue
+            ns_path = _extract_namespace_path(project.repository_path)
+            if ns_path == group_path or ns_path.startswith(group_path_prefix):
+                matched_ids.append(project.id)
+        return matched_ids
+
     async def build_matcher_for_project(self, project: Project) -> FileExclusionMatcher:
-        """Build the effective FileExclusionMatcher combining global rules and project overrides."""
+        """Build effective FileExclusionMatcher across Global -> Group(s) -> Project."""
         global_patterns, global_exclude_generated, _ = await self.get_global_config()
-        project_patterns = parse_patterns_json(project.file_exclusion_patterns_json)
-        return resolve_effective_matcher(
+        groups_index = await self._load_groups_index([project.connection_id])
+        gl_map, path_map = groups_index.get(project.connection_id, ({}, {}))
+        layers = _build_layers_for_project(project, gl_map, path_map)
+        return resolve_effective_matcher_chain(
             global_patterns=global_patterns,
             global_exclude_generated=global_exclude_generated,
-            project_mode=project.file_exclusion_mode,
-            project_patterns=project_patterns,
-            project_exclude_generated_override=project.exclude_gitlab_generated_override,
+            layers=layers,
         )
 
     async def _count_index_coverage(self) -> tuple[int, int]:
@@ -157,6 +275,7 @@ class FileExclusionService:
         self,
         *,
         project_id: uuid.UUID | None = None,
+        project_ids: Sequence[uuid.UUID] | None = None,
         commit_transaction: bool = True,
     ) -> tuple[int, int]:
         """Re-evaluate commit_files.is_excluded and commits.additions/deletions locally."""
@@ -165,22 +284,27 @@ class FileExclusionService:
         proj_stmt = select(Project)
         if project_id is not None:
             proj_stmt = proj_stmt.where(Project.id == project_id)
+        elif project_ids is not None:
+            if not project_ids:
+                return 0, 0
+            proj_stmt = proj_stmt.where(Project.id.in_(list(project_ids)))
         projects = list((await self._session.execute(proj_stmt)).scalars().all())
         if project_id is not None and not projects:
             raise NotFoundError(f"Project {project_id} not found")
+
+        groups_index = await self._load_groups_index([p.connection_id for p in projects])
 
         recalculated = 0
         updated = 0
         now = utc_now()
 
         for project in projects:
-            project_patterns = parse_patterns_json(project.file_exclusion_patterns_json)
-            matcher = resolve_effective_matcher(
+            gl_map, path_map = groups_index.get(project.connection_id, ({}, {}))
+            layers = _build_layers_for_project(project, gl_map, path_map)
+            matcher = resolve_effective_matcher_chain(
                 global_patterns=global_patterns,
                 global_exclude_generated=global_exclude_generated,
-                project_mode=project.file_exclusion_mode,
-                project_patterns=project_patterns,
-                project_exclude_generated_override=project.exclude_gitlab_generated_override,
+                layers=layers,
             )
 
             id_stmt = (

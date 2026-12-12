@@ -58,6 +58,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const PROJECT_COLOR_PALETTE = [
@@ -1146,18 +1147,18 @@ export function IntegrationsPage() {
                       >
                         Connection
                       </label>
-                      <select
+                      <Select
                         id="gl-groups-conn"
                         value={selectedConnectionId ?? ""}
                         onChange={(e) => setSelectedConnectionId(e.target.value)}
-                        className="h-10 w-full rounded-lg border border-[#d6d7e4] bg-white px-3 text-sm text-[#191c21] focus:border-[#4d15c9] focus:outline-none"
+                        className="h-10 text-sm"
                       >
                         {connections.map((conn) => (
                           <option key={conn.id} value={conn.id}>
                             {conn.name} ({conn.base_url})
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </div>
 
                     <div className="min-w-[220px] flex-1">
@@ -1284,18 +1285,18 @@ export function IntegrationsPage() {
                       >
                         Connection
                       </label>
-                      <select
+                      <Select
                         id="gl-discover-conn"
                         value={selectedConnectionId ?? ""}
                         onChange={(e) => setSelectedConnectionId(e.target.value)}
-                        className="h-10 w-full rounded-lg border border-[#d6d7e4] bg-white px-3 text-sm text-[#191c21] focus:border-[#4d15c9] focus:outline-none"
+                        className="h-10 text-sm"
                       >
                         {connections.map((conn) => (
                           <option key={conn.id} value={conn.id}>
                             {conn.name} ({conn.base_url})
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </div>
 
                     <div className="min-w-[220px] flex-1">

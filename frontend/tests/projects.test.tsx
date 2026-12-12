@@ -1104,4 +1104,151 @@ describe("ProjectsPage lifecycle controls", () => {
     });
     secondDetailRender.unmount();
   });
+
+  it("allows admins to configure file exclusion rules on ProjectGroupDetailPage", async () => {
+    const user = userEvent.setup();
+    storeToken("admin-jwt", true);
+
+    const groupPatchPayloads: unknown[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const method = init?.method ?? "GET";
+
+      if (url.endsWith("/me")) {
+        return mockJson({
+          id: "admin-1",
+          email: "admin@acme.com",
+          username: "admin",
+          display_name: "Admin User",
+          role: "admin",
+          is_active: true,
+        });
+      }
+      if (url.includes("/developers")) {
+        return mockJson({ items: [] });
+      }
+      if (url.includes("/projects/groups/grp-30") && method === "PATCH") {
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        groupPatchPayloads.push(body);
+        return mockJson({
+          id: "grp-30",
+          connection_id: "conn-1",
+          gitlab_group_id: 30,
+          parent_gitlab_group_id: 10,
+          name: "Unified Security Platform",
+          path: "unified-security-platform",
+          full_path: "gsftech/unified-security-platform",
+          description: null,
+          web_url: "https://gitlab.example.com/gsftech/unified-security-platform",
+          file_exclusion_mode: body.file_exclusion_mode,
+          file_exclusion_patterns: body.file_exclusion_patterns,
+          exclude_gitlab_generated_override: body.exclude_gitlab_generated_override,
+          affected_projects: 2,
+          recalculated_commits: 45,
+          updated_commits: 6,
+        });
+      }
+      if (url.includes("/projects/groups")) {
+        return mockJson({
+          items: [
+            {
+              id: "grp-30",
+              connection_id: "conn-1",
+              gitlab_group_id: 30,
+              parent_gitlab_group_id: 10,
+              name: "Unified Security Platform",
+              path: "unified-security-platform",
+              full_path: "gsftech/unified-security-platform",
+              description: null,
+              web_url: "https://gitlab.example.com/gsftech/unified-security-platform",
+              file_exclusion_mode: "inherit",
+              file_exclusion_patterns: [],
+              exclude_gitlab_generated_override: null,
+            },
+          ],
+        });
+      }
+      if (url.includes("/projects")) {
+        return mockJson({
+          items: [
+            {
+              id: "p-1",
+              connection_id: "conn-1",
+              gitlab_project_id: 301,
+              gitlab_group_id: 30,
+              name: "Gsf.Usp.Auth",
+              repository_path: "gsftech/unified-security-platform/Gsf.Usp.Auth",
+              description: null,
+              web_url: "https://gitlab.example.com/gsftech/unified-security-platform/Gsf.Usp.Auth",
+              default_branch: "main",
+              color: "#4d15c9",
+              is_active: true,
+              created_at: "2026-11-01T00:00:00Z",
+              updated_at: "2026-11-01T00:00:00Z",
+            },
+          ],
+        });
+      }
+      if (url.includes("/analytics/summary")) {
+        return mockJson({
+          from: "2026-12-01",
+          to: "2026-12-10",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: 0,
+            removed: 0,
+            total_lines: 0,
+            commits: 0,
+            active_projects: 0,
+            active_developers: 0,
+          },
+          developers: [],
+          projects: [],
+          data_as_of: null,
+        });
+      }
+      if (url.includes("/analytics/daily")) {
+        return mockJson({ stack_by: "developer", timezone: "Asia/Kuala_Lumpur", days: [] });
+      }
+      if (url.includes("/analytics/time-distribution")) {
+        return mockJson({
+          stack_by: "developer",
+          timezone: "Asia/Kuala_Lumpur",
+          weekdays: [],
+          hours: [],
+        });
+      }
+      if (url.includes("/analytics/breakdown")) {
+        return mockJson({ items: [] });
+      }
+      if (url.includes("/commits")) {
+        return mockJson({ items: [], page: 1, page_size: 12, total: 0 });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/projects/groups/g-30");
+
+    const rulesButton = await screen.findByRole("button", { name: /File exclusion rules/i });
+    await user.click(rulesButton);
+
+    const dialog = await screen.findByRole("dialog");
+    await user.selectOptions(within(dialog).getByLabelText(/Inheritance mode/i), "extend");
+    await user.type(within(dialog).getByLabelText(/Additional group glob patterns/i), "CustomGen/");
+    await user.click(within(dialog).getByRole("button", { name: /Save & recalculate/i }));
+
+    await waitFor(() => {
+      expect(groupPatchPayloads).toEqual([
+        {
+          file_exclusion_mode: "extend",
+          file_exclusion_patterns: ["CustomGen/"],
+          exclude_gitlab_generated_override: null,
+        },
+      ]);
+    });
+    expect(
+      await screen.findByText(/recalculated 45 indexed commits across 2 repositories \(6 updated\)/i),
+    ).toBeInTheDocument();
+  });
 });

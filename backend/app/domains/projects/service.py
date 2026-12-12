@@ -17,6 +17,8 @@ from app.domains.projects.schemas import (
     ProjectCreateRequest,
     ProjectGroupListResponse,
     ProjectGroupResponse,
+    ProjectGroupUpdateRequest,
+    ProjectGroupUpdateResponse,
     ProjectListResponse,
     ProjectResponse,
     ProjectUpdateRequest,
@@ -42,6 +44,54 @@ class ProjectService:
         groups = await self._repo.list_groups()
         return ProjectGroupListResponse(
             items=[ProjectGroupResponse.model_validate(group) for group in groups]
+        )
+
+    async def update_group(
+        self,
+        group_id: uuid.UUID,
+        payload: ProjectGroupUpdateRequest,
+    ) -> ProjectGroupUpdateResponse:
+        """Update per-group file exclusion rules and recalculate descendant projects locally."""
+        group = await self._repo.get_group_by_id(group_id)
+        if group is None:
+            raise NotFoundError(f"Project group {group_id} not found")
+
+        exclusions_changed = False
+        if payload.file_exclusion_mode is not None:
+            if group.file_exclusion_mode != payload.file_exclusion_mode:
+                exclusions_changed = True
+            group.file_exclusion_mode = payload.file_exclusion_mode
+        if payload.file_exclusion_patterns is not None:
+            cleaned_patterns = validate_exclusion_patterns(payload.file_exclusion_patterns)
+            serialized = serialize_patterns_json(cleaned_patterns)
+            if group.file_exclusion_patterns_json != serialized:
+                exclusions_changed = True
+            group.file_exclusion_patterns_json = serialized
+        if "exclude_gitlab_generated_override" in payload.model_fields_set:
+            if group.exclude_gitlab_generated_override != payload.exclude_gitlab_generated_override:
+                exclusions_changed = True
+            group.exclude_gitlab_generated_override = payload.exclude_gitlab_generated_override
+
+        await self._session.flush()
+        exclusion_service = FileExclusionService(self._session)
+        affected_project_ids = await exclusion_service.find_descendant_project_ids(group)
+
+        recalculated_commits = 0
+        updated_commits = 0
+        if exclusions_changed and affected_project_ids:
+            recalculated_commits, updated_commits = await exclusion_service.recalculate_commits(
+                project_ids=affected_project_ids,
+                commit_transaction=False,
+            )
+
+        await self._session.commit()
+        await self._session.refresh(group)
+        base = ProjectGroupResponse.model_validate(group)
+        return ProjectGroupUpdateResponse(
+            **base.model_dump(),
+            affected_projects=len(affected_project_ids),
+            recalculated_commits=recalculated_commits,
+            updated_commits=updated_commits,
         )
 
     async def create_project(self, payload: ProjectCreateRequest) -> ProjectResponse:

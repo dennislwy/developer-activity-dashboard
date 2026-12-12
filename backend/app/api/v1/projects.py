@@ -9,6 +9,8 @@ from app.api.deps import CurrentAdmin, CurrentUser, DbSession
 from app.domains.projects.schemas import (
     ProjectCreateRequest,
     ProjectGroupListResponse,
+    ProjectGroupUpdateRequest,
+    ProjectGroupUpdateResponse,
     ProjectListResponse,
     ProjectResponse,
     ProjectUpdateRequest,
@@ -37,6 +39,18 @@ async def list_project_groups(
     """Return synced GitLab groups and subgroups for hierarchical project views."""
     service = ProjectService(session)
     return await service.list_groups()
+
+
+@router.patch("/groups/{group_id}", response_model=ProjectGroupUpdateResponse)
+async def update_project_group(
+    group_id: uuid.UUID,
+    payload: ProjectGroupUpdateRequest,
+    session: DbSession,
+    _admin: CurrentAdmin,
+) -> ProjectGroupUpdateResponse:
+    """Update per-group file exclusion rules and recalculate descendant projects locally."""
+    service = ProjectService(session)
+    return await service.update_group(group_id, payload)
 
 
 @router.post("", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)

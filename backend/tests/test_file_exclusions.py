@@ -1,5 +1,7 @@
 """Tests for glob file exclusions, diff parsing, sync indexing, recalculation, and APIs."""
 
+from datetime import UTC, date, datetime
+
 import httpx
 from httpx import AsyncClient
 from sqlalchemy import select
@@ -13,11 +15,12 @@ from app.domains.commits.file_exclusions import (
     FileExclusionMatcher,
     parse_unified_diff_counts,
 )
-from app.domains.commits.models import Commit
+from app.domains.commits.models import Commit, CommitFile
 from app.domains.developers.schemas import DeveloperCreateRequest
 from app.domains.developers.service import DeveloperService
 from app.domains.integrations.gitlab.client import GitLabClient
 from app.domains.integrations.models import IntegrationConnection
+from app.domains.projects.models import GitLabGroup
 from app.domains.projects.repository import ProjectRepository
 from app.domains.sync.schemas import SyncRunCreateRequest
 from app.domains.sync.service import SyncService
@@ -443,3 +446,232 @@ async def test_sync_file_exclusions_recalculate_and_project_override_flow(
     )
     assert recalc_resp.status_code == 200
     assert recalc_resp.json()["recalculated_commits"] == 3
+
+
+async def test_group_and_subgroup_file_exclusion_cascade_and_recalculation(
+    api_client: AsyncClient,
+    seeded_users: dict[str, dict[str, str]],
+    session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+) -> None:
+    """Verify Global -> Parent Group -> Subgroup -> Project exclusion cascade and recalculation."""
+    admin_headers = seeded_users["admin"]
+    viewer_headers = seeded_users["viewer"]
+
+    async with session_factory() as session:
+        cipher = CredentialCipher(test_settings)
+        conn = IntegrationConnection(
+            provider="gitlab",
+            name="ACME GitLab",
+            base_url="https://gitlab.example.com",
+            encrypted_credential=cipher.encrypt("glpat-group-cascade"),
+            status="connected",
+            is_active=True,
+        )
+        session.add(conn)
+        await session.flush()
+
+        root_group = GitLabGroup(
+            connection_id=conn.id,
+            gitlab_group_id=100,
+            parent_gitlab_group_id=None,
+            name="GSFTech",
+            path="gsftech",
+            full_path="gsftech",
+            web_url="https://gitlab.example.com/gsftech",
+        )
+        platform_group = GitLabGroup(
+            connection_id=conn.id,
+            gitlab_group_id=200,
+            parent_gitlab_group_id=100,
+            name="Unified Security Platform",
+            path="unified-security-platform",
+            full_path="gsftech/unified-security-platform",
+            web_url="https://gitlab.example.com/gsftech/unified-security-platform",
+        )
+        other_group = GitLabGroup(
+            connection_id=conn.id,
+            gitlab_group_id=300,
+            parent_gitlab_group_id=100,
+            name="Other Products",
+            path="other",
+            full_path="gsftech/other",
+            web_url="https://gitlab.example.com/gsftech/other",
+        )
+        session.add_all([root_group, platform_group, other_group])
+        await session.flush()
+
+        proj_repo = ProjectRepository(session)
+        proj_platform = await proj_repo.create(
+            connection_id=conn.id,
+            gitlab_project_id=201,
+            gitlab_group_id=200,
+            name="Auth Backend",
+            repository_path="gsftech/unified-security-platform/auth-backend",
+            description=None,
+            web_url="https://gitlab.example.com/gsftech/unified-security-platform/auth-backend",
+            default_branch="main",
+            color="#603fe1",
+            is_active=True,
+        )
+        proj_other = await proj_repo.create(
+            connection_id=conn.id,
+            gitlab_project_id=301,
+            gitlab_group_id=300,
+            name="Other App",
+            repository_path="gsftech/other/other-app",
+            description=None,
+            web_url="https://gitlab.example.com/gsftech/other/other-app",
+            default_branch="main",
+            color="#0e8a6d",
+            is_active=True,
+        )
+
+        now = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
+        sha_platform = "d" * 40
+        sha_other = "e" * 40
+        for proj, sha in ((proj_platform, sha_platform), (proj_other, sha_other)):
+            commit = Commit(
+                project_id=proj.id,
+                sha=sha,
+                author_name="Dennis",
+                author_email="dennis@acme.com",
+                authored_at=now,
+                committed_at=now,
+                report_date=date(2026, 12, 10),
+                title="Feature with handbook and custom generated file",
+                message="Feature with handbook and custom generated file",
+                parent_count=1,
+                additions=160,
+                deletions=0,
+                raw_additions=160,
+                raw_deletions=0,
+                files_indexed=True,
+                web_url=f"{proj.web_url}/-/commit/{sha}",
+            )
+            session.add(commit)
+            await session.flush()
+            session.add_all(
+                [
+                    CommitFile(
+                        commit_id=commit.id,
+                        file_path="src/service.py",
+                        additions=10,
+                        deletions=0,
+                        is_generated=False,
+                        is_excluded=False,
+                    ),
+                    CommitFile(
+                        commit_id=commit.id,
+                        file_path="docs/show-me-html/guide.html",
+                        additions=50,
+                        deletions=0,
+                        is_generated=False,
+                        is_excluded=False,
+                    ),
+                    CommitFile(
+                        commit_id=commit.id,
+                        file_path="src/CustomGen/client.py",
+                        additions=100,
+                        deletions=0,
+                        is_generated=False,
+                        is_excluded=False,
+                    ),
+                ]
+            )
+        await session.commit()
+        root_group_id = root_group.id
+        platform_group_id = platform_group.id
+        proj_platform_id = proj_platform.id
+        proj_other_id = proj_other.id
+
+    # Viewer cannot update group exclusion rules.
+    forbidden = await api_client.patch(
+        f"/api/v1/projects/groups/{root_group_id}",
+        headers=viewer_headers,
+        json={
+            "file_exclusion_mode": "extend",
+            "file_exclusion_patterns": ["docs/show-me-html/*.html"],
+        },
+    )
+    assert forbidden.status_code == 403
+
+    # Root group extends global rules with docs/show-me-html/*.html -> cascades to BOTH subgroups.
+    root_resp = await api_client.patch(
+        f"/api/v1/projects/groups/{root_group_id}",
+        headers=admin_headers,
+        json={
+            "file_exclusion_mode": "extend",
+            "file_exclusion_patterns": ["docs/show-me-html/*.html"],
+        },
+    )
+    assert root_resp.status_code == 200
+    root_body = root_resp.json()
+    assert root_body["file_exclusion_mode"] == "extend"
+    assert root_body["affected_projects"] == 2
+    assert root_body["recalculated_commits"] == 2
+    assert root_body["updated_commits"] == 2
+
+    p1 = (
+        await api_client.get(
+            f"/api/v1/projects/{proj_platform_id}/commits/{sha_platform}",
+            headers=viewer_headers,
+        )
+    ).json()
+    p2 = (
+        await api_client.get(
+            f"/api/v1/projects/{proj_other_id}/commits/{sha_other}",
+            headers=viewer_headers,
+        )
+    ).json()
+    assert p1["added"] == 110  # 10 + 100 (50 html excluded by root group)
+    assert p2["added"] == 110
+
+    # Subgroup extends parent group rules with CustomGen/ -> only platform project updates.
+    sub_resp = await api_client.patch(
+        f"/api/v1/projects/groups/{platform_group_id}",
+        headers=admin_headers,
+        json={
+            "file_exclusion_mode": "extend",
+            "file_exclusion_patterns": ["CustomGen/"],
+        },
+    )
+    assert sub_resp.status_code == 200
+    sub_body = sub_resp.json()
+    assert sub_body["affected_projects"] == 1
+    assert sub_body["recalculated_commits"] == 1
+    assert sub_body["updated_commits"] == 1
+
+    p1_after_sub = (
+        await api_client.get(
+            f"/api/v1/projects/{proj_platform_id}/commits/{sha_platform}",
+            headers=viewer_headers,
+        )
+    ).json()
+    p2_after_sub = (
+        await api_client.get(
+            f"/api/v1/projects/{proj_other_id}/commits/{sha_other}",
+            headers=viewer_headers,
+        )
+    ).json()
+    assert p1_after_sub["added"] == 10  # both html (root) and CustomGen/ (subgroup) excluded
+    assert p2_after_sub["added"] == 110  # unaffected sibling group
+
+    # Subgroup overrides parent rules completely with empty list -> platform project counts all 160.
+    override_resp = await api_client.patch(
+        f"/api/v1/projects/groups/{platform_group_id}",
+        headers=admin_headers,
+        json={
+            "file_exclusion_mode": "override",
+            "file_exclusion_patterns": [],
+            "exclude_gitlab_generated_override": False,
+        },
+    )
+    assert override_resp.status_code == 200
+    p1_override = (
+        await api_client.get(
+            f"/api/v1/projects/{proj_platform_id}/commits/{sha_platform}",
+            headers=viewer_headers,
+        )
+    ).json()
+    assert p1_override["added"] == 160

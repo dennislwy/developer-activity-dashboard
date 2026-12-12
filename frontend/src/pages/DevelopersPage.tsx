@@ -42,6 +42,7 @@ import {
   type StackedSeriesMeta,
 } from "@/components/charts/StackedCategoryChart";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 
 type DeveloperSortColumn =
@@ -431,7 +432,7 @@ export function DevelopersPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       {activeDevelopers.length > 0 && (
                         <>
-                          <select
+                          <Select
                             aria-label={`Assign ${author.author_email} to developer`}
                             value={selectedDevId}
                             onChange={(e) =>
@@ -440,14 +441,15 @@ export function DevelopersPage() {
                                 [author.author_email]: e.target.value,
                               }))
                             }
-                            className="h-8 rounded-lg border border-[#d6d7e4] bg-white px-2.5 text-xs text-[#191c21] focus:border-[#4d15c9] focus:outline-none"
+                            className="h-8 pr-8 pl-2.5"
+                            chevronClassName="right-2.5 h-3.5 w-3.5"
                           >
                             {activeDevelopers.map((dev) => (
                               <option key={dev.id} value={dev.id}>
                                 {dev.display_name}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                           <Button
                             type="button"
                             variant="secondary"

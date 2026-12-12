@@ -140,9 +140,9 @@ export function FileExclusionRulesCard() {
               )}
             </div>
             <p className="mt-0.5 text-xs text-[#5e5f6a]">
-              Exclude tool-generated files (migrations, lockfiles, OpenAPI specs, HTML handbooks)
-              from line-change metrics. Projects can also extend or override these rules in Edit
-              project.
+              Exclude tool-generated files (migrations, lockfiles, OpenAPI specs, build folders)
+              from line-change metrics. Project groups and individual repositories can also extend
+              or override these rules.
             </p>
           </div>
         </div>

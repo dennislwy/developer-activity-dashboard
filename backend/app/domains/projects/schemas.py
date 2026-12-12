@@ -22,6 +22,25 @@ class ProjectGroupResponse(BaseModel):
     full_path: str
     description: str | None = None
     web_url: str = ""
+    file_exclusion_mode: FileExclusionMode = "inherit"
+    file_exclusion_patterns: list[str] = Field(default_factory=list)
+    exclude_gitlab_generated_override: bool | None = None
+
+
+class ProjectGroupUpdateRequest(BaseModel):
+    """Admin payload to update per-group file exclusion rules."""
+
+    file_exclusion_mode: FileExclusionMode | None = None
+    file_exclusion_patterns: list[str] | None = Field(default=None, max_length=300)
+    exclude_gitlab_generated_override: bool | None = None
+
+
+class ProjectGroupUpdateResponse(ProjectGroupResponse):
+    """Updated project group response including local recalculation counters."""
+
+    affected_projects: int = 0
+    recalculated_commits: int = 0
+    updated_commits: int = 0
 
 
 class ProjectGroupListResponse(BaseModel):

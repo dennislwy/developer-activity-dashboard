@@ -31,6 +31,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 
 type StatusFilter = "all" | "synced" | "active" | "failed" | "pending";
@@ -456,15 +457,15 @@ export function SyncPage() {
             >
               Trigger type
             </label>
-            <select
+            <Select
               id="sync-trigger-type"
               value={triggerType}
               onChange={(e) => setTriggerType(e.target.value as "manual" | "backfill")}
-              className="h-10 w-full rounded-lg border border-[#d6d7e4] bg-white px-3 text-sm text-[#191c21] focus:border-[#4d15c9] focus:outline-none"
+              className="h-10 text-sm"
             >
               <option value="manual">Manual (incremental)</option>
               <option value="backfill">Backfill (window)</option>
-            </select>
+            </Select>
           </div>
 
           <div className="space-y-1">

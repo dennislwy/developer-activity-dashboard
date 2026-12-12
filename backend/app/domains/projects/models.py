@@ -37,6 +37,14 @@ class GitLabGroup(TimestampMixin, Base):
     full_path: Mapped[str] = mapped_column(Text(), nullable=False, index=True)
     description: Mapped[str | None] = mapped_column(Text(), nullable=True)
     web_url: Mapped[str] = mapped_column(Text(), nullable=False, default="")
+    file_exclusion_mode: Mapped[str] = mapped_column(Text(), nullable=False, default="inherit")
+    file_exclusion_patterns_json: Mapped[str | None] = mapped_column(Text(), nullable=True)
+    exclude_gitlab_generated_override: Mapped[bool | None] = mapped_column(Boolean(), nullable=True)
+
+    @property
+    def file_exclusion_patterns(self) -> list[str]:
+        """Return parsed group-specific file-exclusion glob patterns."""
+        return parse_patterns_json(self.file_exclusion_patterns_json)
 
 
 class Project(TimestampMixin, Base):

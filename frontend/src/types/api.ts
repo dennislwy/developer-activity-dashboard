@@ -158,6 +158,11 @@ export interface UnmappedAuthorListResponse {
 }
 
 /**
+ * Per-project or per-group strategy for combining parent and scoped file exclusion rules.
+ */
+export type FileExclusionMode = "inherit" | "extend" | "override";
+
+/**
  * Synced GitLab group or subgroup metadata returned by `GET /api/v1/projects/groups`.
  */
 export interface ProjectGroup {
@@ -170,6 +175,27 @@ export interface ProjectGroup {
   full_path: string;
   description: string | null;
   web_url: string;
+  file_exclusion_mode?: FileExclusionMode;
+  file_exclusion_patterns?: string[];
+  exclude_gitlab_generated_override?: boolean | null;
+}
+
+/**
+ * Payload sent to `PATCH /api/v1/projects/groups/{group_id}` to update group file exclusion rules.
+ */
+export interface ProjectGroupUpdateRequest {
+  file_exclusion_mode?: FileExclusionMode;
+  file_exclusion_patterns?: string[];
+  exclude_gitlab_generated_override?: boolean | null;
+}
+
+/**
+ * Response returned by `PATCH /api/v1/projects/groups/{group_id}`.
+ */
+export interface ProjectGroupUpdateResponse extends ProjectGroup {
+  affected_projects: number;
+  recalculated_commits: number;
+  updated_commits: number;
 }
 
 /**
@@ -178,11 +204,6 @@ export interface ProjectGroup {
 export interface ProjectGroupListResponse {
   items: ProjectGroup[];
 }
-
-/**
- * Per-project strategy for combining global and repository-specific file exclusion rules.
- */
-export type FileExclusionMode = "inherit" | "extend" | "override";
 
 /**
  * Tracked project metadata returned by `GET /api/v1/projects`.

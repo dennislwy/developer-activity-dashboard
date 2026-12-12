@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 
 const COLOR_PRESETS = [
   "#4d15c9",
@@ -301,16 +302,16 @@ export function ProjectEditDialog({ project, onClose, onSaved }: ProjectEditDial
                 Control which auto-generated files are excluded from line counts in this repository.
                 Saving recalculates indexed commits immediately.
               </p>
-              <select
+              <Select
                 id="project-exclusion-mode"
+                containerClassName="mt-1"
                 value={exclusionMode}
                 onChange={(e) => setExclusionMode(e.target.value as FileExclusionMode)}
-                className="mt-1 h-9 w-full rounded-lg border border-[#d6d7e4] bg-white px-2.5 text-xs text-[#191c21] focus:border-[#4d15c9] focus:outline-none"
               >
-                <option value="inherit">Inherit global rules</option>
-                <option value="extend">Extend global rules (global + repository patterns)</option>
-                <option value="override">Override global rules (repository patterns only)</option>
-              </select>
+                <option value="inherit">Inherit parent rules (group / global)</option>
+                <option value="extend">Extend parent rules (inherited + repository patterns)</option>
+                <option value="override">Override parent rules (repository patterns only)</option>
+              </Select>
             </div>
 
             {exclusionMode !== "inherit" && (
@@ -341,18 +342,17 @@ export function ProjectEditDialog({ project, onClose, onSaved }: ProjectEditDial
                   >
                     GitLab generated-file flag (.gitattributes)
                   </label>
-                  <select
+                  <Select
                     id="project-exclude-generated"
                     value={excludeGeneratedOverride}
                     onChange={(e) =>
                       setExcludeGeneratedOverride(e.target.value as "inherit" | "true" | "false")
                     }
-                    className="h-9 w-full rounded-lg border border-[#d6d7e4] bg-white px-2.5 text-xs text-[#191c21] focus:border-[#4d15c9] focus:outline-none"
                   >
                     <option value="inherit">Inherit global setting</option>
                     <option value="true">Always exclude GitLab generated files</option>
                     <option value="false">Do not auto-exclude GitLab generated files</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
             )}

@@ -89,6 +89,11 @@ class ProjectRepository:
         result = await self._session.execute(select(Project).where(Project.id == project_id))
         return result.scalar_one_or_none()
 
+    async def get_group_by_id(self, group_id: uuid.UUID) -> GitLabGroup | None:
+        """Fetch a synced GitLab group by primary key."""
+        result = await self._session.execute(select(GitLabGroup).where(GitLabGroup.id == group_id))
+        return result.scalar_one_or_none()
+
     async def get_by_connection_and_gitlab_id(
         self,
         connection_id: uuid.UUID,

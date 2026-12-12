@@ -222,6 +222,48 @@ class FileExclusionMatcher:
         return False
 
 
+@dataclass(frozen=True)
+class FileExclusionLayer:
+    """Single inheritance layer (group, subgroup, or project) applied over global rules."""
+
+    mode: str = "inherit"
+    patterns: Sequence[str] = ()
+    exclude_gitlab_generated_override: bool | None = None
+
+
+def resolve_effective_matcher_chain(
+    *,
+    global_patterns: Sequence[str],
+    global_exclude_generated: bool,
+    layers: Sequence[FileExclusionLayer] = (),
+) -> FileExclusionMatcher:
+    """Resolve an ordered Global -> Group(s) -> Project cascade into an effective matcher.
+
+    Each layer is evaluated top-down:
+    - ``inherit``: keeps patterns from the parent layer unchanged.
+    - ``extend``: appends the layer's patterns to the inherited patterns.
+    - ``override``: replaces inherited patterns with the layer's patterns.
+    - ``exclude_gitlab_generated_override``: when non-None, overrides the inherited flag.
+    """
+    effective_patterns: list[str] = normalize_patterns(global_patterns)
+    exclude_generated = global_exclude_generated
+
+    for layer in layers:
+        mode = layer.mode if layer.mode in VALID_FILE_EXCLUSION_MODES else "inherit"
+        if mode == "override":
+            effective_patterns = normalize_patterns(layer.patterns)
+        elif mode == "extend":
+            effective_patterns = normalize_patterns([*effective_patterns, *layer.patterns])
+
+        if layer.exclude_gitlab_generated_override is not None:
+            exclude_generated = layer.exclude_gitlab_generated_override
+
+    return FileExclusionMatcher.build(
+        effective_patterns,
+        exclude_gitlab_generated=exclude_generated,
+    )
+
+
 def resolve_effective_matcher(
     *,
     global_patterns: Sequence[str],
@@ -231,22 +273,16 @@ def resolve_effective_matcher(
     project_exclude_generated_override: bool | None = None,
 ) -> FileExclusionMatcher:
     """Combine global settings and optional per-project override into an effective matcher."""
-    mode = project_mode if project_mode in VALID_FILE_EXCLUSION_MODES else "inherit"
-    if mode == "override":
-        effective_patterns: list[str] = normalize_patterns(project_patterns)
-    elif mode == "extend":
-        effective_patterns = normalize_patterns([*global_patterns, *project_patterns])
-    else:
-        effective_patterns = normalize_patterns(global_patterns)
-
-    exclude_generated = (
-        global_exclude_generated
-        if project_exclude_generated_override is None
-        else project_exclude_generated_override
-    )
-    return FileExclusionMatcher.build(
-        effective_patterns,
-        exclude_gitlab_generated=exclude_generated,
+    return resolve_effective_matcher_chain(
+        global_patterns=global_patterns,
+        global_exclude_generated=global_exclude_generated,
+        layers=(
+            FileExclusionLayer(
+                mode=project_mode,
+                patterns=project_patterns,
+                exclude_gitlab_generated_override=project_exclude_generated_override,
+            ),
+        ),
     )
 
 

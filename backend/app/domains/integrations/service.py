@@ -13,6 +13,7 @@ from app.core.exceptions import ConflictError, NotFoundError
 from app.core.logging import redact_secrets
 from app.core.security import CredentialCipher
 from app.db.base import utc_now
+from app.domains.commits.exclusion_service import FileExclusionService
 from app.domains.integrations.gitlab.client import GitLabClient
 from app.domains.integrations.gitlab.schemas import GitLabProjectData
 from app.domains.integrations.models import IntegrationConnection
@@ -398,6 +399,7 @@ class IntegrationService:
 
         updated_count = 0
         moved_count = 0
+        moved_project_ids: list[uuid.UUID] = []
         for project in tracked_projects:
             remote = remote_by_id.get(project.gitlab_project_id)
             if remote is None:
@@ -410,6 +412,15 @@ class IntegrationService:
                 updated_count += 1
             if moved:
                 moved_count += 1
+                moved_project_ids.append(project.id)
+
+        if moved_project_ids:
+            await self._session.flush()
+            exclusion_service = FileExclusionService(self._session)
+            await exclusion_service.recalculate_commits(
+                project_ids=moved_project_ids,
+                commit_transaction=False,
+            )
 
         await self._session.commit()
         return GitLabMetadataSyncResponse(

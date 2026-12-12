@@ -25,6 +25,8 @@ import type {
   GitLabTrackGroupResponse,
   Project,
   ProjectCreateRequest,
+  ProjectGroupUpdateRequest,
+  ProjectGroupUpdateResponse,
   ProjectSyncStatusItem,
   ProjectUpdateRequest,
   ProviderCard,
@@ -347,6 +349,36 @@ export function useUpdateProject(): UseMutationResult<
       void queryClient.invalidateQueries({ queryKey: ["analytics"] });
       void queryClient.invalidateQueries({ queryKey: ["commits"] });
       void queryClient.invalidateQueries({ queryKey: ["sync"] });
+    },
+  });
+}
+
+/**
+ * Updates per-group file exclusion rules via `PATCH /api/v1/projects/groups/{group_id}`
+ * and refreshes group, analytics, and commit caches.
+ *
+ * @returns Mutation hook saving group file exclusion rules and returning recalculation counts.
+ */
+export function useUpdateProjectGroup(): UseMutationResult<
+  ProjectGroupUpdateResponse,
+  Error,
+  { groupId: string; payload: ProjectGroupUpdateRequest }
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ groupId, payload }) =>
+      apiRequest<ProjectGroupUpdateResponse>(
+        `/projects/groups/${encodeURIComponent(groupId)}`,
+        {
+          method: "PATCH",
+          body: payload,
+        },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      void queryClient.invalidateQueries({ queryKey: ["commits"] });
+      void queryClient.invalidateQueries({ queryKey: ["settings", "file-exclusions"] });
     },
   });
 }
