@@ -1,5 +1,7 @@
 # How the Sync Worker Works
 
+> Last Updated: 2026-12-12 16:07:00
+
 This document explains how the GitLab sync worker collects commits from configured GitLab instances and stores them in SQLite or PostgreSQL for the Developer Activity Dashboard.
 
 ---
@@ -202,6 +204,7 @@ sequenceDiagram
 | Table | Role in Sync Worker |
 | --- | --- |
 | `integration_connections` | Provides GitLab `base_url`, `is_active`, and encrypted access token |
+| `gitlab_groups` | Stores synced GitLab groups, parent links, and group-level file-exclusion settings |
 | `projects` | Lists active tracked repositories (`gitlab_project_id`, `default_branch`, `connection_id`) |
 | `developer_identities` | Maps normalized author emails to `developer_id` |
 | `commits` | Stores deduplicated commits keyed by `(project_id, sha)` with effective + raw line stats, `files_indexed`, and `report_date` |

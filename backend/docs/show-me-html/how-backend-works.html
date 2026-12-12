@@ -11,7 +11,7 @@
     var d = document.documentElement;
     try {
       var t = localStorage.getItem('doc-theme');
-      if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t);
+      if (t === 'light' || t === 'dark') d.dataset.theme = t;
       var s = Number(localStorage.getItem('doc-scale'));
       if (s >= 0.875 && s <= 1.5) d.style.setProperty('--scale', s);
     } catch (e) { /* storage blocked: defaults apply */ }
@@ -47,7 +47,7 @@
   color-scheme: dark;
 }
 
-/* ---------- Text size ---------- */
+/* ---------- Text size: every text size is in rem, so one root value scales the page ---------- */
 html { font-size: calc(100% * var(--scale)); -webkit-text-size-adjust: 100%; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.5 var(--font); font-synthesis: none; overflow-wrap: anywhere; }
@@ -65,6 +65,7 @@ h2:hover .h-anchor, .h-anchor:focus-visible { opacity: 1; }
 @media (hover: none) { .h-anchor { opacity: .5; } }
 .h-anchor.is-copied { opacity: 1; color: var(--ok); font-size: 0.875rem; font-weight: 700; }
 .small { font-size: 0.875rem; line-height: 1.43; }
+:lang(zh) body, body:lang(zh) { line-height: 1.75; }
 
 /* ---------- Page bar and contents ---------- */
 .doc-bar { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 88%, transparent);
@@ -82,7 +83,8 @@ h2:hover .h-anchor, .h-anchor:focus-visible { opacity: 1; }
 .doc-bar button:focus-visible, .toc a:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .doc-bar button:disabled { opacity: .4; cursor: not-allowed; }
 .ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.bar-where { flex: 1; min-width: 0; margin: 0; display: flex; align-items: baseline; gap: 8px; font: 14px/20px var(--font); white-space: nowrap; }
+.bar-where { flex: 1; min-width: 0; margin: 0; display: flex; align-items: baseline; gap: 8px; font: 14px/20px var(--font);
+  white-space: nowrap; }
 .bar-title, .bar-section { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bar-title { flex: 0 1 auto; font-weight: 700; color: var(--text); opacity: 0; transition: opacity .2s cubic-bezier(0,0,.2,1); }
 .bar-where.is-past-title .bar-title { opacity: 1; }
@@ -97,6 +99,9 @@ h2:hover .h-anchor, .h-anchor:focus-visible { opacity: 1; }
 @keyframes pop-in { from { opacity: 0; transform: translateY(-4px); } }
 .pop-contents { left: 16px; width: min(360px, calc(100vw - 32px)); padding: 8px; }
 .pop-settings { right: 16px; width: min(296px, calc(100vw - 32px)); padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.pop-settings, .pop-settings fieldset { margin: 0; min-width: 0; }
+.pop-settings fieldset { padding: 0; border: 0; }
+.pop-settings legend { padding: 0; }
 .pop-label { font: 700 12px/16px var(--font); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 8px; }
 .seg { display: flex; align-items: center; padding: 4px; gap: 4px; border-radius: 12px; background: var(--surface-2); }
 .seg button { flex: 1; }
@@ -156,7 +161,7 @@ main [id] { scroll-margin-top: 72px; }
   .scroll-hint { display: block; font-size: 0.75rem; color: var(--muted); }
 }
 
-/* ---------- Document components ---------- */
+/* ---------- Document components (rem, so they follow the text-size buttons) ---------- */
 main > header { display: flex; flex-direction: column; gap: 0.75rem; }
 .lead { color: var(--muted); max-width: 70ch; }
 section { display: flex; flex-direction: column; gap: 1rem; }
@@ -188,22 +193,24 @@ button { font: 700 0.875rem/1.25rem var(--font); min-height: 2.75rem; padding: 0
 button:focus-visible, input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 button.primary { background: var(--primary); color: var(--surface); border-color: var(--primary); }
 .controls, .toggle-row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
-.toggle-row button[aria-pressed="true"] { background: var(--primary-soft); color: var(--on-primary-soft); border-color: var(--primary); }
+fieldset.choice-group { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+fieldset.choice-group legend { padding: 0; font-size: 0.875rem; font-weight: 700; color: var(--muted); }
+button[aria-pressed="true"] { background: var(--primary-soft); color: var(--on-primary-soft); border-color: var(--primary); }
 @media (max-width: 40rem) { .card { padding: 1rem; } }
 
-/* Numbered flow diagram */
+/* Numbered flow diagram, drawn by JS from one spec (FLOW) for the overview and the stepper. */
 svg text { font-family: var(--font); fill: var(--text); }
 .dg .node rect { fill: var(--surface-2); stroke: var(--line); }
 .dg .node.store rect { fill: var(--surface); }
 .dg .node.opt rect { stroke-dasharray: 6 4; stroke: var(--muted); }
-.dg .node .t { font-size: 15px; font-weight: 700; }
-.dg .node .s { font-size: 12px; fill: var(--muted); }
-.dg .wlabel { font-size: 12px; fill: var(--muted); }
+.dg .node .t { font-size: 14px; font-weight: 700; }
+.dg .node .s { font-size: 11px; fill: var(--muted); }
+.dg .wlabel { font-size: 11px; fill: var(--muted); }
 .dg .node, .dg .edge { transition: opacity .2s cubic-bezier(0,0,.2,1); }
 .dg .edge path { stroke: var(--muted); stroke-width: 1.5; fill: none; transition: stroke .15s; }
 .dg .edge.opt path { stroke-dasharray: 6 4; }
 .dg .edge .badge circle { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
-.dg .edge .badge text { font-size: 11px; font-weight: 700; fill: var(--text); }
+.dg .edge .badge text { font-size: 10px; font-weight: 700; fill: var(--text); }
 .dg .edge.cur path { stroke: var(--primary); stroke-width: 2.5; }
 .dg .edge.cur.opt path { stroke: var(--warn); }
 .dg .edge.cur .badge circle { fill: var(--primary); stroke: var(--primary); }
@@ -219,8 +226,55 @@ svg text { font-family: var(--font); fill: var(--text); }
 .order .num { position: absolute; left: 0; top: -1px; width: 1.625rem; height: 1.375rem; border-radius: 9999px; background: var(--primary-soft); color: var(--on-primary-soft); font-size: 0.75rem; line-height: 1.375rem; font-weight: 700; text-align: center; }
 .order .num.opt { background: var(--warn-soft); color: var(--warn); }
 
+/* Choosing one of several views */
+.field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.875rem; }
+.field > span { font-weight: 700; }
+select { font: 1rem/1.5rem var(--font); min-height: 2.75rem; padding: 0 0.75rem; border-radius: 0.5rem; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.seq-pick { flex-direction: row; align-items: center; gap: 0.75rem; font-size: 1rem; }
+.seq-pick select { flex: 1; min-width: 0; max-width: 28rem; }
+fieldset.seq-pick { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+fieldset.seq-pick legend { margin-right: 0.25rem; padding: 0; font-weight: 700; line-height: 2.75rem; }
+
+/* Sequence diagrams */
+.seq-fig { margin: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.seq-fig[hidden] { display: none; }
+.seq-legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; font-size: 0.75rem; line-height: 1rem; color: var(--muted); }
+.seq-legend svg { width: 2.5rem; height: 0.75rem; vertical-align: middle; margin-right: 0.25rem; }
+.sq .pbox { fill: var(--surface-2); stroke: var(--line); }
+.sq .pbox.actor { fill: var(--primary-soft); stroke: var(--primary); }
+.sq .plabel { font-size: 12px; font-weight: 700; }
+.sq .life { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.sq .m-line { stroke: var(--text); stroke-width: 1.25; fill: none; }
+.sq .m-line.reply { stroke-dasharray: 5 4; stroke: var(--muted); }
+.sq .m-line.async { stroke: var(--primary); }
+.sq .m-head { fill: var(--text); stroke: none; }
+.sq .m-head.reply { fill: var(--muted); }
+.sq .m-head.async { fill: none; stroke: var(--primary); stroke-width: 1.5; }
+.sq .m-text { font-size: 12px; }
+.sq .num circle { fill: var(--primary); }
+.sq .num text { font-size: 10px; font-weight: 700; fill: var(--surface); }
+.sq .note rect { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1; }
+.sq .note text { font-size: 12px; fill: var(--warn); }
+.sq .frame rect.box { fill: none; stroke-width: 1.25; }
+.sq .frame.break rect.box { stroke: var(--err); fill: color-mix(in srgb, var(--err-soft) 30%, transparent); }
+.sq .frame.alt rect.box { stroke: var(--primary); }
+.sq .frame .tab { stroke: none; }
+.sq .frame.break .tab { fill: var(--err); }
+.sq .frame.alt .tab { fill: var(--primary); }
+.sq .frame .tabt { font-size: 11px; font-weight: 700; fill: var(--surface); }
+.sq .frame .cond { font-size: 12px; font-weight: 700; }
+.sq .frame.break .cond { fill: var(--err); }
+.sq .frame.alt .cond { fill: var(--primary); }
+.sq .else-line { stroke: var(--primary); stroke-dasharray: 6 4; stroke-width: 1.25; }
+details.src summary { cursor: pointer; font-size: 0.875rem; font-weight: 700; min-height: 2.75rem; display: flex; align-items: center; }
+details.src pre { margin: 0; padding: 1rem; background: var(--code-bg); border-radius: 0.75rem; overflow-x: auto; font: 0.8125rem/1.25rem var(--mono); }
+details.src pre code { background: none; padding: 0; font-size: inherit; }
+
 /* Stepper */
-.steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; }
+.steps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.5rem; list-style: none; margin: 0; padding: 0; }
+.steps > li { display: flex; min-width: 0; }
+.steps > li > .step { flex: 1; }
 .step { border-radius: 0.75rem; padding: 0.75rem; background: var(--surface-2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 0.25rem; transition: background-color .2s, border-color .2s; min-width: 0; cursor: pointer; text-align: left; font: inherit; color: inherit; }
 .step .n { font-size: 0.75rem; line-height: 1rem; color: var(--muted); font-weight: 700; }
 .step .h { font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; }
@@ -229,9 +283,16 @@ svg text { font-family: var(--font); fill: var(--text); }
 .step[aria-current="step"] .n, .step[aria-current="step"] .d { color: var(--on-primary-soft); }
 .bar { height: 0.25rem; border-radius: 9999px; background: var(--line); overflow: hidden; }
 .bar > i { display: block; height: 100%; width: 100%; background: var(--primary); transform-origin: left; transform: scaleX(0); transition: transform .3s cubic-bezier(.4,0,.2,1); }
-@media (max-width: 48rem) { .steps { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 56rem) { .steps { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 40rem) { .steps { grid-template-columns: repeat(2, 1fr); } }
 
 /* Interactive demo */
+.track { position: relative; height: 2.5rem; }
+.track .axis { position: absolute; left: 0; right: 0; top: 1.125rem; height: 0.25rem; border-radius: 9999px; background: var(--ok-soft); }
+.track .band { position: absolute; top: 1.125rem; height: 0.25rem; }
+.track .band.err { background: var(--err); opacity: .5; right: 0; }
+.track .mark { position: absolute; top: 0.375rem; width: 2px; height: 1.75rem; background: var(--muted); }
+input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primary); }
 .result { border-radius: 0.75rem; padding: 1rem; display: flex; gap: 0.75rem; align-items: flex-start; }
 .result .icon { width: 2rem; height: 2rem; border-radius: 9999px; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--surface); }
 .result.ok { background: var(--ok-soft); color: var(--ok); } .result.ok .icon { background: var(--ok); }
@@ -267,6 +328,9 @@ svg text { font-family: var(--font); fill: var(--text); }
   h2, h3 { break-after: avoid; }
   .card, .callout, .based-on, tr, svg, li { break-inside: avoid; }
   main a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.75rem; color: var(--muted); }
+  .seq-fig[hidden] { display: flex !important; }
+  .seq-fig + .seq-fig { break-before: page; }
+  .scroll > svg.sq { width: 100% !important; }
   .stepper .steps, .stepper .bar, .stepper .scroll, .stepper .stage-text, .controls { display: none !important; }
   .stepper .stage-print { display: flex; }
   .card.stepper { border: 0; padding: 0; background: none; }
@@ -292,20 +356,20 @@ svg text { font-family: var(--font); fill: var(--text); }
     <button type="button" class="set-btn" aria-expanded="false" aria-controls="docSettings" aria-label="Display settings" title="Display settings">
       <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19 7.5 5h1L14 19M4.2 14h7.6M15 19l3.5-9h.5l3.5 9M16 16.5h5.5"/></svg></button>
     <nav class="pop pop-contents" id="docNav" aria-label="Contents" hidden><ol class="toc"></ol></nav>
-    <div class="pop pop-settings" id="docSettings" role="group" aria-label="Display settings" hidden>
-      <div><p class="pop-label" id="themeLabel">Theme</p>
-        <div class="seg" role="group" aria-labelledby="themeLabel">
+    <fieldset class="pop pop-settings" id="docSettings" aria-label="Display settings" hidden>
+      <fieldset><legend class="pop-label">Theme</legend>
+        <div class="seg">
           <button type="button" data-theme-btn="auto" aria-pressed="true" title="Follow the system">Auto</button>
           <button type="button" data-theme-btn="light" aria-pressed="false">Light</button>
           <button type="button" data-theme-btn="dark" aria-pressed="false">Dark</button>
-        </div></div>
-      <div><p class="pop-label" id="sizeLabel">Text size</p>
-        <div class="seg" role="group" aria-labelledby="sizeLabel">
+        </div></fieldset>
+      <fieldset><legend class="pop-label">Text size</legend>
+        <div class="seg">
           <button type="button" data-scale-btn="-1" aria-label="Smaller text">A−</button>
           <span class="size-value" aria-live="polite">100 %</span>
           <button type="button" data-scale-btn="1" aria-label="Larger text">A+</button>
-        </div></div>
-    </div>
+        </div></fieldset>
+    </fieldset>
   </div>
   <div class="bar-progress" aria-hidden="true"></div>
 </header>
@@ -328,15 +392,15 @@ svg text { font-family: var(--font); fill: var(--text); }
 <main>
 
 <header>
-  <span class="pill">Backend · Architecture</span>
-  <h1>How the backend works</h1>
-  <p class="lead">This page explains the architecture, request flow, security model, dual-database design, and reporting engine of the FastAPI backend. It also shows how to run and verify the backend on SQLite and PostgreSQL.</p>
+  <span class="pill">Backend · Architecture &amp; Operations</span>
+  <h1>How the Backend Works</h1>
+  <p class="lead">This guide explains the backend architecture, security guards, dual-database design, and reporting engine for backend developers and production operators. It also shows how to run database seeding and dual-database verification tests.</p>
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li><code>backend/docs/how-backend-works.md</code> and backend code in <code>backend/app/</code> at commit <code>5fdd031</code> on branch <code>develop</code> (3 December 2026), plus the <code>--admin-only</code> seed option.</li>
-      <li>This page does not list every route parameter (see <code>endpoints.html</code>) or sync worker polling loop internals (see <code>how-sync-worker-works.html</code>).</li>
-      <li>Automated checks verified 20 <code>pytest</code> tests against SQLite, plus <code>ruff</code> and <code>mypy</code> across 66 source files. PostgreSQL parity is ready via <code>TEST_POSTGRES_URL</code>.</li>
+      <li><code>backend/docs/how-backend-works.md</code> (Last Updated: <code>2026-12-12 15:35:35</code>) and source files in <code>backend/app/main.py</code>, <code>backend/app/core/*</code>, <code>backend/app/api/*</code>, <code>backend/app/db/*</code>, <code>backend/app/domains/*</code>, and <code>backend/alembic/*</code>.</li>
+      <li>This page does not list every REST route parameter (see <code>endpoints.md</code>) or sync worker polling details (see <code>how-sync-worker-works.md</code>).</li>
+      <li>All constants, endpoints, error codes, and database tables on this page were verified by reading the current backend source files; automated test suites were not run during this documentation pass.</li>
     </ul>
   </div>
 </header>
@@ -348,15 +412,16 @@ svg text { font-family: var(--font); fill: var(--text); }
     <table>
       <thead><tr><th>Term</th><th>Meaning</th><th>In the code</th></tr></thead>
       <tbody>
-        <tr><td><b>API</b></td><td>The FastAPI web process that serves REST endpoints, Scalar UI, and Swagger UI.</td><td><code>app/main.py</code></td></tr>
-        <tr><td><b>Sync worker</b></td><td>The separate background process that pulls GitLab commits into the database.</td><td><code>app/worker_main.py</code></td></tr>
-        <tr><td><b>Domain service</b></td><td>The business logic class for one feature (auth, developers, projects, commits, analytics, integrations, sync).</td><td><code>app/domains/*/service.py</code></td></tr>
-        <tr><td><b>Repository</b></td><td>The data-access class that executes async SQLAlchemy queries and writes.</td><td><code>app/domains/*/repository.py</code></td></tr>
-        <tr><td><b>Database</b></td><td>The configured SQLite (<code>aiosqlite</code>) or PostgreSQL (<code>asyncpg</code>) store.</td><td><code>DATABASE_URL</code></td></tr>
-        <tr><td><b>Filter scope</b></td><td>The validated date bounds, developer list, and project list shared by all reports and exports.</td><td><code>ReportFilterScope</code></td></tr>
-        <tr><td><b>Write-only credential</b></td><td>A GitLab token encrypted at rest with Fernet and never returned by read endpoints.</td><td><code>CredentialCipher</code></td></tr>
-        <tr><td><b>Report date</b></td><td>The local calendar date computed from UTC <code>committed_at</code> in <code>REPORTING_TIMEZONE</code>.</td><td><code>commits.report_date</code></td></tr>
-        <tr><td><b>Error envelope</b></td><td>The single JSON object format returned for all domain and validation failures.</td><td><code>app/core/exceptions.py</code></td></tr>
+        <tr><td><b>API process</b></td><td>The FastAPI web server that handles REST requests, Scalar UI, and Swagger UI.</td><td><code>app/main.py</code></td></tr>
+        <tr><td><b>Sync worker</b></td><td>The background process that polls sync schedules and ingests commits from GitLab.</td><td><code>app/worker_main.py</code></td></tr>
+        <tr><td><b>JWT</b></td><td>The signed HS256 JSON Web Token carrying user ID and role claims.</td><td><code>create_access_token</code></td></tr>
+        <tr><td><b>Fernet cipher</b></td><td>The symmetric encryption helper that protects stored GitLab tokens at rest.</td><td><code>CredentialCipher</code></td></tr>
+        <tr><td><b>ReportScopeDep</b></td><td>The request dependency that validates dates, timezone, developer IDs, and project IDs.</td><td><code>app/api/deps.py</code></td></tr>
+        <tr><td><b>Effective lines</b></td><td>The non-excluded added and removed line count stored on each commit.</td><td><code>commits.additions</code>, <code>commits.deletions</code></td></tr>
+        <tr><td><b>Exclusion cascade</b></td><td>The top-down merge of Global, GitLab group, and Project file-exclusion rules.</td><td><code>resolve_effective_matcher_chain</code></td></tr>
+        <tr><td><b>Domain service</b></td><td>The feature class that enforces business rules and coordinates repositories.</td><td><code>app/domains/*/service.py</code></td></tr>
+        <tr><td><b>Repository</b></td><td>The data-access class that runs async SQLAlchemy queries and writes.</td><td><code>app/domains/*/repository.py</code></td></tr>
+        <tr><td><b>Error envelope</b></td><td>The single JSON structure returned for every domain and validation failure.</td><td><code>app/core/exceptions.py</code></td></tr>
       </tbody>
     </table>
   </div>
@@ -365,27 +430,30 @@ svg text { font-family: var(--font); fill: var(--text); }
 
 <section id="architecture">
   <h2>2. Overall architecture</h2>
-  <p>The backend keeps HTTP routing thin, isolates business logic in domain services, and reads report data only from the local database.</p>
+  <p>The API process and the Sync worker share one codebase, one set of domain services, and one database. Report queries read only from the local database.</p>
   <div class="card">
     <div class="scroll">
-      <svg class="dg" id="flowSvg" viewBox="0 0 920 385" width="100%" style="min-width:42rem" role="img"
-        aria-label="Backend request architecture. Arrow 1: client sends an HTTP request with a bearer token to the API. Arrow 2: the API authenticates the caller and passes the request to a domain service. Arrow 3: the domain repository runs async SQL queries against the database. Optional arrow 3b: for admin test, discovery, or background sync only, the domain calls GitLab. Arrow 4: the database returns rows or SQL aggregates to the domain. Arrow 5: the domain returns a Pydantic schema or CSV string to the API. Arrow 6: the API returns JSON, CSV, or an error envelope to the client."></svg>
+      <svg class="dg" id="flowSvg" viewBox="0 0 960 390" width="100%" style="min-width:44rem" role="img"
+        aria-label="Backend request architecture. Step 1: Client sends HTTP request with JWT to API Router. Step 2: API Router passes request to Deps / Auth. Step 3: Deps / Auth validates token, role, and ReportScopeDep and calls Domain Service. Step 4a: Domain Service calls SQLAlchemy Async. Optional step 4b: Domain Service or Sync worker calls GitLab API. Step 5: SQLAlchemy Async queries Database. Step 6: Database returns rows or totals. Step 7: SQLAlchemy Async returns data to Domain Service. Step 8: Domain Service returns schema or CSV to API Router. Step 9: API Router sends JSON, CSV, or Error envelope to Client."></svg>
     </div>
     <p class="scroll-hint">Swipe sideways to see all of it.</p>
     <div class="grid2 small">
       <div><span class="pill">The order of the calls</span>
         <ol class="order" style="margin-top:0.5rem">
-          <li><span class="num">1</span>The client sends an HTTP request with a JWT bearer token or cookie to the API.</li>
-          <li><span class="num">2</span>The API resolves <code>CurrentUser</code>, <code>CurrentAdmin</code>, and <code>ReportScopeDep</code>, then calls a domain service.</li>
-          <li><span class="num">3</span>The repository runs async SQL queries or SQL <code>GROUP BY</code> aggregations against the database.</li>
-          <li><span class="num">4</span>The database returns ORM rows or aggregated totals.</li>
-          <li><span class="num">5</span>The domain service returns a Pydantic response model or CSV text.</li>
-          <li><span class="num">6</span>The API returns JSON, CSV, or a structured JSON error envelope to the client.</li>
+          <li><span class="num">1</span>The client sends an HTTP request with a JWT bearer header or cookie to the API Router.</li>
+          <li><span class="num">2</span>The API Router matches the route and invokes FastAPI dependencies.</li>
+          <li><span class="num">3</span><code>Deps / Auth</code> resolves <code>DbSession</code>, <code>CurrentUser</code>, <code>CurrentAdmin</code>, and <code>ReportScopeDep</code>, then calls the Domain service.</li>
+          <li><span class="num">4a</span>The Domain service calls the Repository and SQLAlchemy Async session.</li>
+          <li><span class="num">5</span>SQLAlchemy Async sends SQL queries or <code>GROUP BY</code> aggregates to the database.</li>
+          <li><span class="num">6</span>The database returns ORM rows or aggregated totals.</li>
+          <li><span class="num">7</span>SQLAlchemy Async returns mapped records to the Domain service.</li>
+          <li><span class="num">8</span>The Domain service returns a Pydantic response model or CSV text to the API Router.</li>
+          <li><span class="num">9</span>The API Router sends JSON, CSV, or an Error envelope to the client.</li>
         </ol>
       </div>
       <div><span class="pill warn">Only sometimes (dashed)</span>
         <ol class="order" style="margin-top:0.5rem">
-          <li><span class="num opt">3b</span>The domain calls GitLab only for admin connection tests, repository discovery, or background sync runs.</li>
+          <li><span class="num opt">4b</span>The Domain service calls GitLab API v4 only for admin connection tests, repository or group discovery, or Sync worker ingestion.</li>
         </ol>
       </div>
     </div>
@@ -393,20 +461,20 @@ svg text { font-family: var(--font); fill: var(--text); }
 </section>
 
 <section id="layers">
-  <h2>3. Codebase layers</h2>
-  <p>Each directory in <code>backend/</code> has one clear role.</p>
+  <h2>3. Codebase layering</h2>
+  <p>Each directory in <code>backend/</code> holds one responsibility. API schemas stay separated from SQLAlchemy ORM models.</p>
   <div class="scroll card">
     <table>
-      <thead><tr><th>Location</th><th>Role</th></tr></thead>
+      <thead><tr><th>Location</th><th>Responsibility</th></tr></thead>
       <tbody>
-        <tr><td><code>app/main.py</code></td><td>Creates the FastAPI app, manages engine lifespan, sets CORS, registers error handlers, and mounts <code>/api/v1</code> and <code>/scalar</code>.</td></tr>
-        <tr><td><code>app/worker_main.py</code></td><td>Runs the standalone GitLab sync polling loop with graceful shutdown.</td></tr>
-        <tr><td><code>app/api/</code></td><td>Holds versioned route handlers (<code>v1/*.py</code>), router aggregation (<code>router.py</code>), and FastAPI dependencies (<code>deps.py</code>).</td></tr>
-        <tr><td><code>app/core/</code></td><td>Holds typed settings, Argon2id/JWT/Fernet security helpers, auth guards, error handlers, and secret-redacting logging.</td></tr>
-        <tr><td><code>app/db/</code></td><td>Holds the declarative base, <code>UTCDateTime</code>, engine/session factories, model registry, and the idempotent seed (admin user, with or without demo data).</td></tr>
-        <tr><td><code>app/domains/</code></td><td>Holds feature packages (<code>auth</code>, <code>integrations</code>, <code>developers</code>, <code>projects</code>, <code>commits</code>, <code>analytics</code>, <code>sync</code>).</td></tr>
-        <tr><td><code>alembic/</code></td><td>Holds async Alembic environment setup and portable schema migrations.</td></tr>
-        <tr><td><code>tests/</code></td><td>Holds dual-database async pytest fixtures and mocked GitLab integration tests.</td></tr>
+        <tr><td><code>app/main.py</code></td><td>Runs <code>create_app</code>, checks production <code>JWT_SECRET_KEY</code>, manages async engine lifespan, sets CORS, registers error handlers, and mounts <code>/api/v1</code> and <code>/scalar</code>.</td></tr>
+        <tr><td><code>app/worker_main.py</code></td><td>Runs the standalone Sync worker polling loop and handles graceful shutdown signals.</td></tr>
+        <tr><td><code>app/api/</code></td><td>Holds versioned FastAPI routers (<code>app/api/v1/*.py</code>), router aggregation (<code>router.py</code>), and shared dependencies (<code>deps.py</code>).</td></tr>
+        <tr><td><code>app/core/</code></td><td>Holds typed settings (<code>config.py</code>), Argon2id/JWT/Fernet cipher helpers (<code>security.py</code>), auth guards (<code>auth.py</code>), structured exceptions (<code>exceptions.py</code>), and secret-redacting logging (<code>logging.py</code>).</td></tr>
+        <tr><td><code>app/db/</code></td><td>Holds <code>Base</code>, <code>UTCDateTime</code>, and <code>dialect_upsert</code> (<code>base.py</code>), engine/session factories (<code>session.py</code>), the 12-table model registry (<code>models.py</code>), and idempotent seeding (<code>seed.py</code>).</td></tr>
+        <tr><td><code>app/domains/</code></td><td>Holds feature packages (<code>auth</code>, <code>integrations</code>, <code>developers</code>, <code>projects</code>, <code>commits</code>, <code>analytics</code>, <code>sync</code>), each with its own models, schemas, repository, and service.</td></tr>
+        <tr><td><code>alembic/</code></td><td>Holds the async Alembic environment (<code>env.py</code>) and portable migrations from <code>0001_initial_schema.py</code> through <code>0006_group_file_exclusions.py</code>.</td></tr>
+        <tr><td><code>tests/</code></td><td>Holds dual-database async pytest fixtures and mocked GitLab integration tests using <code>httpx.MockTransport</code>.</td></tr>
       </tbody>
     </table>
   </div>
@@ -417,10 +485,10 @@ svg text { font-family: var(--font); fill: var(--text); }
   <h2>4. Request lifecycle</h2>
   <p>Select a stage below to inspect how one HTTP request travels through the backend.</p>
   <div class="card stepper">
-    <div class="steps" role="list"></div>
+    <ol class="steps"></ol>
     <div class="bar"><i></i></div>
     <div class="scroll">
-      <svg class="dg" id="stepSvg" viewBox="0 0 920 385" width="100%" style="min-width:42rem" role="img"
+      <svg class="dg" id="stepSvg" viewBox="0 0 960 390" width="100%" style="min-width:44rem" role="img"
         aria-label="The backend architecture diagram from section 2. The parts and arrows of the selected request stage are highlighted."></svg>
     </div>
     <p class="scroll-hint">Swipe sideways to see all of it.</p>
@@ -433,129 +501,352 @@ svg text { font-family: var(--font); fill: var(--text); }
   </div>
 </section>
 
-<section id="portability">
-  <h2>5. Dual-database portability</h2>
-  <p>One SQLAlchemy codebase and one Alembic migration history run on both SQLite (<code>aiosqlite</code>) and PostgreSQL (<code>asyncpg</code>).</p>
-  <div class="scroll card">
-    <table>
-      <thead><tr><th>Area</th><th>SQLite (<code>aiosqlite</code>)</th><th>PostgreSQL (<code>asyncpg</code>)</th></tr></thead>
-      <tbody>
-        <tr><td><b>Primary keys</b></td><td>Portable <code>Uuid(as_uuid=True)</code></td><td>Native UUID via <code>Uuid(as_uuid=True)</code></td></tr>
-        <tr><td><b>UTC timestamps</b></td><td><code>UTCDateTime</code> converts writes to UTC and attaches <code>timezone.utc</code> on read.</td><td>Stores timezone-aware UTC directly via <code>TIMESTAMPTZ</code>.</td></tr>
-        <tr><td><b>Engine setup</b></td><td>Enables <code>PRAGMA foreign_keys=ON</code>, <code>busy_timeout=5000</code>, and <code>journal_mode=WAL</code> on file DBs.</td><td>Uses async connection pool with <code>pool_pre_ping=True</code>.</td></tr>
-        <tr><td><b>Migrations</b></td><td>Alembic runs with <code>render_as_batch=True</code> and explicit constraint naming conventions.</td><td>Applies the exact same <code>0001_initial_schema.py</code> migration directly.</td></tr>
-        <tr><td><b>Upserts</b></td><td><code>dialect_upsert</code> emits SQLite <code>ON CONFLICT DO UPDATE</code>.</td><td><code>dialect_upsert</code> emits PostgreSQL <code>ON CONFLICT DO UPDATE</code>.</td></tr>
-        <tr><td><b>Job claiming</b></td><td>Conditional <code>UPDATE ... WHERE status='queued'</code> checking <code>rowcount == 1</code>.</td><td>Exact same portable conditional <code>UPDATE</code> (no <code>SKIP LOCKED</code> required).</td></tr>
-        <tr><td><b>Daily grouping</b></td><td>Groups on stored local <code>commits.report_date</code>.</td><td>Groups on stored local <code>commits.report_date</code>.</td></tr>
-      </tbody>
-    </table>
+<section id="sequences">
+  <h2>5. Key interaction sequences</h2>
+  <p>These sequence diagrams trace authentication, reporting scope resolution, production startup checks, and deletion safety guards. Select a scenario to see its diagram.</p>
+  <div class="seq-legend" aria-hidden="true">
+    <span><svg viewBox="0 0 40 12"><line x1="2" y1="6" x2="32" y2="6" style="stroke:var(--text);stroke-width:1.25"/><path d="M32 2 L39 6 L32 10 Z" style="fill:var(--text)"/></svg>Request</span>
+    <span><svg viewBox="0 0 40 12"><line x1="2" y1="6" x2="32" y2="6" style="stroke:var(--muted);stroke-width:1.25;stroke-dasharray:5 4"/><path d="M32 2 L39 6 L32 10 Z" style="fill:var(--muted)"/></svg>Reply</span>
+    <span><svg viewBox="0 0 40 12"><rect x="2" y="1" width="36" height="10" rx="2" style="fill:var(--err-soft);stroke:var(--err)"/></svg>Stop: the flow ends here when the condition is true</span>
+    <span><svg viewBox="0 0 40 12"><rect x="2" y="1" width="36" height="10" rx="2" style="fill:none;stroke:var(--primary)"/></svg>If / Otherwise</span>
   </div>
-  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+  <div id="seqPicker" class="no-print"></div>
+  <div id="seqFigs"></div>
+
+  <script type="text/plain" class="seq-src" data-group="Auth &amp; Security" data-title="1. Auth login + role guard (401/403)">
+sequenceDiagram
+    autonumber
+    actor U as Client
+    participant R as API Router
+    participant A as Auth Guard
+    participant S as AuthService
+    participant D as Database
+
+    U->>R: POST /api/v1/auth/login (email, password)
+    R->>S: authenticate(payload)
+    S->>D: SELECT users by email or username
+    D-->>S: User row (or none)
+    break User missing or verify_password fails
+        S-->>U: 401 "Invalid email or password" (invalid_credentials)
+    end
+    break User is_active is false
+        S-->>U: 401 "User account is disabled" (account_disabled)
+    end
+    S->>D: UPDATE users SET last_login_at = utc_now
+    S->>S: create_access_token(sub, role, HS256)
+    S-->>U: 200 LoginResponse (access_token, user)
+    U->>R: GET or POST /api/v1/integrations/gitlab (Bearer JWT)
+    R->>A: resolve_current_user and ensure_admin
+    break Missing, invalid, or expired JWT
+        A-->>U: 401 "Invalid or expired authentication token"
+    end
+    break user.role is not admin
+        A-->>U: 403 "Administrator privileges are required for this action"
+    end
+    A-->>R: CurrentAdmin User
+  </script>
+
+  <script type="text/plain" class="seq-src" data-group="Reporting" data-title="2. Analytics query (?tz= &amp; UNKNOWN_AUTHOR_POLICY)">
+sequenceDiagram
+    autonumber
+    actor U as Client
+    participant R as API Router
+    participant F as ReportScopeDep
+    participant S as AnalyticsService
+    participant D as Database
+
+    U->>R: GET /api/v1/analytics/summary?from=...&to=...&tz=UTC
+    R->>F: build_report_filter_scope(tz_raw, settings)
+    break tz_raw is not a valid IANA zone
+        F-->>U: 422 "Invalid IANA timezone in 'tz'" (invalid_timezone)
+    end
+    break from > to or span > MAX_REPORT_DAYS (366)
+        F-->>U: 422 "Date range cannot exceed 366 days" (date_range_too_large)
+    end
+    F-->>R: ReportFilterScope (start_utc, end_utc, timezone_name)
+    R->>S: get_summary(scope)
+    alt scope.is_explicitly_empty is true
+        S-->>U: 200 AnalyticsSummaryResponse (zero totals, empty lists)
+    else Active developer and project IDs resolved
+        S->>S: build_commit_predicates(scope, settings)
+        Note over S: Requires stats_complete=true, [start_utc, end_utc), parent_count <= 1
+        alt UNKNOWN_AUTHOR_POLICY is include_unknown and developer_ids omitted
+            S->>D: SELECT aggregates WHERE developer_id IN ids OR developer_id IS NULL
+        else UNKNOWN_AUTHOR_POLICY is exclude or developer_ids set
+            S->>D: SELECT aggregates WHERE developer_id IN ids
+        end
+        D-->>S: SQL GROUP BY totals and breakdowns
+        S-->>U: 200 AnalyticsSummaryResponse
+    end
+  </script>
+
+  <script type="text/plain" class="seq-src" data-group="Auth &amp; Security" data-title="3. Production JWT_SECRET_KEY startup guard">
+sequenceDiagram
+    autonumber
+    actor O as Operator
+    participant M as create_app (main.py)
+    participant K as resolve_jwt_secret_key
+    participant C as CredentialCipher
+    participant D as Engine and Pool
+
+    O->>M: Start API process with APP_ENV=production
+    M->>M: Load Settings and configure_logging
+    M->>K: resolve_jwt_secret_key(settings)
+    break Secret empty, DEFAULT_JWT_SECRET_KEY, or < 32 chars
+        K-->>O: AppError 500 invalid_jwt_secret_key (startup aborts)
+    end
+    K-->>M: Validated HS256 signing key
+    M->>D: create_engine_from_url and create_session_factory
+    M-->>O: FastAPI app ready on /api/v1
+    O->>C: First integration call builds CredentialCipher(settings)
+    break CREDENTIAL_ENCRYPTION_KEY is empty in production
+        C-->>O: 500 "CREDENTIAL_ENCRYPTION_KEY must be set in production" (missing_encryption_key)
+    end
+    C-->>O: Fernet cipher ready
+  </script>
+
+  <script type="text/plain" class="seq-src" data-group="Data Safety" data-title="4. Delete safety checks (409 conflicts)">
+sequenceDiagram
+    autonumber
+    actor U as Admin
+    participant R as API Router
+    participant DS as DeveloperService
+    participant IS as IntegrationService
+    participant D as Database
+
+    U->>R: DELETE /api/v1/developers/{id}?force=false
+    R->>DS: delete_developer(developer_id, force=false)
+    DS->>D: Count commits WHERE developer_id = id
+    D-->>DS: linked_commits count
+    break linked_commits > 0 and force is false
+        DS-->>U: 409 "Developer has N linked commit(s)..." (developer_has_commits)
+    end
+    opt force is true
+        DS->>D: UPDATE commits SET developer_id = NULL
+    end
+    DS->>D: DELETE FROM developers (cascades developer_identities)
+    DS-->>U: 204 No Content
+    U->>R: DELETE /api/v1/integrations/gitlab/{connection_id}
+    R->>IS: delete_gitlab_connection(connection_id)
+    IS->>D: Count projects WHERE connection_id = id
+    D-->>IS: linked_projects count
+    break linked_projects > 0
+        IS-->>U: 409 "Cannot delete GitLab connection..." (connection_in_use)
+    end
+    IS->>D: DELETE FROM integration_connections (cascades gitlab_groups)
+    IS-->>U: 204 No Content
+  </script>
 </section>
 
-<section id="security-data">
-  <h2>6. Security and data model</h2>
+<section id="security">
+  <h2>6. Security and production guard rules</h2>
+  <p>Authentication, token signing, credential encryption, and log redaction live in <code>app/core/security.py</code>, <code>app/core/auth.py</code>, and <code>app/core/logging.py</code>.</p>
   <div class="grid2">
     <div class="card">
-      <h3>Security controls</h3>
+      <h3>Authentication and JWT guards</h3>
       <ul class="small">
-        <li><b>Passwords:</b> Hashed with Argon2id via <code>pwdlib</code>.</li>
-        <li><b>Sessions:</b> Signed HS256 JWT tokens carrying <code>sub</code> and <code>role</code> (<code>admin</code> or <code>viewer</code>).</li>
-        <li><b>GitLab tokens:</b> Write-only, encrypted with Fernet (<code>CREDENTIAL_ENCRYPTION_KEY</code>), and omitted from all read responses.</li>
-        <li><b>Log redaction:</b> <code>SecretRedactingFilter</code> masks <code>PRIVATE-TOKEN</code>, <code>Bearer</code>, and <code>glpat-*</code> strings in logs and errors.</li>
+        <li><b>Passwords:</b> <code>hash_password</code> and <code>verify_password</code> use Argon2id via <code>pwdlib</code>.</li>
+        <li><b>JWT claims:</b> <code>create_access_token</code> signs HS256 tokens with <code>sub</code> (user UUID), <code>role</code> (<code>admin</code> or <code>viewer</code>), <code>iat</code>, and <code>exp</code>.</li>
+        <li><b>Token lifetime:</b> Login tokens expire after <code>JWT_ACCESS_TOKEN_EXPIRE_MINUTES</code> (default <code>480</code> minutes / 8 hours), or 7 days when <code>remember_me=true</code>.</li>
+        <li><b>Production key check:</b> In <code>APP_ENV=production</code>, <code>create_app</code>, <code>create_access_token</code>, and <code>decode_access_token</code> reject empty keys, <code>DEFAULT_JWT_SECRET_KEY</code>, and keys shorter than 32 characters.</li>
+        <li><b>SSO seam:</b> Auth logic stays isolated in <code>app/core/auth.py</code> and <code>app/domains/auth/</code> so SSO or OIDC can replace local login later.</li>
       </ul>
     </div>
     <div class="card">
-      <h3>Delete safety rules</h3>
+      <h3>Credential protection and redaction</h3>
       <ul class="small">
-        <li><b>GitLab connection:</b> <code>RESTRICT</code> foreign key and <code>409 connection_in_use</code> while projects link to it.</li>
-        <li><b>Project:</b> <code>CASCADE</code> deletes commits, branches, sync state, and sync runs.</li>
-        <li><b>Developer:</b> <code>409 developer_has_commits</code> unless <code>?force=true</code> unlinks commits to <code>NULL</code> and cascades identities.</li>
+        <li><b>Fernet cipher:</b> <code>CredentialCipher</code> encrypts GitLab access tokens before database writes using <code>CREDENTIAL_ENCRYPTION_KEY</code>.</li>
+        <li><b>Production requirement:</b> In <code>APP_ENV=production</code>, an empty <code>CREDENTIAL_ENCRYPTION_KEY</code> raises <code>AppError</code> 500 (<code>missing_encryption_key</code>).</li>
+        <li><b>Dev/test fallback:</b> Outside production, <code>CredentialCipher</code> derives a deterministic Fernet key from <code>JWT_SECRET_KEY</code> when <code>CREDENTIAL_ENCRYPTION_KEY</code> is blank.</li>
+        <li><b>Write-only reads:</b> Read responses never return raw or encrypted tokens; blank or omitted <code>access_token</code> on <code>PATCH</code> keeps the stored token.</li>
+        <li><b>Log redaction:</b> <code>SecretRedactingFilter</code> and <code>redact_secrets()</code> replace <code>PRIVATE-TOKEN</code>, <code>Authorization: Bearer</code>, and <code>glpat-*</code> strings with <code>[REDACTED]</code>.</li>
       </ul>
     </div>
   </div>
+  <div class="callout neutral">
+    <span class="label">Error envelope format</span>
+    <p class="small">Every <code>AppError</code> subclass (<code>NotFoundError</code> 404, <code>ConflictError</code> 409, <code>UnauthorizedError</code> 401, <code>ForbiddenError</code> 403, <code>ValidationAppError</code> 422, <code>UpstreamError</code> 502) and FastAPI <code>RequestValidationError</code> serializes to <code>{"error": {"code": "...", "message": "...", "details": {}}}</code>.</p>
+  </div>
+</section>
+
+<section id="portability">
+  <h2>7. Dual-database portability</h2>
+  <p>Both SQLite (<code>sqlite+aiosqlite://...</code>) and PostgreSQL (<code>postgresql+asyncpg://...</code>) use the same ORM models, repositories, and Alembic migrations. <code>DATABASE_URL</code> selects the active engine.</p>
   <div class="scroll card">
     <table>
-      <thead><tr><th>Table</th><th>Key constraints</th><th>Purpose</th></tr></thead>
+      <thead><tr><th>Portability concern</th><th>SQLite (<code>aiosqlite</code>)</th><th>PostgreSQL (<code>asyncpg</code>)</th></tr></thead>
       <tbody>
-        <tr><td><code>users</code></td><td>Unique <code>email</code>, unique <code>username</code></td><td>Dashboard accounts and roles (<code>admin</code> / <code>viewer</code>).</td></tr>
-        <tr><td><code>integration_connections</code></td><td>Unique <code>(provider, base_url)</code></td><td>GitLab base URLs, encrypted credentials, and verification status.</td></tr>
-        <tr><td><code>projects</code></td><td>Unique <code>(connection_id, gitlab_project_id)</code></td><td>Tracked repositories and fixed chart colours.</td></tr>
-        <tr><td><code>developers</code></td><td>UUID primary key</td><td>Internal developer profiles, roles, and fixed chart colours.</td></tr>
-        <tr><td><code>developer_identities</code></td><td>Unique <code>email_normalized</code></td><td>Maps one or more Git author emails (and optional <code>gitlab_user_id</code>) to a developer.</td></tr>
-        <tr><td><code>commits</code></td><td>Unique <code>(project_id, sha)</code>; non-negative checks</td><td>Ingested commits with UTC timestamps, local <code>report_date</code>, stats, and <code>stats_complete</code>.</td></tr>
-        <tr><td><code>commit_branches</code></td><td>Composite PK <code>(commit_id, branch_name)</code></td><td>Observed branch memberships for commit search and display.</td></tr>
-        <tr><td><code>project_sync_state</code></td><td>PK/FK <code>project_id</code></td><td>Tracks <code>last_success_at</code> and monotonic <code>watermark_at</code>.</td></tr>
-        <tr><td><code>sync_runs</code></td><td>Indexed by <code>(project_id, requested_at)</code></td><td>Queue and execution audit trail for scheduled and manual syncs.</td></tr>
+        <tr><td><b>UUID keys</b></td><td>Portable SQLAlchemy <code>Uuid(as_uuid=True)</code>.</td><td>Native UUID column via <code>Uuid(as_uuid=True)</code>.</td></tr>
+        <tr><td><b>UTC timestamps</b></td><td><code>UTCDateTime</code> converts writes to UTC and re-attaches <code>timezone.utc</code> when reading naive SQLite values.</td><td>Stores and reads timezone-aware UTC via <code>TIMESTAMPTZ</code>.</td></tr>
+        <tr><td><b>Engine setup</b></td><td>Creates parent directories with <code>pathlib.Path</code> and sets <code>PRAGMA foreign_keys=ON</code>, <code>busy_timeout=5000</code>, and <code>journal_mode=WAL</code> on file DBs.</td><td>Uses async connection pooling with <code>pool_pre_ping=True</code>.</td></tr>
+        <tr><td><b>Alembic migrations</b></td><td><code>alembic/env.py</code> sets <code>render_as_batch=True</code> and uses <code>NAMING_CONVENTION</code> on <code>Base.metadata</code>.</td><td>Applies the same <code>0001</code>–<code>0006</code> migrations directly with <code>render_as_batch=False</code>.</td></tr>
+        <tr><td><b>Idempotent upserts</b></td><td><code>dialect_upsert(dialect_name, table)</code> builds SQLite <code>INSERT ... ON CONFLICT DO UPDATE</code>.</td><td><code>dialect_upsert(dialect_name, table)</code> builds PostgreSQL <code>INSERT ... ON CONFLICT DO UPDATE</code>.</td></tr>
+        <tr><td><b>Atomic job claiming</b></td><td>Conditional <code>UPDATE sync_runs ... WHERE id = :id AND status = 'queued'</code> checks <code>rowcount == 1</code>.</td><td>Uses the same conditional <code>UPDATE</code> without <code>FOR UPDATE SKIP LOCKED</code>.</td></tr>
+        <tr><td><b>Daily report grouping</b></td><td>Groups on local calendar <code>commits.report_date</code> stored at ingest time (for server default timezone).</td><td>Groups on the exact same <code>commits.report_date</code> column.</td></tr>
       </tbody>
     </table>
   </div>
   <p class="scroll-hint">Swipe sideways to see all of it.</p>
 </section>
 
-<section id="reporting-rule">
-  <h2>7. Reporting and timezone boundary rule</h2>
+<section id="data-model">
+  <h2>8. Data model, delete safety, and conditions</h2>
+  <p><code>app/db/models.py</code> registers 12 ORM tables across <code>alembic/versions/0001_initial_schema.py</code> through <code>0006_group_file_exclusions.py</code>.</p>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Table</th><th>Key constraints and FKs</th><th>Purpose</th></tr></thead>
+      <tbody>
+        <tr><td><code>users</code></td><td>Unique <code>email</code>, unique <code>username</code></td><td>Dashboard accounts, roles (<code>admin</code> or <code>viewer</code>), and <code>last_login_at</code>.</td></tr>
+        <tr><td><code>file_exclusion_config</code></td><td>Text PK <code>id</code> (<code>"global"</code>)</td><td>Global glob patterns JSON and <code>exclude_gitlab_generated</code> toggle.</td></tr>
+        <tr><td><code>integration_connections</code></td><td>Unique <code>(provider, base_url)</code></td><td>Provider base URLs, encrypted Fernet credentials, and connection status.</td></tr>
+        <tr><td><code>gitlab_groups</code></td><td>FK <code>connection_id</code> (<code>CASCADE</code>); unique <code>(connection_id, gitlab_group_id)</code></td><td>Cached GitLab groups/subgroups and per-group <code>file_exclusion_mode</code> rules.</td></tr>
+        <tr><td><code>projects</code></td><td>FK <code>connection_id</code> (<code>RESTRICT</code>); unique <code>(connection_id, gitlab_project_id)</code></td><td>Tracked repositories, chart colors, and per-project exclusion rules.</td></tr>
+        <tr><td><code>developers</code></td><td>UUID PK</td><td>Internal developer profiles, roles, chart colors, and optional avatar bytes.</td></tr>
+        <tr><td><code>developer_identities</code></td><td>FK <code>developer_id</code> (<code>CASCADE</code>); unique <code>email_normalized</code></td><td>Normalized Git author emails and optional <code>gitlab_user_id</code> aliases.</td></tr>
+        <tr><td><code>commits</code></td><td>FK <code>project_id</code> (<code>CASCADE</code>), <code>developer_id</code> (<code>SET NULL</code>); unique <code>(project_id, sha)</code></td><td>Ingested commits with UTC timestamps, <code>report_date</code>, effective/raw line counts, and <code>files_indexed</code>.</td></tr>
+        <tr><td><code>commit_branches</code></td><td>FK <code>commit_id</code> (<code>CASCADE</code>); composite PK <code>(commit_id, branch_name)</code></td><td>Observed branch memberships for keyword search and display.</td></tr>
+        <tr><td><code>commit_files</code></td><td>FK <code>commit_id</code> (<code>CASCADE</code>); composite PK <code>(commit_id, file_path)</code></td><td>Per-file additions, deletions, <code>is_generated</code>, <code>is_excluded</code>, and <code>too_large</code> flags.</td></tr>
+        <tr><td><code>project_sync_state</code></td><td>PK/FK <code>project_id</code> (<code>CASCADE</code>)</td><td>Tracks <code>last_success_at</code> and monotonic sync <code>watermark_at</code>.</td></tr>
+        <tr><td><code>sync_runs</code></td><td>FK <code>project_id</code> (<code>CASCADE</code>)</td><td>Queued, running, and completed sync audit records.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>Deletion safety rules</h3>
+      <ul class="small">
+        <li><b>Developer delete:</b> <code>DELETE /api/v1/developers/{developer_id}</code> returns <code>409 Conflict</code> (<code>developer_has_commits</code>) when commits exist unless <code>?force=true</code> unlinks commits to <code>NULL</code>.</li>
+        <li><b>Project delete:</b> <code>DELETE /api/v1/projects/{project_id}</code> cascades deletes to <code>commits</code>, <code>commit_branches</code>, <code>commit_files</code>, <code>project_sync_state</code>, and <code>sync_runs</code>.</li>
+        <li><b>Connection delete:</b> <code>DELETE /api/v1/integrations/gitlab/{connection_id}</code> returns <code>409 Conflict</code> (<code>connection_in_use</code>) while any tracked project references it.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Conditions and results</h3>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Condition</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><td><code>JWT_SECRET_KEY</code> is default or under 32 chars in production.</td><td><span class="pill err">Error 500</span> <code>create_app</code> aborts with <code>invalid_jwt_secret_key</code>.</td></tr>
+            <tr><td><code>CREDENTIAL_ENCRYPTION_KEY</code> is empty in production.</td><td><span class="pill err">Error 500</span> <code>CredentialCipher</code> raises <code>missing_encryption_key</code>.</td></tr>
+            <tr><td><code>PATCH /api/v1/integrations/gitlab/{id}</code> omits <code>access_token</code>.</td><td><span class="pill ok">Kept</span> Existing encrypted credential remains unchanged.</td></tr>
+            <tr><td>CSV cell starts with <code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>, tab, or CR.</td><td><span class="pill warn">Sanitized</span> <code>sanitize_csv_cell</code> prefixes <code>'</code> to block formula injection.</td></tr>
+            <tr><td>Commit belongs to multiple branches during <code>?q=</code> search.</td><td><span class="pill ok">One row</span> <code>EXISTS</code> subquery on <code>commit_branches</code> prevents duplicate rows.</td></tr>
+            <tr><td>Caller passes <code>?developer_ids=</code> or <code>?project_ids=</code> empty.</td><td><span class="pill warn">Zero totals</span> <code>ReportFilterScope.is_explicitly_empty</code> returns empty results.</td></tr>
+            <tr><td>Admin does not exist and <code>SEED_ADMIN_PASSWORD</code> is empty.</td><td><span class="pill err">Stopped</span> <code>ensure_admin_user</code> raises <code>ValueError</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="reporting">
+  <h2>9. Reporting engine and file-exclusion cascade</h2>
+  <p>All reporting endpoints (<code>/analytics/summary</code>, <code>/analytics/breakdown</code>, <code>/analytics/daily</code>, <code>/analytics/time-distribution</code>), commit listing (<code>/commits</code>), and CSV export (<code>/commits/export.csv</code>) share <code>build_report_filter_scope</code> and <code>build_commit_predicates</code>.</p>
+
   <div class="callout">
-    <span class="label">Rule</span>
+    <span class="label">Rule · Reporting scope and qualification</span>
     <ul>
-      <li>The API converts inclusive local dates <code>from</code> and <code>to</code> in <code>Asia/Kuala_Lumpur</code> (UTC+8) to a half-open UTC range: <code>committed_at &gt;= start_utc</code> and <code>committed_at &lt; end_utc</code>.</li>
-      <li>For <code>from=2026-11-26&amp;to=2026-11-26</code>, the UTC interval is <code>2026-11-25T16:00:00Z</code> (included) through <code>2026-11-26T16:00:00Z</code> (excluded).</li>
-      <li>A commit must have <code>stats_complete = true</code> and <code>parent_count &lt;= 1</code> (when <code>EXCLUDE_MERGE_COMMITS=true</code>) to count in reports.</li>
-      <li>Total lines changed equals <code>additions + deletions</code>. All KPIs, breakdowns, daily charts, commit lists, and CSV exports share this single predicate.</li>
+      <li><b>Half-open UTC interval:</b> Inclusive local dates <code>from</code> and <code>to</code> in <code>?tz=</code> (or <code>REPORTING_TIMEZONE</code>, default <code>Asia/Kuala_Lumpur</code>) convert to <code>committed_at &gt;= start_utc</code> and <code>committed_at &lt; end_utc</code>.</li>
+      <li><b>Date span limit:</b> The inclusive span <code>(to - from).days + 1</code> cannot exceed <code>MAX_REPORT_DAYS</code> (<code>366</code> days), or the API returns <code>422 date_range_too_large</code>.</li>
+      <li><b>Qualification policy:</b> Commits require <code>stats_complete = true</code>, <code>parent_count &lt;= 1</code> when <code>EXCLUDE_MERGE_COMMITS=true</code>, and a mapped <code>developer_id</code> when <code>UNKNOWN_AUTHOR_POLICY=exclude</code> (or include <code>developer_id IS NULL</code> when set to <code>include_unknown</code> and <code>developer_ids</code> is omitted).</li>
+      <li><b>Aggregations and sorting:</b> <code>contribution_percent = round(100.0 * developer_total_lines / overall_total_lines, 4)</code>. Daily charts zero-fill every calendar day with <code>Mon</code>–<code>Sun</code> labels, and commit listings sort deterministically by <code>(committed_at DESC, sha ASC)</code>.</li>
     </ul>
   </div>
-  <div class="card no-print">
-    <h3>Try it: test a commit against <code>from=2026-11-26&amp;to=2026-11-26</code></h3>
-    <div class="grid2">
-      <div>
-        <p class="small muted" style="margin-bottom:0.5rem">Commit UTC timestamp (<code>committed_at</code>)</p>
-        <div class="toggle-row" role="group" aria-label="Commit UTC timestamp">
-          <button type="button" data-ts="before" aria-pressed="false">Nov 25 15:59:59Z</button>
-          <button type="button" data-ts="start" aria-pressed="true">Nov 25 16:00:00Z</button>
-          <button type="button" data-ts="mid" aria-pressed="false">Nov 26 04:30:00Z</button>
-          <button type="button" data-ts="end" aria-pressed="false">Nov 26 16:00:00Z</button>
-        </div>
-      </div>
-      <div>
-        <p class="small muted" style="margin-bottom:0.5rem">Commit properties</p>
-        <div class="toggle-row" role="group" aria-label="Commit properties">
-          <button type="button" id="toggleMerge" aria-pressed="false">Merge commit (<code>parent_count=2</code>)</button>
-          <button type="button" id="toggleIncomplete" aria-pressed="false">Missing stats (<code>stats_complete=false</code>)</button>
-        </div>
-      </div>
-    </div>
-    <div class="result" id="qualResult" aria-live="polite">
-      <span class="icon" id="qualIcon"></span>
-      <div>
-        <div style="font-weight:700" id="qualHead"></div>
-        <div class="small tabular" id="qualBody"></div>
-      </div>
-    </div>
-  </div>
-</section>
 
-<section id="conditions">
-  <h2>8. Conditions and results</h2>
-  <div class="scroll card">
-    <table>
-      <thead><tr><th>Condition</th><th>Result</th></tr></thead>
-      <tbody>
-        <tr><td><code>CREDENTIAL_ENCRYPTION_KEY</code> is empty in <code>APP_ENV=production</code>.</td><td><span class="pill err">Error 500</span> <code>CredentialCipher</code> refuses to start with <code>missing_encryption_key</code>.</td></tr>
-        <tr><td><code>PATCH /api/v1/integrations/gitlab/{id}</code> receives a blank <code>access_token</code>.</td><td><span class="pill ok">Kept</span> Existing encrypted credential remains unchanged.</td></tr>
-        <tr><td>A commit message starts with <code>=</code>, <code>+</code>, <code>-</code>, or <code>@</code> during CSV export.</td><td><span class="pill warn">Sanitized</span> <code>sanitize_csv_cell</code> prefixes a single quote (<code>'</code>) to block spreadsheet formula injection.</td></tr>
-        <tr><td>A commit belongs to three branches during <code>GET /api/v1/commits?q=...</code>.</td><td><span class="pill ok">One row</span> Branch search uses an <code>EXISTS</code> subquery so pagination never duplicates commits.</td></tr>
-        <tr><td>A caller passes <code>?developer_ids=</code> (empty string) to any report endpoint.</td><td><span class="pill warn">Zero totals</span> <code>ReportFilterScope.is_explicitly_empty</code> returns zero totals and empty arrays.</td></tr>
-        <tr><td><code>uv run python -m app.db.seed</code> runs more than once.</td><td><span class="pill ok">Idempotent</span> Existing admin, developers, projects, and commits remain unchanged without duplicates.</td></tr>
-        <tr><td><code>python -m app.db.seed --admin-only</code> runs.</td><td><span class="pill ok">Admin only</span> The seed script creates only the admin user from the <code>SEED_ADMIN_*</code> settings and adds no demo data.</td></tr>
-        <tr><td>The admin user does not exist and <code>SEED_ADMIN_PASSWORD</code> is empty.</td><td><span class="pill err">Stopped</span> The seed script raises <code>ValueError</code>, because an admin with an empty password could never sign in.</td></tr>
-      </tbody>
-    </table>
+  <div class="card no-print">
+    <h3>Try it: test reporting scope, <code>?tz=</code>, and <code>UNKNOWN_AUTHOR_POLICY</code></h3>
+    <p class="small muted">Models <code>build_report_filter_scope</code> and <code>build_commit_predicates</code> in <code>app/domains/analytics/filters.py</code> for <code>from=2026-11-26&amp;to=2026-11-26</code>.</p>
+    <div class="grid2">
+      <fieldset class="choice-group">
+        <legend>Timezone (<code>?tz=</code>)</legend>
+        <div class="controls">
+          <button type="button" data-tz="Asia/Kuala_Lumpur" aria-pressed="true">Asia/Kuala_Lumpur (UTC+8)</button>
+          <button type="button" data-tz="UTC" aria-pressed="false">UTC (+0)</button>
+        </div>
+      </fieldset>
+      <fieldset class="choice-group">
+        <legend>Commit UTC timestamp (<code>committed_at</code>)</legend>
+        <div class="controls">
+          <button type="button" data-ts="2026-11-25T15:59:59Z" aria-pressed="false">Nov 25 15:59:59Z</button>
+          <button type="button" data-ts="2026-11-25T16:00:00Z" aria-pressed="true">Nov 25 16:00:00Z</button>
+          <button type="button" data-ts="2026-11-26T04:30:00Z" aria-pressed="false">Nov 26 04:30:00Z</button>
+          <button type="button" data-ts="2026-11-26T16:00:00Z" aria-pressed="false">Nov 26 16:00:00Z</button>
+        </div>
+      </fieldset>
+      <fieldset class="choice-group">
+        <legend><code>UNKNOWN_AUTHOR_POLICY</code> (when <code>developer_ids</code> omitted)</legend>
+        <div class="controls">
+          <button type="button" data-policy="exclude" aria-pressed="true">exclude</button>
+          <button type="button" data-policy="include_unknown" aria-pressed="false">include_unknown</button>
+          <button type="button" id="toggleUnmapped" aria-pressed="false">Unmapped author (<code>developer_id=NULL</code>)</button>
+        </div>
+      </fieldset>
+      <fieldset class="choice-group">
+        <legend>Requested date span vs <code>MAX_REPORT_DAYS</code> (<code>366</code>)</legend>
+        <div class="controls" style="width:100%">
+          <input type="range" id="spanRange" min="1" max="400" value="7" aria-label="Requested date span in days">
+        </div>
+        <span class="small tabular muted" id="spanLabel">7 days (within 366-day limit)</span>
+      </fieldset>
+    </div>
+    <div class="result" id="reportDemoResult" aria-live="polite">
+      <span class="icon" id="reportDemoIcon"></span>
+      <div>
+        <div style="font-weight:700" id="reportDemoHead"></div>
+        <div class="small tabular" id="reportDemoBody"></div>
+      </div>
+    </div>
   </div>
-  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+
+  <div class="callout">
+    <span class="label">Rule · File-exclusion cascade</span>
+    <ul>
+      <li><b>Cascade order:</b> <code>resolve_effective_matcher_chain</code> evaluates <b>Global → ancestor GitLab group(s)/subgroup(s) → Project</b> from top to bottom.</li>
+      <li><b>Layer modes:</b> <code>inherit</code> keeps parent patterns unchanged, <code>extend</code> appends this layer's patterns to parent patterns, and <code>override</code> replaces parent patterns with this layer's patterns.</li>
+      <li><b>Generated flag &amp; local recalculation:</b> <code>exclude_gitlab_generated_override</code> overrides the parent generated-file flag when set. Changing global, group, or project rules recalculates <code>commits.additions</code> and <code>commits.deletions</code> locally from <code>commit_files</code> while keeping <code>raw_additions</code> and <code>raw_deletions</code> untouched.</li>
+    </ul>
+  </div>
+
+  <div class="card no-print">
+    <h3>Try it: test the exclusion cascade (<code>inherit</code> / <code>extend</code> / <code>override</code>)</h3>
+    <p class="small muted">Models <code>resolve_effective_matcher_chain</code> and <code>compute_effective_commit_stats</code> in <code>app/domains/commits/file_exclusions.py</code>.</p>
+    <div class="grid2">
+      <fieldset class="choice-group">
+        <legend>Group rule (<code>docs/generated/**</code>)</legend>
+        <div class="controls">
+          <button type="button" data-gmode="inherit" aria-pressed="true">inherit</button>
+          <button type="button" data-gmode="extend" aria-pressed="false">extend</button>
+          <button type="button" data-gmode="override" aria-pressed="false">override</button>
+        </div>
+      </fieldset>
+      <fieldset class="choice-group">
+        <legend>Project rule (<code>vendor/**</code>)</legend>
+        <div class="controls">
+          <button type="button" data-pmode="inherit" aria-pressed="false">inherit</button>
+          <button type="button" data-pmode="extend" aria-pressed="true">extend</button>
+          <button type="button" data-pmode="override" aria-pressed="false">override</button>
+        </div>
+      </fieldset>
+    </div>
+    <div class="controls">
+      <button type="button" id="toggleGenFlag" aria-pressed="true">Exclude GitLab generated files (<code>is_generated=true</code>)</button>
+    </div>
+    <div class="result ok" id="exclResult" aria-live="polite">
+      <span class="icon" id="exclIcon">✓</span>
+      <div>
+        <div style="font-weight:700" id="exclHead"></div>
+        <div class="small tabular" id="exclBody"></div>
+        <div class="small" id="exclFiles" style="margin-top:0.25rem"></div>
+      </div>
+    </div>
+  </div>
 </section>
 
 <section id="procedures">
-  <h2>9. Procedures</h2>
+  <h2>10. Seeding and testing procedures</h2>
   <div class="callout">
     <span class="label">Before you start</span>
     <ul class="small">
@@ -565,57 +856,64 @@ svg text { font-family: var(--font); fill: var(--text); }
   </div>
   <div class="grid2">
     <div class="card">
-      <h3>To run locally with SQLite</h3>
+      <h3>To seed demo data locally</h3>
       <ol class="small">
         <li>Run <code>uv --directory backend sync</code>.</li>
         <li>Run <code>uv --directory backend run alembic upgrade head</code>.</li>
         <li>Run <code>uv --directory backend run python -m app.db.seed</code>.</li>
-        <li>Start the API with <code>uv --directory backend run uvicorn app.main:app --reload</code>.</li>
+        <li>Start the API process with <code>uv --directory backend run uvicorn app.main:app --reload</code>.</li>
       </ol>
-      <p class="small muted">Open <code>http://localhost:8000/scalar</code> or <code>http://localhost:8000/docs</code> to verify the running API.</p>
+      <p class="small muted">The seed script creates the admin user, 4 demo developers, 1 demo GitLab connection, 4 demo projects, and sample commits only when <code>commits</code> is empty.</p>
     </div>
     <div class="card">
-      <h3>To create only the admin user for production</h3>
+      <h3>To seed only the production admin user</h3>
       <ol class="small">
-        <li>Set <code>SEED_ADMIN_EMAIL</code>, <code>SEED_ADMIN_USERNAME</code>, and <code>SEED_ADMIN_PASSWORD</code> in <code>.env</code>.</li>
+        <li>Set <code>SEED_ADMIN_EMAIL</code>, <code>SEED_ADMIN_USERNAME</code>, and a non-empty <code>SEED_ADMIN_PASSWORD</code>.</li>
         <li>Run <code>uv --directory backend run alembic upgrade head</code>.</li>
         <li>Run <code>uv --directory backend run python -m app.db.seed --admin-only</code>.</li>
         <li>Make sure that the log shows <code>Seed completed successfully (admin only).</code></li>
       </ol>
-      <p class="small muted">The seed script adds no demo developers, projects, or commits. With Docker Compose, run <code>docker compose run --rm api python -m app.db.seed --admin-only</code>.</p>
+      <p class="small muted">The <code>--admin-only</code> flag creates only the admin user and adds no demo records.</p>
     </div>
     <div class="card">
-      <h3>To verify against PostgreSQL</h3>
+      <h3>To run dual-database tests and quality gates</h3>
       <ol class="small">
-        <li>Start PostgreSQL with <code>docker compose --profile postgres up -d postgres</code> from the repository root.</li>
-        <li>Set <code>TEST_POSTGRES_URL</code> to your <code>postgresql+asyncpg://...</code> URL.</li>
+        <li>Start PostgreSQL with <code>docker compose --profile postgres up -d postgres</code>.</li>
+        <li>Set <code>TEST_POSTGRES_URL</code> to your <code>postgresql+asyncpg://...</code> test database URL.</li>
         <li>Run <code>uv --directory backend run pytest -v</code>.</li>
-        <li>Make sure that every test passes for both <code>[sqlite]</code> and <code>[postgresql]</code>.</li>
+        <li>Run <code>ruff check .</code>, <code>ruff format --check .</code>, and <code>mypy app</code> under <code>uv --directory backend run</code>.</li>
       </ol>
-      <p class="small muted">The test suite runs the exact same migrations, ingestion, and API tests on both engines.</p>
+      <p class="small muted">Without <code>TEST_POSTGRES_URL</code>, pytest runs every test against isolated temporary SQLite databases. GitLab tests use <code>httpx.MockTransport</code>.</p>
     </div>
   </div>
   <div class="callout warn">
     <span class="label">Cautions</span>
     <ul class="small">
-      <li>Replace default <code>JWT_SECRET_KEY</code>, <code>CREDENTIAL_ENCRYPTION_KEY</code>, and <code>SEED_ADMIN_PASSWORD</code> before production deployment.</li>
+      <li>If the admin user does not exist and <code>SEED_ADMIN_PASSWORD</code> is empty, <code>app.db.seed</code> stops with <code>ValueError</code>.</li>
+      <li>If <code>APP_ENV=production</code> uses the placeholder or short <code>JWT_SECRET_KEY</code>, <code>create_app</code> fails to start with <code>500 invalid_jwt_secret_key</code>.</li>
     </ul>
   </div>
 </section>
 
 <section id="sources">
-  <h2>10. Sources</h2>
+  <h2>11. Sources</h2>
+  <p>Every fact on this page comes from the files listed below.</p>
   <div class="scroll card">
     <table>
-      <thead><tr><th>Content</th><th>Source</th></tr></thead>
+      <thead><tr><th>File</th><th>What it defines</th></tr></thead>
       <tbody>
-        <tr><td>Markdown source of truth for this page</td><td><code>backend/docs/how-backend-works.md</code></td></tr>
-        <tr><td>FastAPI app factory, CORS, and Scalar setup</td><td><code>backend/app/main.py</code></td></tr>
-        <tr><td>Settings, auth, security, logging, and error handlers</td><td><code>backend/app/core/{config,auth,security,logging,exceptions}.py</code></td></tr>
-        <tr><td>Portable async engine, types, and demo seed</td><td><code>backend/app/db/{base,session,models,seed}.py</code></td></tr>
-        <tr><td>Shared report filters, SQL aggregations, and CSV export</td><td><code>backend/app/domains/analytics/</code>, <code>backend/app/domains/commits/</code></td></tr>
-        <tr><td>Portable Alembic schema migration</td><td><code>backend/alembic/env.py</code>, <code>backend/alembic/versions/0001_initial_schema.py</code></td></tr>
-        <tr><td>Companion docs</td><td><code>backend/docs/endpoints.md</code>, <code>backend/docs/how-sync-worker-works.md</code></td></tr>
+        <tr><td><code>backend/docs/how-backend-works.md</code></td><td>Primary backend architecture overview (Last Updated: <code>2026-12-12 15:35:35</code>).</td></tr>
+        <tr><td><code>backend/app/main.py</code></td><td>FastAPI app factory (<code>create_app</code>), lifespan, CORS, Scalar docs, and production JWT guard call.</td></tr>
+        <tr><td><code>backend/app/core/config.py</code></td><td>Typed <code>Settings</code>, <code>DEFAULT_JWT_SECRET_KEY</code>, <code>MIN_PRODUCTION_JWT_SECRET_LENGTH</code>, and <code>MAX_REPORT_DAYS</code>.</td></tr>
+        <tr><td><code>backend/app/core/security.py</code></td><td>Argon2id hashing, HS256 JWT helpers, production key validation, and <code>CredentialCipher</code>.</td></tr>
+        <tr><td><code>backend/app/core/auth.py</code> &amp; <code>exceptions.py</code> &amp; <code>logging.py</code></td><td>Bearer/cookie extraction, <code>ensure_admin</code>, JSON error envelope, and <code>redact_secrets()</code>.</td></tr>
+        <tr><td><code>backend/app/api/deps.py</code> &amp; <code>router.py</code> &amp; <code>v1/*.py</code></td><td><code>DbSession</code>, <code>CurrentUser</code>, <code>CurrentAdmin</code>, <code>ReportScopeDep</code>, and REST endpoints.</td></tr>
+        <tr><td><code>backend/app/db/base.py</code> &amp; <code>session.py</code> &amp; <code>models.py</code> &amp; <code>seed.py</code></td><td><code>UTCDateTime</code>, <code>dialect_upsert</code>, SQLite WAL/FK pragmas, 12 ORM tables, and idempotent seeding.</td></tr>
+        <tr><td><code>backend/app/domains/analytics/filters.py</code> &amp; <code>service.py</code></td><td><code>build_report_filter_scope</code>, <code>build_commit_predicates</code>, <code>?tz=</code> handling, and SQL aggregations.</td></tr>
+        <tr><td><code>backend/app/domains/commits/file_exclusions.py</code> &amp; <code>exclusion_service.py</code> &amp; <code>csv_export.py</code></td><td><code>resolve_effective_matcher_chain</code>, <code>compute_effective_commit_stats</code>, local recalculation, and <code>sanitize_csv_cell</code>.</td></tr>
+        <tr><td><code>backend/app/domains/developers/service.py</code> &amp; <code>integrations/service.py</code></td><td><code>409 developer_has_commits</code> and <code>409 connection_in_use</code> deletion guards.</td></tr>
+        <tr><td><code>backend/alembic/env.py</code> &amp; <code>versions/0001..0006</code></td><td>Dual-database Alembic runner and schema revisions <code>0001</code> through <code>0006</code>.</td></tr>
+        <tr><td><code>backend/docs/endpoints.md</code> &amp; <code>how-sync-worker-works.md</code> &amp; <code>database.md</code></td><td>Related reference pages for routes, sync worker polling, and full schema columns.</td></tr>
       </tbody>
     </table>
   </div>
@@ -626,113 +924,102 @@ svg text { font-family: var(--font); fill: var(--text); }
 </div>
 <script>
 (() => {
-  // ---------- Architecture flow diagram: one spec for overview and stepper ----------
-  const NS = 'http://www.w3.org/2000/svg';
-  const NODES = {
-    client:  { x: 20,  y: 26,  w: 175, h: 96,  t: 'Client',   s: 'React / Scalar / CLI' },
-    api:     { x: 345, y: 26,  w: 200, h: 96,  t: 'API',      s: 'FastAPI (app/main.py)' },
-    db:      { x: 20,  y: 222, w: 190, h: 126, t: 'Database', store: true },
-    domains: { x: 345, y: 222, w: 200, h: 126, t: 'Domains',  s: 'Services & Repositories' },
-    gitlab:  { x: 700, y: 222, w: 195, h: 126, t: 'GitLab',   s: 'REST API v4', opt: true },
+  // ---------- Single spec for the overview diagram and the request lifecycle stepper ----------
+  const FLOW = {
+    NODES: {
+      client: { x: 20,  y: 132, w: 124, h: 68, title: 'Client',           sub: 'Dashboard / CLI' },
+      router: { x: 196, y: 132, w: 136, h: 68, title: 'API Router',       sub: 'app/api/v1/*.py' },
+      deps:   { x: 384, y: 132, w: 144, h: 68, title: 'Deps / Auth',      sub: 'app/api/deps.py' },
+      domain: { x: 580, y: 132, w: 152, h: 68, title: 'Domain Service',   sub: 'app/domains/*' },
+      orm:    { x: 580, y: 280, w: 152, h: 68, title: 'SQLAlchemy Async', sub: 'Repo + AsyncSession' },
+      db:     { x: 792, y: 280, w: 144, h: 68, title: 'Database',         sub: 'SQLite / Postgres', store: true },
+      gitlab: { x: 792, y: 36,  w: 144, h: 68, title: 'GitLab API',       sub: 'Test / discovery / sync', opt: true },
+    },
+    EDGES: [
+      { id: '1',  d: 'M144 152 L196 152',                                 b: [170, 152], l: ['1 HTTP + JWT',     170, 122, 'middle'] },
+      { id: '2',  d: 'M332 152 L384 152',                                 b: [358, 152], l: ['2 Match route',    358, 122, 'middle'] },
+      { id: '3',  d: 'M528 152 L580 152',                                 b: [554, 152], l: ['3 Auth + scope',   554, 122, 'middle'] },
+      { id: '4a', d: 'M636 200 L636 280',                                 b: [636, 240], l: ['4a Query / write', 620, 244, 'end'] },
+      { id: '4b', d: 'M732 152 Q762 152 762 122 L762 96 Q762 70 792 70',  b: [762, 110], l: ['4b GitLab v4',     776,  54, 'end'], opt: true },
+      { id: '5',  d: 'M732 302 L792 302',                                 b: [762, 302], l: ['5 Async SQL',      762, 284, 'middle'] },
+      { id: '6',  d: 'M792 334 L732 334',                                 b: [762, 334], l: ['6 Rows / totals',  762, 360, 'middle'] },
+      { id: '7',  d: 'M676 280 L676 200',                                 b: [676, 240], l: ['7 Domain data',    692, 244, 'start'] },
+      { id: '8',  d: 'M580 184 L544 184 L544 226 L264 226 L264 200',      b: [456, 226], l: ['8 Schema / CSV',   456, 246, 'middle'] },
+      { id: '9',  d: 'M196 184 L144 184',                                 b: [170, 184], l: ['9 JSON / 4xx',     170, 208, 'middle'] },
+    ],
+    STAGES: [
+      { t: 'Client', n: ['client', 'router'], e: ['1'],
+        p: ['The client sends an HTTP request to /api/v1 with an Authorization Bearer JWT or access_token cookie.',
+            'CORS middleware validates the request origin against CORS_ORIGINS.'] },
+      { t: 'API Router', n: ['router', 'deps'], e: ['2'],
+        p: ['The versioned router in app/api/v1/*.py matches the route and validates request parameters.',
+            'FastAPI triggers RequestValidationError if path, query, or JSON body types fail.'] },
+      { t: 'Deps / Auth', n: ['deps', 'domain'], e: ['3'],
+        p: ['DbSession yields an isolated AsyncSession scoped to the HTTP request.',
+            'CurrentUser validates the JWT signature and active user record; CurrentAdmin enforces role == "admin".',
+            'ReportScopeDep parses from, to, ?tz=, developer_ids, and project_ids before any query runs.'] },
+      { t: 'Domain Service', n: ['domain', 'orm', 'gitlab'], e: ['4a', '4b'],
+        p: ['The Domain service enforces business rules, delete guards, and Fernet credential decryption.',
+            'Report endpoints query only the local database (4a); admin test/discovery and Sync worker call GitLab (4b).'] },
+      { t: 'SQLAlchemy Async & DB', n: ['orm', 'db', 'domain'], e: ['5', '6', '7'],
+        p: ['The Repository runs portable SQLAlchemy queries or SQL GROUP BY aggregations on SQLite or PostgreSQL.',
+            'The database returns ORM rows or aggregate totals to the Domain service.'] },
+      { t: 'Response', n: ['domain', 'router', 'client'], e: ['8', '9'],
+        p: ['The Domain service returns a typed Pydantic response model or an RFC 4180 CSV string.',
+            'Exception handlers convert any AppError into the single JSON error envelope.'] },
+    ],
   };
-  const EDGES = [
-    { id: '1',  d: 'M195 58 H342', b: [268, 58],  l: ['HTTP + Bearer JWT', 268, 40, 'middle'] },
-    { id: '2',  d: 'M410 122 V219', b: [410, 170], l: ['auth + FilterScope', 394, 174, 'end'] },
-    { id: '3',  d: 'M345 256 H213', b: [279, 256], l: ['async SQL / GROUP BY', 279, 238, 'middle'] },
-    { id: '3b', d: 'M545 285 H697', b: [621, 285], l: ['test / discover / sync', 621, 267, 'middle'], opt: true },
-    { id: '4',  d: 'M210 310 H342', b: [276, 310], l: ['rows / aggregates', 276, 336, 'middle'] },
-    { id: '5',  d: 'M480 222 V125', b: [480, 173], l: ['Pydantic / CSV', 496, 177, 'start'] },
-    { id: '6',  d: 'M345 94 H198',  b: [271, 94],  l: ['JSON / CSV / error', 271, 120, 'middle'] },
-  ];
-  const STAGES = [
-    {
-      t: 'Authenticate',
-      n: ['client', 'api'],
-      e: ['1'],
-      p: [
-        'The client sends an HTTP request with a JWT bearer token or access_token cookie.',
-        'The API decodes the JWT, loads the active user, and checks admin permissions when required.',
-      ],
-    },
-    {
-      t: 'Validate scope',
-      n: ['api', 'domains'],
-      e: ['2'],
-      p: [
-        'The API parses from, to, developer_ids, and project_ids into one ReportFilterScope.',
-        'The route handler calls the matching domain service with the request AsyncSession.',
-      ],
-    },
-    {
-      t: 'Query database',
-      n: ['domains', 'db'],
-      e: ['3', '4'],
-      p: [
-        'The repository executes portable async SQL queries or GROUP BY aggregations.',
-        'UTCDateTime guarantees timezone-aware UTC values on both SQLite and PostgreSQL.',
-      ],
-    },
-    {
-      t: 'External call',
-      n: ['domains', 'gitlab'],
-      e: ['3b'],
-      p: [
-        'Normal report and commit endpoints skip this stage completely.',
-        'Only admin connection tests, repository discovery, and background sync runs contact GitLab.',
-      ],
-    },
-    {
-      t: 'Serialize reply',
-      n: ['domains', 'api', 'client'],
-      e: ['5', '6'],
-      p: [
-        'The domain service returns a Pydantic response model or formula-safe CSV text.',
-        'Any AppError or validation failure converts into the standard JSON error envelope.',
-      ],
-    },
-  ];
 
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const NS = 'http://www.w3.org/2000/svg';
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const el = (tag, attrs, parent) => {
-    const n = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-    if (parent) parent.append(n);
-    return n;
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+    if (parent) parent.append(node);
+    return node;
   };
-  const txt = (parent, cls, x, y, s, anchor = 'middle') => {
-    const t = el('text', { class: cls, x, y, 'text-anchor': anchor }, parent); t.textContent = s; return t;
+  const txt = (parent, cls, x, y, text, anchor) => {
+    const t = el('text', { class: cls, x, y, 'text-anchor': anchor || 'start' }, parent);
+    t.textContent = text;
+    return t;
   };
   const draw = (svg, uid) => {
     const defs = el('defs', {}, svg);
-    for (const [name, color] of [['m', 'var(--muted)'], ['p', 'var(--primary)'], ['w', 'var(--warn)']]) {
-      const mk = el('marker', { id: `${uid}-${name}`, viewBox: '0 0 8 8', refX: 8, refY: 4, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto' }, defs);
-      el('path', { d: 'M0 0 L8 4 L0 8 z', style: `fill:${color}` }, mk);
-    }
+    [['m', 'var(--muted)'], ['p', 'var(--primary)'], ['w', 'var(--warn)']].forEach(([k, color]) => {
+      const m = el('marker', { id: `${uid}-${k}`, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+      el('path', { d: 'M0,1.5 L9,5 L0,8.5 z', fill: color }, m);
+    });
     const m = { uid, nodes: {}, edges: {}, raf: 0 };
-    for (const [id, n] of Object.entries(NODES)) {
-      const g = el('g', { class: `node${n.store ? ' store' : ''}${n.opt ? ' opt' : ''}` }, svg);
-      el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: n.store ? 10 : 12 }, g);
-      const cx = n.x + n.w / 2;
-      txt(g, 't', cx, n.y + n.h / 2 - 2, n.t);
-      txt(g, 's', cx, n.y + n.h / 2 + 18, n.store ? 'SQLite or PostgreSQL' : n.s);
+    for (const [id, n] of Object.entries(FLOW.NODES)) {
+      let cls = 'node';
+      if (n.store) cls += ' store';
+      if (n.opt) cls += ' opt';
+      const g = el('g', { class: cls }, svg);
+      el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 10 }, g);
+      txt(g, 't', n.x + n.w / 2, n.y + 30, n.title, 'middle');
+      txt(g, 's', n.x + n.w / 2, n.y + 50, n.sub, 'middle');
       m.nodes[id] = g;
     }
     m.dot = el('circle', { class: 'dot', r: 6, cx: -20, cy: -20 }, svg);
-    for (const e of EDGES) {
+    for (const e of FLOW.EDGES) {
       const g = el('g', { class: `edge${e.opt ? ' opt' : ''}` }, svg);
       const path = el('path', { d: e.d, 'marker-end': `url(#${uid}-m)` }, g);
       txt(g, 'wlabel', e.l[1], e.l[2], e.l[0], e.l[3]);
       const b = el('g', { class: 'badge' }, g);
       el('circle', { cx: e.b[0], cy: e.b[1], r: 11 }, b);
-      txt(b, '', e.b[0], e.b[1] + 4, e.id);
+      txt(b, '', e.b[0], e.b[1] + 3.5, e.id, 'middle');
       m.edges[e.id] = { g, path, opt: !!e.opt };
     }
     return m;
   };
+  const markerKey = (opt, on) => {
+    if (!on) return 'm';
+    return opt ? 'w' : 'p';
+  };
   const setCur = (m, id, on) => {
     const e = m.edges[id];
     e.g.classList.toggle('cur', on);
-    e.path.setAttribute('marker-end', `url(#${m.uid}-${on ? (e.opt ? 'w' : 'p') : 'm'})`);
+    e.path.setAttribute('marker-end', `url(#${m.uid}-${markerKey(e.opt, on)})`);
   };
   const run = (m, ids, solo) => {
     cancelAnimationFrame(m.raf);
@@ -760,34 +1047,41 @@ svg text { font-family: var(--font); fill: var(--text); }
     m.raf = requestAnimationFrame(frame);
   };
 
-  run(draw(document.getElementById('flowSvg'), 'f'), EDGES.map((e) => e.id), true);
+  run(draw(document.getElementById('flowSvg'), 'f'), FLOW.EDGES.map((e) => e.id), true);
+
+  function formatArrows(edges, capitalized) {
+    if (!edges.length) return capitalized ? 'No arrow' : 'no arrow';
+    const word = capitalized ? 'Arrow' : 'arrow';
+    const plural = edges.length > 1 ? 's' : '';
+    return `${word}${plural} ${edges.join(' ')}`;
+  }
 
   // ---------- Stepper ----------
   const root = document.querySelector('.stepper');
   const list = root.querySelector('.steps'), bar = root.querySelector('.bar i'), text = root.querySelector('.stage-text');
   const stepDg = draw(document.getElementById('stepSvg'), 's');
-  const cards = STAGES.map((s, i) => {
+  const cards = FLOW.STAGES.map((s, i) => {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'step'; b.setAttribute('role', 'listitem');
-    const arrows = s.e.length ? `arrow${s.e.length > 1 ? 's' : ''} ${s.e.join(' ')}` : 'no arrow';
+    b.type = 'button'; b.className = 'step';
+    const arrows = formatArrows(s.e, false);
     b.innerHTML = `<span class="n">${i + 1} · ${arrows}</span><span class="h"></span><span class="d"></span>`;
     b.querySelector('.h').textContent = s.t; b.querySelector('.d').textContent = s.p[0];
     b.onclick = () => { stop(); show(i); };
-    list.append(b); return b;
+    const li = document.createElement('li'); li.append(b); list.append(li); return b;
   });
   let cur = 0, timer = null;
   const show = (i) => {
-    cur = (i + STAGES.length) % STAGES.length;
-    const st = STAGES[cur];
+    cur = (i + FLOW.STAGES.length) % FLOW.STAGES.length;
+    const st = FLOW.STAGES[cur];
     cards.forEach((c, k) => k === cur ? c.setAttribute('aria-current', 'step') : c.removeAttribute('aria-current'));
-    bar.style.transform = `scaleX(${(cur + 1) / STAGES.length})`;
+    bar.style.transform = `scaleX(${(cur + 1) / FLOW.STAGES.length})`;
     text.replaceChildren(...st.p.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
     for (const [id, g] of Object.entries(stepDg.nodes)) { g.classList.toggle('on', st.n.includes(id)); g.classList.toggle('dim', !st.n.includes(id)); }
     for (const [id, e] of Object.entries(stepDg.edges)) e.g.classList.toggle('dim', !st.e.includes(id));
     run(stepDg, st.e, false);
     const svg = document.getElementById('stepSvg'), box = svg.parentElement;
     if (box.scrollWidth > box.clientWidth) {
-      const xs = st.n.map((id) => NODES[id]).flatMap((n) => [n.x, n.x + n.w]);
+      const xs = st.n.map((id) => FLOW.NODES[id]).flatMap((n) => [n.x, n.x + n.w]);
       const mid = (Math.min(...xs) + Math.max(...xs)) / 2 * (svg.clientWidth / svg.viewBox.baseVal.width);
       box.scrollTo({ left: mid - box.clientWidth / 2, behavior: reduceMotion ? 'auto' : 'smooth' });
     }
@@ -803,20 +1097,20 @@ svg text { font-family: var(--font); fill: var(--text); }
   };
   show(0);
 
-  // Print-only stage blocks.
+  // Print-only stage blocks
   const paper = document.createElement('div');
   paper.className = 'print-only stage-print';
-  STAGES.forEach((st, i) => {
+  FLOW.STAGES.forEach((st, i) => {
     const item = document.createElement('div');
     item.className = 'stage-print-item';
     const h = document.createElement('h3');
     h.textContent = `${i + 1}. ${st.t}`;
     const n = document.createElement('p');
     n.className = 'small muted';
-    n.textContent = st.e.length ? `Arrow${st.e.length > 1 ? 's' : ''} ${st.e.join(' ')}` : 'No arrow';
+    n.textContent = formatArrows(st.e, true);
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('class', 'dg stage-dg');
-    svg.setAttribute('viewBox', document.getElementById('stepSvg').getAttribute('viewBox'));
+    svg.setAttribute('viewBox', '0 0 960 390');
     svg.setAttribute('role', 'img');
     svg.setAttribute('aria-label', `Stage ${i + 1}, ${st.t}: the parts and arrows of this stage are highlighted.`);
     const m = draw(svg, 'p' + i);
@@ -831,52 +1125,331 @@ svg text { font-family: var(--font); fill: var(--text); }
   });
   root.append(paper);
 
-  // ---------- Interactive demo: app/domains/analytics/filters.py ----------
-  // Mirrors build_report_filter_scope & build_commit_predicates for from=2026-11-26&to=2026-11-26
-  // in Asia/Kuala_Lumpur (UTC+8): start_utc = 2026-11-25T16:00:00Z, end_utc = 2026-11-26T16:00:00Z.
-  const SAMPLES = {
-    before: { utc: '2026-11-25T15:59:59Z', local: '2026-11-25 23:59:59 +08:00', reportDate: '2026-11-25', inRange: false, reason: '1 second before local midnight on 2026-11-26.' },
-    start:  { utc: '2026-11-25T16:00:00Z', local: '2026-11-26 00:00:00 +08:00', reportDate: '2026-11-26', inRange: true,  reason: 'Matches inclusive lower bound (committed_at >= start_utc).' },
-    mid:    { utc: '2026-11-26T04:30:00Z', local: '2026-11-26 12:30:00 +08:00', reportDate: '2026-11-26', inRange: true,  reason: 'Inside local day 2026-11-26.' },
-    end:    { utc: '2026-11-26T16:00:00Z', local: '2026-11-27 00:00:00 +08:00', reportDate: '2026-11-27', inRange: false, reason: 'Matches exclusive upper bound (committed_at < end_utc).' },
+  // ---------- Interactive demo A: app/domains/analytics/filters.py ----------
+  // Mirrors build_report_filter_scope & build_commit_predicates for from=2026-11-26&to=2026-11-26.
+  const MAX_REPORT_DAYS = 366;
+  const TZ_WINDOWS = {
+    'Asia/Kuala_Lumpur': {
+      startUtc: '2026-11-25T16:00:00Z',
+      endUtc: '2026-11-26T16:00:00Z',
+      label: 'UTC+8',
+    },
+    'UTC': {
+      startUtc: '2026-11-26T00:00:00Z',
+      endUtc: '2026-11-27T00:00:00Z',
+      label: 'UTC+0',
+    },
   };
-  let tsKey = 'start', isMerge = false, isIncomplete = false;
-  const tsBtns = document.querySelectorAll('[data-ts]');
-  const mergeBtn = document.getElementById('toggleMerge');
-  const incBtn = document.getElementById('toggleIncomplete');
+  let repTz = 'Asia/Kuala_Lumpur';
+  let repTs = '2026-11-25T16:00:00Z';
+  let repPolicy = 'exclude';
+  let repUnmapped = false;
+  let repSpan = 7;
 
-  const updateQual = () => {
-    tsBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ts === tsKey)));
-    mergeBtn.setAttribute('aria-pressed', String(isMerge));
-    incBtn.setAttribute('aria-pressed', String(isIncomplete));
-    const s = SAMPLES[tsKey];
-    let cls, icon, head, body;
-    if (isIncomplete) {
-      cls = 'err'; icon = '✕';
-      head = 'Excluded: missing commit statistics (stats_complete = false)';
-      body = `UTC ${s.utc} (${s.local}, report_date ${s.reportDate}). Commits without verified stats never count as zero.`;
-    } else if (isMerge) {
-      cls = 'warn'; icon = '!';
-      head = 'Excluded: merge commit (parent_count = 2)';
-      body = `UTC ${s.utc} (${s.local}, report_date ${s.reportDate}). EXCLUDE_MERGE_COMMITS=true excludes commits with more than 1 parent.`;
-    } else if (!s.inRange) {
-      cls = 'warn'; icon = '✕';
-      head = 'Excluded: outside half-open UTC range for 2026-11-26';
-      body = `UTC ${s.utc} equals ${s.local} (report_date ${s.reportDate}). ${s.reason}`;
-    } else {
-      cls = 'ok'; icon = '✓';
-      head = 'Included in 2026-11-26 reports, charts, and CSV export';
-      body = `UTC ${s.utc} equals ${s.local} (report_date ${s.reportDate}). ${s.reason}`;
+  const tzBtns = document.querySelectorAll('[data-tz]');
+  const tsBtns = document.querySelectorAll('[data-ts]');
+  const polBtns = document.querySelectorAll('[data-policy]');
+  const unmappedBtn = document.getElementById('toggleUnmapped');
+  const spanRange = document.getElementById('spanRange');
+  const spanLabel = document.getElementById('spanLabel');
+
+  const updateReportDemo = () => {
+    tzBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tz === repTz)));
+    tsBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ts === repTs)));
+    polBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.policy === repPolicy)));
+    unmappedBtn.setAttribute('aria-pressed', String(repUnmapped));
+
+    const win = TZ_WINDOWS[repTz];
+    const inInterval = repTs >= win.startUtc && repTs < win.endUtc;
+    const spanOk = repSpan <= MAX_REPORT_DAYS;
+    spanLabel.textContent = spanOk
+      ? `${repSpan} day(s): within the ${MAX_REPORT_DAYS}-day limit.`
+      : `${repSpan} days: exceeds MAX_REPORT_DAYS (${MAX_REPORT_DAYS}).`;
+
+    const res = document.getElementById('reportDemoResult');
+    const ico = document.getElementById('reportDemoIcon');
+    const hd = document.getElementById('reportDemoHead');
+    const bd = document.getElementById('reportDemoBody');
+
+    if (!spanOk) {
+      res.className = 'result err';
+      ico.textContent = '✕';
+      hd.textContent = 'Rejected: HTTP 422 date_range_too_large';
+      bd.textContent = `Requested span is ${repSpan} days. build_report_filter_scope rejects spans above ${MAX_REPORT_DAYS} days before any query runs.`;
+      return;
     }
-    document.getElementById('qualResult').className = 'result ' + cls;
-    document.getElementById('qualIcon').textContent = icon;
-    document.getElementById('qualHead').textContent = head;
-    document.getElementById('qualBody').textContent = body;
+    if (!inInterval) {
+      res.className = 'result warn';
+      ico.textContent = '✕';
+      hd.textContent = `Excluded: outside [${win.startUtc}, ${win.endUtc})`;
+      bd.textContent = `In ${repTz} (${win.label}), commit ${repTs} falls outside the half-open UTC window for 2026-11-26.`;
+      return;
+    }
+    if (repUnmapped && repPolicy === 'exclude') {
+      res.className = 'result warn';
+      ico.textContent = '!';
+      hd.textContent = 'Excluded: unmapped author under UNKNOWN_AUTHOR_POLICY=exclude';
+      bd.textContent = `Commit ${repTs} is inside [${win.startUtc}, ${win.endUtc}), but developer_id IS NULL does not match build_commit_predicates.`;
+      return;
+    }
+    res.className = 'result ok';
+    ico.textContent = '✓';
+    hd.textContent = 'Included in 2026-11-26 reports and CSV export';
+    bd.textContent = `In ${repTz} (${win.label}), commit ${repTs} satisfies [${win.startUtc}, ${win.endUtc}) and UNKNOWN_AUTHOR_POLICY=${repPolicy}.`;
   };
-  tsBtns.forEach((b) => b.addEventListener('click', () => { tsKey = b.dataset.ts; updateQual(); }));
-  mergeBtn.addEventListener('click', () => { isMerge = !isMerge; updateQual(); });
-  incBtn.addEventListener('click', () => { isIncomplete = !isIncomplete; updateQual(); });
-  updateQual();
+
+  tzBtns.forEach((b) => b.addEventListener('click', () => { repTz = b.dataset.tz; updateReportDemo(); }));
+  tsBtns.forEach((b) => b.addEventListener('click', () => { repTs = b.dataset.ts; updateReportDemo(); }));
+  polBtns.forEach((b) => b.addEventListener('click', () => { repPolicy = b.dataset.policy; updateReportDemo(); }));
+  unmappedBtn.addEventListener('click', () => { repUnmapped = !repUnmapped; updateReportDemo(); });
+  spanRange.addEventListener('input', () => { repSpan = Number(spanRange.value); updateReportDemo(); });
+  updateReportDemo();
+
+  // ---------- Interactive demo B: app/domains/commits/file_exclusions.py ----------
+  // Mirrors resolve_effective_matcher_chain & compute_effective_commit_stats.
+  const GLOBAL_PATTERNS = ['**/package-lock.json'];
+  const GROUP_PATTERNS = ['docs/generated/**'];
+  const PROJECT_PATTERNS = ['vendor/**'];
+  const SAMPLE_FILES = [
+    { path: 'app/service.py',        add: 120, del: 20,  isGen: false, rule: 'source' },
+    { path: 'package-lock.json',     add: 850, del: 300, isGen: false, rule: '**/package-lock.json' },
+    { path: 'docs/generated/api.ts', add: 240, del: 0,   isGen: false, rule: 'docs/generated/**' },
+    { path: 'vendor/sdk.min.js',     add: 150, del: 0,   isGen: false, rule: 'vendor/**' },
+    { path: 'schema/types.pb.go',    add: 90,  del: 10,  isGen: true,  rule: 'generated' },
+  ];
+  let gMode = 'inherit', pMode = 'extend', exclGen = true;
+  const gBtns = document.querySelectorAll('[data-gmode]');
+  const pBtns = document.querySelectorAll('[data-pmode]');
+  const genBtn = document.getElementById('toggleGenFlag');
+
+  function applyLayer(current, mode, layerPatterns) {
+    if (mode === 'override') return layerPatterns.slice();
+    if (mode === 'extend') return Array.from(new Set(current.concat(layerPatterns)));
+    return current;
+  }
+
+  const updateExclDemo = () => {
+    gBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.gmode === gMode)));
+    pBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pmode === pMode)));
+    genBtn.setAttribute('aria-pressed', String(exclGen));
+
+    let patterns = GLOBAL_PATTERNS.slice();
+    patterns = applyLayer(patterns, gMode, GROUP_PATTERNS);
+    patterns = applyLayer(patterns, pMode, PROJECT_PATTERNS);
+
+    let effAdd = 0, effDel = 0, rawAdd = 0, rawDel = 0;
+    const kept = [], skipped = [];
+    SAMPLE_FILES.forEach((f) => {
+      rawAdd += f.add;
+      rawDel += f.del;
+      const isExcluded = (exclGen && f.isGen) || patterns.includes(f.rule);
+      if (isExcluded) {
+        skipped.push(f.path);
+      } else {
+        effAdd += f.add;
+        effDel += f.del;
+        kept.push(f.path);
+      }
+    });
+
+    const rawTotal = rawAdd + rawDel;
+    const effTotal = effAdd + effDel;
+    document.getElementById('exclHead').textContent = `Effective lines: ${effTotal} (+${effAdd} / -${effDel}) · Raw lines: ${rawTotal}`;
+    document.getElementById('exclBody').textContent = `Active patterns: ${patterns.length ? patterns.join(', ') : '(none)'} · exclude_gitlab_generated=${exclGen}`;
+    document.getElementById('exclFiles').textContent = `Counted: ${kept.join(', ') || '(none)'} · Excluded: ${skipped.join(', ') || '(none)'}`;
+  };
+
+  gBtns.forEach((b) => b.addEventListener('click', () => { gMode = b.dataset.gmode; updateExclDemo(); }));
+  pBtns.forEach((b) => b.addEventListener('click', () => { pMode = b.dataset.pmode; updateExclDemo(); }));
+  genBtn.addEventListener('click', () => { exclGen = !exclGen; updateExclDemo(); });
+  updateExclDemo();
+})();
+</script>
+<script>
+// ---------- Sequence diagrams: draw the Mermaid sequenceDiagram text of each .seq-src ----------
+const SEQ = { COL: 155, TOP: 16, BOX_H: 44, LINE: 16, MAX_BUTTONS: 4 };
+const SEQ_TEXT = {
+  pick: 'Scenario', source: 'Show the Mermaid source', hint: 'Swipe sideways to see all of it.',
+  stop: 'Stop when', when: 'If', otherwise: 'Otherwise',
+  aria: (title, steps, parts) => title + '. Sequence diagram with ' + steps + ' numbered steps between ' + parts + '.',
+};
+const seqCanvas = document.createElement('canvas').getContext('2d');
+const seqFont = getComputedStyle(document.body).fontFamily;
+
+function seqEsc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function seqWidth(t, size, bold) {
+  seqCanvas.font = (bold ? '700 ' : '') + size + 'px ' + seqFont;
+  return seqCanvas.measureText(t).width;
+}
+function seqWrap(t, max, size, bold) {
+  const lines = [];
+  let cur = '';
+  t.split(' ').forEach((w) => {
+    const next = cur ? cur + ' ' + w : w;
+    if (cur && seqWidth(next, size, bold) > max) { lines.push(cur); cur = w; } else cur = next;
+  });
+  if (cur) lines.push(cur);
+  return lines;
+}
+function seqParse(src) {
+  const g = { parts: [], idx: {}, items: [], auto: false };
+  src.split('\n').forEach((raw) => {
+    const l = raw.trim();
+    let m;
+    if (!l || l === 'sequenceDiagram') return;
+    if (l === 'autonumber') { g.auto = true; return; }
+    if ((m = l.match(/^(actor|participant)\s+(\S+)(?:\s+as\s+(.+))?$/))) {
+      g.idx[m[2]] = g.parts.length;
+      g.parts.push({ id: m[2], label: m[3] || m[2], actor: m[1] === 'actor' });
+      return;
+    }
+    if ((m = l.match(/^Note over\s+([^:]+):\s*(.*)$/))) { g.items.push({ t: 'note', ps: m[1].split(',').map((s) => s.trim()), text: m[2] }); return; }
+    if ((m = l.match(/^(break|alt|else|opt)\b\s*(.*)$/))) { g.items.push({ t: m[1], text: m[2] }); return; }
+    if (l === 'end') { g.items.push({ t: 'end' }); return; }
+    if ((m = l.match(/^(\w+)\s*(-->>|->>|--\)|-\))\s*(\w+)\s*:\s*(.*)$/))) {
+      g.items.push({ t: 'msg', from: m[1], to: m[3], kind: m[2], text: m[4] });
+      return;
+    }
+    console.warn('Sequence diagram: line not understood:', l);
+  });
+  return g;
+}
+function seqText(x, y, lines, cls, anchor) {
+  return lines.map((ln, i) => '<text class="' + cls + '" x="' + x + '" y="' + (y + i * SEQ.LINE) + '"' +
+    (anchor ? ' text-anchor="' + anchor + '"' : '') + '>' + seqEsc(ln) + '</text>').join('');
+}
+function seqKind(arrow) {
+  if (arrow === '-->>') return ' reply';
+  if (arrow === '-)' || arrow === '--)') return ' async';
+  return '';
+}
+function seqHead(x, y, dir, cls) {
+  if (cls === ' async') return '<path class="m-head async" d="M' + (x - dir * 8) + ' ' + (y - 5) + ' L' + x + ' ' + y + ' L' + (x - dir * 8) + ' ' + (y + 5) + '"/>';
+  return '<path class="m-head' + cls + '" d="M' + (x - dir * 9) + ' ' + (y - 5) + ' L' + x + ' ' + y + ' L' + (x - dir * 9) + ' ' + (y + 5) + ' Z"/>';
+}
+function seqBadge(x, y, k) {
+  return '<g class="num"><circle cx="' + x + '" cy="' + y + '" r="9"/><text x="' + x + '" y="' + (y + 3.5) + '" text-anchor="middle">' + k + '</text></g>';
+}
+function seqFrameHead(f, y0, tab, cond) {
+  const tw = seqWidth(tab, 11, true) + 16;
+  const cl = seqWrap(cond, f.r - f.l - tw - 24, 12, true);
+  f.last = y0 + Math.max(22, cl.length * SEQ.LINE + 8) + 14;
+  return '<path class="tab" d="M' + f.l + ' ' + (y0 + 6) + ' a6 6 0 0 1 6 -6 h' + (tw - 6) + ' v16 l-6 6 h' + (-tw) + ' z"/>' +
+    '<text class="tabt" x="' + (f.l + 8) + '" y="' + (y0 + 15) + '">' + seqEsc(tab) + '</text>' +
+    seqText(f.l + tw + 10, y0 + 15, cl, 'cond');
+}
+function seqRender(src, title) {
+  const g = seqParse(src);
+  const X = (id) => 90 + g.idx[id] * SEQ.COL;
+  const W = 90 * 2 + (g.parts.length - 1) * SEQ.COL + 60;
+  const back = [], mid = [], front = [], stack = [];
+  let y = SEQ.TOP + SEQ.BOX_H + 20, num = 0;
+  g.items.forEach((it) => {
+    if (it.t === 'msg') {
+      num++;
+      const x1 = X(it.from), x2 = X(it.to), self = it.from === it.to, cls = seqKind(it.kind);
+      const span = self ? 230 : Math.abs(x2 - x1) - 34;
+      const lines = seqWrap(it.text, Math.max(span, 170), 12);
+      front.push(seqText(self ? x1 + 22 : (x1 + x2) / 2, y + 12, lines, 'm-text', self ? 'start' : 'middle'));
+      y += lines.length * SEQ.LINE + 6;
+      if (self) {
+        mid.push('<path class="m-line' + cls + '" d="M' + x1 + ' ' + y + ' h28 v18 h-24"/>', seqHead(x1 + 2, y + 18, -1, cls));
+        if (g.auto) front.push(seqBadge(x1 - 14, y, num));
+        y += 32;
+      } else {
+        const dir = x2 > x1 ? 1 : -1, end = x2 - dir * 2, gap = cls === ' async' ? 0 : 7;
+        mid.push('<line class="m-line' + cls + '" x1="' + x1 + '" y1="' + y + '" x2="' + (end - dir * gap) + '" y2="' + y + '"/>', seqHead(end, y, dir, cls));
+        if (g.auto) front.push(seqBadge(x1 + dir * 14, y, num));
+        y += 18;
+      }
+    } else if (it.t === 'note') {
+      const xs = it.ps.map(X), a = Math.min(...xs) - 70, b = Math.max(...xs) + 70;
+      const nl = seqWrap(it.text, b - a - 20, 12), h = nl.length * SEQ.LINE + 12;
+      front.push('<g class="note"><rect x="' + a + '" y="' + y + '" width="' + (b - a) + '" height="' + h + '" rx="4"/>' + seqText((a + b) / 2, y + 18, nl, '', 'middle') + '</g>');
+      y += h + 14;
+    } else if (it.t === 'break' || it.t === 'alt' || it.t === 'opt') {
+      const depth = stack.length, isBreak = it.t === 'break';
+      const f = { kind: isBreak ? 'break' : 'alt', y, l: 12 + depth * 8, r: W - 12 - depth * 8, parts: [] };
+      f.parts.push(seqFrameHead(f, y, isBreak ? SEQ_TEXT.stop : SEQ_TEXT.when, it.text));
+      y = f.last;
+      stack.push(f);
+    } else if (it.t === 'else') {
+      const f = stack[stack.length - 1];
+      y += 4;
+      f.parts.push('<line class="else-line" x1="' + f.l + '" y1="' + y + '" x2="' + f.r + '" y2="' + y + '"/>', seqFrameHead(f, y, SEQ_TEXT.otherwise, it.text));
+      y = f.last;
+    } else if (it.t === 'end') {
+      const f = stack.pop();
+      y += 2;
+      back.push('<g class="frame ' + f.kind + '"><rect class="box" x="' + f.l + '" y="' + f.y + '" width="' + (f.r - f.l) + '" height="' + (y - f.y) + '" rx="6"/>' + f.parts.join('') + '</g>');
+      y += 14;
+    }
+  });
+  const bottom = y + 6, H = bottom + SEQ.BOX_H + SEQ.TOP;
+  const heads = g.parts.map((p) => {
+    const x = X(p.id), lines = seqWrap(p.label, SEQ.COL - 24, 12, true), bw = SEQ.COL - 14;
+    const box = (yy) => '<rect class="pbox' + (p.actor ? ' actor' : '') + '" x="' + (x - bw / 2) + '" y="' + yy + '" width="' + bw + '" height="' + SEQ.BOX_H + '" rx="' + (p.actor ? 22 : 6) + '"/>' +
+      seqText(x, yy + SEQ.BOX_H / 2 + 4 - (lines.length - 1) * SEQ.LINE / 2, lines, 'plabel', 'middle');
+    return '<line class="life" x1="' + x + '" y1="' + (SEQ.TOP + SEQ.BOX_H) + '" x2="' + x + '" y2="' + bottom + '"/>' + box(SEQ.TOP) + box(bottom);
+  }).join('');
+  const aria = SEQ_TEXT.aria(title, num, g.parts.map((p) => p.label).join(', '));
+  return '<svg class="sq" viewBox="0 0 ' + W + ' ' + H + '" style="width:' + W + 'px;max-width:none" role="img" aria-label="' + seqEsc(aria) + '">' +
+    back.join('') + heads + mid.join('') + front.join('') + '</svg>';
+}
+(() => {
+  const srcs = [...document.querySelectorAll('.seq-src')];
+  const picker = document.getElementById('seqPicker'), figs = document.getElementById('seqFigs');
+  if (!srcs.length || !picker || !figs) return;
+  const figEls = srcs.map((s, i) => {
+    const fig = document.createElement('figure');
+    fig.className = 'seq-fig card';
+    fig.id = 'seq-' + (i + 1);
+    fig.innerHTML = '<h3>' + seqEsc(s.dataset.title) + '</h3><div class="scroll">' + seqRender(s.textContent, s.dataset.title) + '</div>' +
+      '<p class="scroll-hint">' + seqEsc(SEQ_TEXT.hint) + '</p>' +
+      '<details class="src no-print"><summary>' + seqEsc(SEQ_TEXT.source) + '</summary><pre><code>' +
+      seqEsc(s.textContent.replace(/^\n+|\s+$/g, '')) + '</code></pre></details>';
+    figs.append(fig);
+    return fig;
+  });
+  let sync = () => {};
+  if (srcs.length > SEQ.MAX_BUTTONS) {
+    picker.innerHTML = '<label class="field seq-pick"><span>' + seqEsc(SEQ_TEXT.pick) + '</span><select></select></label>';
+    const sel = picker.querySelector('select'), groups = {};
+    srcs.forEach((s, i) => {
+      let parent = sel;
+      if (s.dataset.group) {
+        parent = groups[s.dataset.group];
+        if (!parent) {
+          parent = document.createElement('optgroup');
+          parent.label = s.dataset.group;
+          groups[s.dataset.group] = parent;
+          sel.append(parent);
+        }
+      }
+      parent.append(new Option(s.dataset.title, String(i)));
+    });
+    sel.addEventListener('change', () => show(Number(sel.value)));
+    sync = (k) => { sel.value = String(k); };
+  } else if (srcs.length > 1) {
+    picker.innerHTML = '<fieldset class="field seq-pick"><legend>' + seqEsc(SEQ_TEXT.pick) + '</legend></fieldset>';
+    const set = picker.querySelector('fieldset');
+    const btns = srcs.map((s, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = s.dataset.title;
+      b.addEventListener('click', () => show(i));
+      set.append(b);
+      return b;
+    });
+    sync = (k) => btns.forEach((b, i) => b.setAttribute('aria-pressed', String(i === k)));
+  }
+  function show(k) {
+    figEls.forEach((f, i) => { f.hidden = i !== k; });
+    sync(k);
+  }
+  show(0);
 })();
 </script>
 <script>
@@ -886,13 +1459,13 @@ svg text { font-family: var(--font); fill: var(--text); }
 
   var themeBtns = document.querySelectorAll('[data-theme-btn]');
   var showTheme = function () {
-    var cur = d.getAttribute('data-theme') || 'auto';
+    var cur = d.dataset.theme || 'auto';
     themeBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeBtn === cur)); });
   };
   themeBtns.forEach(function (b) {
     b.addEventListener('click', function () {
       var t = b.dataset.themeBtn;
-      if (t === 'auto') d.removeAttribute('data-theme'); else d.setAttribute('data-theme', t);
+      if (t === 'auto') delete d.dataset.theme; else d.dataset.theme = t;
       save('doc-theme', t === 'auto' ? null : t);
       showTheme();
     });
@@ -953,12 +1526,13 @@ svg text { font-family: var(--font); fill: var(--text); }
     s.querySelector('h2').append(a);
   });
 
+  var pad2 = function (n) { return String(n).padStart(2, '0'); };
   var meta = document.createElement('p');
   meta.className = 'print-only print-meta';
   document.querySelector('main').prepend(meta);
   window.addEventListener('beforeprint', function () {
-    var t = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
-    meta.textContent = 'Exported on ' + t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()) +
+    var t = new Date();
+    meta.textContent = 'Exported on ' + t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()) +
       (/^https?:/.test(location.protocol) ? ' from ' + location.href.split('#')[0] : '') + '.';
   });
   if (!sections.length) { navBtn.hidden = true; side.hidden = true; }

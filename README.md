@@ -52,13 +52,14 @@ Developer Activity Dashboard ingests commit history and line-change statistics f
 
 ### Analytics & Insights
 - **Executive KPIs & stacked trends** — Track lines changed, additions, deletions, and commits across Dashboard, Group, Project, and Developer views.
-- **Flexible slicing** — Switch between **By developer** and **By repository** views, with automatic **Daily → Monthly** rollups for ranges over 2 months.
+- **Flexible slicing & interactive charts** — Switch between **By developer** and **By repository** views, click chart legend items to toggle series on or off, and auto-roll **Daily → Monthly** beyond 2 months.
 - **Work-rhythm visibility** — Spot coding patterns with **Weekday** and local-**Hour** charts adjusted to each viewer's browser timezone.
 - **Fast global filtering** — Slice every page with 11 calendar presets and persistent multi-select Developer and Project filters.
 
 ### GitLab Sync & Organization
 - **Automatic group hierarchy** — Bulk-track GitLab groups and nested subgroups, with automatic path updates whenever repositories move.
 - **Resilient background worker** — Multi-branch ingestion, rate-limit backoff, on-demand backfills, and redacted error logs out of the box.
+- **Smart file-exclusion cascade** — Exclude migrations, lockfiles, OpenAPI specs, generated code, and build folders via Global → Group → Project rules (`inherit`, `extend`, `override`) with instant local recalculation.
 - **Commit explorer & CSV export** — Search, sort, and inspect commit metadata (branches, line stats, GitLab deep links) and export formula-safe CSVs.
 - **Live Sync & Activity feed** — Monitor repository sync health and jump straight into recent commits from the top bar.
 

@@ -27,9 +27,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - `start_all.ps1` launcher and PowerShell scripts to start the API and sync worker.
 - Backend and frontend documentation, including the API endpoints and database schema references.
 - MIT `LICENSE` file and README badges.
-- Per-file commit indexing with configurable file exclusion rules (glob patterns, with inherit, extend and override modes per project). Excluded files, such as lockfiles, migrations, generated code and build folders, do not count in line totals. Includes the `/api/v1/settings/file-exclusions` endpoints and a local recalculation action that needs no GitLab call.
-- File exclusion defaults now cover more generated files and `.gitignore`-style folder exclusions.
-- File exclusion rules card on the Sync page and per-file detail in the commit detail modal.
+- Per-file commit indexing with configurable file exclusion rules (glob and `.gitignore`-style folder patterns, with inherit, extend and override cascade across Global → GitLab group/subgroup → Project). Excluded files, such as lockfiles, migrations, OpenAPI specs, Flutter/Dart codegen files, HTML handbooks, and build folders, do not count in line totals. Includes the `/api/v1/settings/file-exclusions` and `/api/v1/projects/groups/{group_key}/file-exclusions` endpoints plus local recalculation actions that need no GitLab call.
+- File exclusion defaults covering migrations, lockfiles, OpenAPI YAML/JSON specs, Flutter/Dart codegen files, and `.gitignore`-style folder exclusions.
+- File exclusion rules card on the Sync page, group file exclusion rules dialog on Project Group pages, and per-file detail in the commit detail modal.
+- Interactive clickable chart legends across all stacked bar charts (`StackedCategoryChart`, `DailyActivityChart`, and `BucketedActivityChart`) to toggle series on or off, recalculate stacked totals and tooltips dynamically, and restore hidden series with a **Show all** button.
+- Documentation updates: `Last Updated` timestamps across backend and frontend architecture docs, regenerated `show-me-html/*.html` handbooks, and doc-vs-code consistency fixes.
 - Developer avatars: upload an image or import one from GitLab.
 - Last login tracking for system users, shown on the System Users page.
 - "Stack by developer or repository" toggle on the Dashboard and Group Detail charts. The choice is saved in the browser.

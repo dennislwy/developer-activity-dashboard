@@ -1,5 +1,7 @@
 # How the Frontend Works
 
+> Last Updated: 2026-12-12 16:22:00
+
 This document explains the architecture of the React frontend in `frontend/` and how it communicates with the FastAPI `/api/v1` backend.
 
 ## 1. Tech Stack
@@ -9,7 +11,7 @@ This document explains the architecture of the React frontend in `frontend/` and
 - **Data Fetching & Caching:** TanStack Query v5 (`@tanstack/react-query`)
 - **Routing:** `react-router-dom` v7
 - **Charts:** Recharts (`BarChart`, `ResponsiveContainer`, custom tooltips, collapsible legends, two-line date ticks)
-- **Testing:** Vitest + Testing Library + jsdom (12 test files)
+- **Testing:** Vitest + Testing Library + jsdom (13 test files)
 
 ## 2. Directory Layout
 
@@ -17,11 +19,13 @@ This document explains the architecture of the React frontend in `frontend/` and
 frontend/
   src/
     components/
-      ui/           # Reusable Radix + Tailwind primitives (Button, Dialog, Popover, Checkbox, Input, Skeleton)
+      ui/           # Reusable Radix + Tailwind primitives (Button, Dialog, Popover, Checkbox, Input, Select, Skeleton)
+      icons/        # Brand vector marks (GitLabLogo)
       layout/       # AppShell (collapsible sidebar + topbar), AccountMenu, NotificationMenu (Sync & Activity)
       filters/      # DateRangePicker (Monday-start, 11 presets), MultiSelectFilter, FilterBar
-      charts/       # StackedCategoryChart, DailyActivityChart (Daily/Monthly auto-switch), BucketedActivityChart, timeBuckets
-      projects/     # ProjectLifecycleDialogs (admin edit, pause/activate, delete)
+      charts/       # StackedCategoryChart, DailyActivityChart (Daily/Monthly auto-switch), BucketedActivityChart, InteractiveChartLegend, timeBuckets
+      projects/     # ProjectLifecycleDialogs (admin edit + file exclusions, pause/activate, delete), ProjectGroupExclusionDialog
+      sync/         # FileExclusionRulesCard (collapsible global exclusion pattern editor and local recalculation)
       reports/      # KpiGrid, ContributionList, DeveloperAvatar, DeveloperAvatarStack, DeveloperManagementModals,
                     # SortableTableHead, CommitTable, CommitDetailModal, ExportCsvButton
     context/
@@ -32,10 +36,10 @@ frontend/
       useCatalog.ts         # /developers, /projects, /projects/groups
       useAnalytics.ts       # /analytics/summary, /analytics/breakdown, /analytics/daily, /analytics/time-distribution
       useChartStackBy.ts    # Persisted By developer / By repository toggle per view (localStorage)
+      useChartSeriesVisibility.ts # Interactive hover highlight and click-to-toggle legend visibility state
       useCommits.ts         # /commits, /projects/{id}/commits/{sha}
       useDevelopersAdmin.ts # Admin developer CRUD, identity mapping, avatar upload/GitLab import, unmapped authors
-      useIntegrations.ts    # /integrations/*, GitLab groups & projects discovery, /projects mutations
-      useSync.ts            # /sync/status, /sync/runs polling and triggers
+      useIntegrations.ts    # /integrations/*, GitLab groups & projects discovery, /projects & /sync/* mutations, /sync/status polling
       useUsers.ts           # /users CRUD (admin-only)
     lib/
       api.ts              # Fetch client, ApiError, token storage, asset URL resolver, CSV blob download
@@ -62,6 +66,7 @@ frontend/
   tests/
     setup.ts              # jsdom polyfills (ResizeObserver, matchMedia) and storage cleanup
     chart-labels.test.ts
+    chart-legend.test.tsx
     commits.test.tsx
     dashboard.test.tsx
     dates.test.ts
@@ -107,16 +112,18 @@ All server state is managed through TanStack Query hooks in `src/hooks/`:
 
 ## 6. Visualizations & Reporting Components
 
-- **`StackedCategoryChart`**: Renders stacked columns with fixed per-entity colours, combined total labels above every stack (via a zero-height cap bar carrying `<LabelList>`), collapsible legends beyond 10 series (`+N more` / `Show less`), and rich tooltips showing `+added`, `−removed`, and `total`. Used for **Lines changed** on Dashboard and Project Group detail pages, and **Developer contributions** on Developers.
-- **`DailyActivityChart`**: Renders zero-filled daily stacked bars from `GET /api/v1/analytics/daily?stack_by=developer|project` with two-line `26 Nov` / `Thu` ticks, horizontal scroll beyond 14 days, and collapsible legends. When `from` and `to` span more than 2 calendar months (`isDateRangeMoreThanTwoMonths`), it automatically rolls daily buckets into calendar months (`mapMonthlyBuckets`) and renders **Code activity (Monthly)** via `BucketedActivityChart`.
-- **`BucketedActivityChart`**: Renders **Code activity (Weekday)** (`Mon`–`Sun`) and **Code activity (Hour)** (`00`–`23`, with timezone badge) from `GET /api/v1/analytics/time-distribution` on Dashboard, Project Group detail, Project detail, and Developer detail pages, as well as monthly rollups.
+- **`StackedCategoryChart`**, **`DailyActivityChart`**, & **`BucketedActivityChart`** (powered by **`InteractiveChartLegend`** & **`useChartSeriesVisibility`**): Render entity-stacked bar charts with hover cross-highlighting, collapsible legends beyond 10 series (`+N more` / `Show less`), and clickable legend items that toggle individual series on and off (`Show all` restores all hidden series) while recalculating bar heights, top totals, and hover tooltips.
+  - **`StackedCategoryChart`**: Used for **Lines changed** on Dashboard and Project Group detail pages, and **Developer contributions** on Developers (with zero-height cap bar `<LabelList>` totals).
+  - **`DailyActivityChart`**: Plots zero-filled daily stacked bars (`GET /api/v1/analytics/daily`) with two-line `26 Nov` / `Thu` ticks and horizontal scroll beyond 14 days; auto-switches to **Code activity (Monthly)** via `BucketedActivityChart` when the range exceeds 2 calendar months (`isDateRangeMoreThanTwoMonths`).
+  - **`BucketedActivityChart`**: Plots **Code activity (Weekday)** (`Mon`–`Sun`), **Code activity (Hour)** (`00`–`23`, with timezone badge) from `GET /api/v1/analytics/time-distribution`, and monthly rollups.
 - **`ContributionList`**: Displays ranked horizontal share bars with one-decimal percentages (`formatPercent`), optional active developer avatar stacks (`DeveloperAvatarStack`), inline search, count badge, pagination, and either single-column `"list"` mode (`Developer contribution`, `Project distribution` at 4/page) or vertical-flow 3-column `"grid"` mode (`Repository breakdown` at 9/page).
 - **`useChartStackBy`**: Persists each view's **By developer** / **By repository** selection in `localStorage` (`dad_dashboard_stack_by`, `dad_project_group_stack_by`).
-- **`CommitTable` + `CommitDetailModal` + `ExportCsvButton`**: Provides server-side paginated, sortable commit browsing (12 rows/page), debounced `?q=` search, clickable project/developer drill-down links, inline admin author mapping, copyable SHA, branch tags, GitLab deep links, and authenticated full-dataset CSV downloads via `GET /api/v1/commits/export.csv`.
+- **`CommitTable` + `CommitDetailModal` + `ExportCsvButton`**: Provides server-side paginated, sortable commit browsing (12 rows/page), debounced `?q=` search, clickable project/developer drill-down links, inline admin author mapping, copyable SHA, branch tags, counted vs. excluded file breakdowns (`Raw` / `Excluded` stats and file list), GitLab deep links, and authenticated full-dataset CSV downloads via `GET /api/v1/commits/export.csv`.
 
 ## 7. Admin Management Workflows
 
 - **Projects & Groups (`/projects`, `/projects/groups/:groupKey`, `/integrations`)**: Discover and bulk-track GitLab groups and nested subgroups (with optional archived/pending-deletion exclusion), sync moved repository metadata, edit/pause/delete tracked projects, and inspect group-level rolled-up analytics.
+- **File Exclusion Rules (`/sync`, `/projects/groups/:groupKey`, `ProjectEditDialog`)**: Configure global glob/folder exclusion rules on **Sync** (with default presets, `.gitattributes` `generated_file` toggle, and local recalculation) and configure **Inherit / Extend / Override** cascades on individual project groups or repositories.
 - **Developers & Identities (`/developers`, `/developers/:developerId`)**: Create, edit, deactivate, and delete developers; pick from 16 Okabe-Ito & Paul Tol color-blind-friendly chart colors; upload/remove custom avatars (ideal `192 × 192` px, max `200 KB`) or import avatars directly from GitLab; map multiple Git author emails with historical commit remapping; and triage unmapped Git authors from a collapsible panel.
 - **Sync (`/sync`)**: Monitor repository sync health (`GET /api/v1/sync/status`), trigger incremental `manual` or date-windowed `backfill` runs (`POST /api/v1/sync/runs`), and inspect live run telemetry with automatic polling while jobs are queued or running.
 - **Users (`/users`)**: View, filter, and search accounts (including **Last login** date & time), create `admin` or `viewer` users, edit profiles or reset passwords, and delete accounts with self-lockout and last-admin safeguards.

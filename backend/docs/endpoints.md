@@ -1,5 +1,7 @@
 # Backend API Endpoints Reference
 
+> Last Updated: 2026-12-12 15:35:35
+
 Base prefix: `/api/v1`
 
 Interactive OpenAPI docs:

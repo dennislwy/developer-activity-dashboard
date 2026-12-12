@@ -11,7 +11,7 @@
     var d = document.documentElement;
     try {
       var t = localStorage.getItem('doc-theme');
-      if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t);
+      if (t === 'light' || t === 'dark') d.dataset.theme = t;
       var s = Number(localStorage.getItem('doc-scale'));
       if (s >= 0.875 && s <= 1.5) d.style.setProperty('--scale', s);
     } catch (e) { /* storage blocked: defaults apply */ }
@@ -98,6 +98,9 @@ h2:hover .h-anchor, .h-anchor:focus-visible { opacity: 1; }
 @keyframes pop-in { from { opacity: 0; transform: translateY(-4px); } }
 .pop-contents { left: 16px; width: min(360px, calc(100vw - 32px)); padding: 8px; }
 .pop-settings { right: 16px; width: min(296px, calc(100vw - 32px)); padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.pop-settings, .pop-settings fieldset { margin: 0; min-width: 0; }
+.pop-settings fieldset { padding: 0; border: 0; }
+.pop-settings legend { padding: 0; }
 .pop-label { font: 700 12px/16px var(--font); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 8px; }
 .seg { display: flex; align-items: center; padding: 4px; gap: 4px; border-radius: 12px; background: var(--surface-2); }
 .seg button { flex: 1; }
@@ -189,8 +192,10 @@ button { font: 700 0.875rem/1.25rem var(--font); min-height: 2.75rem; padding: 0
 button:focus-visible, input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 button.primary { background: var(--primary); color: var(--surface); border-color: var(--primary); }
 .controls { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+fieldset.toggle-group { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+fieldset.toggle-group legend { padding: 0; font-size: 0.875rem; font-weight: 700; color: var(--muted); }
 .toggle-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-.toggle-row button[aria-pressed="true"] { background: var(--primary-soft); color: var(--on-primary-soft); border-color: var(--primary); }
+.toggle-row button[aria-pressed="true"], button[aria-pressed="true"] { background: var(--primary-soft); color: var(--on-primary-soft); border-color: var(--primary); }
 @media (max-width: 40rem) { .card { padding: 1rem; } }
 
 /* Numbered flow diagram */
@@ -221,8 +226,60 @@ svg text { font-family: var(--font); fill: var(--text); }
 .order .num { position: absolute; left: 0; top: -1px; width: 1.625rem; height: 1.375rem; border-radius: 9999px; background: var(--primary-soft); color: var(--on-primary-soft); font-size: 0.75rem; line-height: 1.375rem; font-weight: 700; text-align: center; }
 .order .num.opt { background: var(--warn-soft); color: var(--warn); }
 
+/* Choosing one of several views */
+.field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.875rem; }
+.field > span { font-weight: 700; }
+select { font: 1rem/1.5rem var(--font); min-height: 2.75rem; padding: 0 0.75rem; border-radius: 0.5rem; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.seq-pick { flex-direction: row; align-items: center; gap: 0.75rem; font-size: 1rem; }
+.seq-pick select { flex: 1; min-width: 0; max-width: 28rem; }
+fieldset.seq-pick { border: 0; margin: 0; padding: 0; flex-wrap: wrap; gap: 0.5rem; }
+fieldset.seq-pick legend { float: left; margin-right: 0.25rem; padding: 0; font-weight: 700; line-height: 2.75rem; }
+
+/* Sequence diagrams */
+.seq-fig { margin: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.seq-fig[hidden] { display: none; }
+.seq-legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; font-size: 0.75rem; line-height: 1rem; color: var(--muted); }
+.seq-legend svg { width: 2.5rem; height: 0.75rem; vertical-align: middle; margin-right: 0.25rem; }
+.sq .pbox { fill: var(--surface-2); stroke: var(--line); }
+.sq .pbox.actor { fill: var(--primary-soft); stroke: var(--primary); }
+.sq .plabel { font-size: 12px; font-weight: 700; }
+.sq .life { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.sq .m-line { stroke: var(--text); stroke-width: 1.25; fill: none; }
+.sq .m-line.reply { stroke-dasharray: 5 4; stroke: var(--muted); }
+.sq .m-line.async { stroke: var(--primary); }
+.sq .m-head { fill: var(--text); stroke: none; }
+.sq .m-head.reply { fill: var(--muted); }
+.sq .m-head.async { fill: none; stroke: var(--primary); stroke-width: 1.5; }
+.sq .m-text { font-size: 12px; }
+.sq .num circle { fill: var(--primary); }
+.sq .num text { font-size: 10px; font-weight: 700; fill: var(--surface); }
+.sq .note rect { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1; }
+.sq .note text { font-size: 12px; fill: var(--warn); }
+.sq .frame rect.box { fill: none; stroke-width: 1.25; }
+.sq .frame.break rect.box { stroke: var(--err); fill: color-mix(in srgb, var(--err-soft) 30%, transparent); }
+.sq .frame.alt rect.box { stroke: var(--primary); }
+.sq .frame .tab { stroke: none; }
+.sq .frame.break .tab { fill: var(--err); }
+.sq .frame.alt .tab { fill: var(--primary); }
+.sq .frame .tabt { font-size: 11px; font-weight: 700; fill: var(--surface); }
+.sq .frame .cond { font-size: 12px; font-weight: 700; }
+.sq .frame.break .cond { fill: var(--err); }
+.sq .frame.alt .cond { fill: var(--primary); }
+.sq .else-line { stroke: var(--primary); stroke-dasharray: 6 4; stroke-width: 1.25; }
+details.src summary { cursor: pointer; font-size: 0.875rem; font-weight: 700; min-height: 2.75rem; display: flex; align-items: center; }
+details.src pre { margin: 0; padding: 1rem; background: var(--code-bg); border-radius: 0.75rem; overflow-x: auto; font: 0.8125rem/1.25rem var(--mono); }
+details.src pre code { background: none; padding: 0; font-size: inherit; }
+@media print {
+  .seq-fig[hidden] { display: flex !important; }
+  .seq-fig + .seq-fig { break-before: page; }
+  .scroll > svg.sq { width: 100% !important; }
+}
+
 /* Stepper */
-.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; list-style: none; margin: 0; padding: 0; }
+.steps > li { display: flex; min-width: 0; }
+.steps > li > .step { flex: 1; }
 .step { border-radius: 0.75rem; padding: 0.75rem; background: var(--surface-2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 0.25rem; transition: background-color .2s, border-color .2s; min-width: 0; cursor: pointer; text-align: left; font: inherit; color: inherit; }
 .step .n { font-size: 0.75rem; line-height: 1rem; color: var(--muted); font-weight: 700; }
 .step .h { font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; }
@@ -238,6 +295,8 @@ svg text { font-family: var(--font); fill: var(--text); }
 .track .axis { position: absolute; left: 0; right: 0; top: 1.125rem; height: 0.25rem; border-radius: 9999px; background: var(--surface-2); }
 .track .band { position: absolute; top: 1.125rem; height: 0.25rem; }
 .track .band.ok { background: var(--ok); opacity: .55; right: 0; }
+.track .band.warn { background: var(--warn); opacity: .5; }
+.track .band.err { background: var(--err); opacity: .5; right: 0; }
 .track .mark { position: absolute; top: 0.375rem; width: 2px; height: 1.75rem; background: var(--muted); }
 input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primary); }
 .result { border-radius: 0.75rem; padding: 1rem; display: flex; gap: 0.75rem; align-items: flex-start; }
@@ -246,7 +305,7 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
 .result.warn { background: var(--warn-soft); color: var(--warn); } .result.warn .icon { background: var(--warn); }
 .result.err { background: var(--err-soft); color: var(--err); } .result.err .icon { background: var(--err); }
 
-/* State previews */
+/* UI state previews */
 .panel { border-radius: 0.75rem; padding: 0.75rem; display: flex; gap: 0.75rem; align-items: flex-start; background: color-mix(in srgb, var(--primary-soft) 40%, var(--surface)); }
 .panel.ok { background: color-mix(in srgb, var(--ok-soft) 45%, var(--surface)); }
 .panel.warn { background: color-mix(in srgb, var(--warn-soft) 40%, var(--surface)); }
@@ -314,20 +373,20 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
     <button type="button" class="set-btn" aria-expanded="false" aria-controls="docSettings" aria-label="Display settings" title="Display settings">
       <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19 7.5 5h1L14 19M4.2 14h7.6M15 19l3.5-9h.5l3.5 9M16 16.5h5.5"/></svg></button>
     <nav class="pop pop-contents" id="docNav" aria-label="Contents" hidden><ol class="toc"></ol></nav>
-    <div class="pop pop-settings" id="docSettings" role="group" aria-label="Display settings" hidden>
-      <div><p class="pop-label" id="themeLabel">Theme</p>
-        <div class="seg" role="group" aria-labelledby="themeLabel">
+    <fieldset class="pop pop-settings" id="docSettings" aria-label="Display settings" hidden>
+      <fieldset><legend class="pop-label">Theme</legend>
+        <div class="seg">
           <button type="button" data-theme-btn="auto" aria-pressed="true" title="Follow the system">Auto</button>
           <button type="button" data-theme-btn="light" aria-pressed="false">Light</button>
           <button type="button" data-theme-btn="dark" aria-pressed="false">Dark</button>
-        </div></div>
-      <div><p class="pop-label" id="sizeLabel">Text size</p>
-        <div class="seg" role="group" aria-labelledby="sizeLabel">
+        </div></fieldset>
+      <fieldset><legend class="pop-label">Text size</legend>
+        <div class="seg">
           <button type="button" data-scale-btn="-1" aria-label="Smaller text">A−</button>
           <span class="size-value" aria-live="polite">100 %</span>
           <button type="button" data-scale-btn="1" aria-label="Larger text">A+</button>
-        </div></div>
-    </div>
+        </div></fieldset>
+    </fieldset>
   </div>
   <div class="bar-progress" aria-hidden="true"></div>
 </header>
@@ -352,14 +411,15 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
 <header>
   <span class="pill">Backend · Sync worker</span>
   <h1>How the sync worker works</h1>
-  <p class="lead">This page tells you how the sync worker collects GitLab commits and stores them in the database. It also tells you how to start the worker and what happens when a sync fails or hits a rate limit.</p>
+  <p class="lead">This page explains how the worker collects commits from GitLab and stores them in the database. It also shows engineers and operators how to run the worker and troubleshoot sync runs.</p>
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li><code>backend/docs/how-sync-worker-works.md</code> and backend code on branch <code>develop</code> (9 December 2026).</li>
-      <li>This page does not cover the React frontend or the analytics report queries.</li>
-      <li>Automated tests verified ingestion, atomic claiming, watermarks, per-branch paging, group/project metadata refresh, and mocked GitLab retries against SQLite (25 passing tests in <code>pytest</code>).</li>
-      <li>A live run against gitlab.com verified the per-branch fetch for one project with 7 branches.</li>
+      <li><code>backend/docs/how-sync-worker-works.md</code> (Last Updated: 2026-12-12 16:07:00).</li>
+      <li><code>backend/app/worker_main.py</code>, <code>backend/app/domains/sync/*</code>, and <code>backend/app/domains/integrations/gitlab/client.py</code>.</li>
+      <li>Supporting code in <code>backend/app/core/config.py</code>, <code>backend/app/domains/commits/exclusion_service.py</code>, and <code>backend/app/domains/integrations/service.py</code>.</li>
+      <li>This page does not cover the React frontend or the analytics report endpoints.</li>
+      <li>Verified by reading the source files above; not executed against a live GitLab server during this documentation pass.</li>
     </ul>
   </div>
 </header>
@@ -371,15 +431,20 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
     <table>
       <thead><tr><th>Term</th><th>Meaning</th><th>In the code</th></tr></thead>
       <tbody>
-        <tr><td><b>Worker</b></td><td>The standalone background process that schedules and executes sync runs.</td><td><code>app/worker_main.py</code></td></tr>
-        <tr><td><b>API</b></td><td>The FastAPI web process that serves dashboard reports and queues manual sync runs.</td><td><code>app/main.py</code></td></tr>
-        <tr><td><b>Sync service</b></td><td>The shared service that queues, claims, fetches, and stores commits.</td><td><code>SyncService</code></td></tr>
-        <tr><td><b>GitLab client</b></td><td>The async HTTP client that calls GitLab REST API v4 with retries.</td><td><code>GitLabClient</code></td></tr>
+        <tr><td><b>Worker</b></td><td>The standalone background process started with <code>python -m app.worker_main</code>.</td><td><code>app/worker_main.py</code></td></tr>
+        <tr><td><b>Worker loop</b></td><td>The continuous loop that syncs metadata, queues due projects, processes runs, and sleeps 5 seconds.</td><td><code>run_worker_loop</code></td></tr>
+        <tr><td><b>API</b></td><td>The FastAPI web process that serves dashboard reports and queues manual or backfill runs.</td><td><code>app/main.py</code></td></tr>
+        <tr><td><b>Sync service</b></td><td>The shared service that queues runs, executes sync runs, and updates watermarks.</td><td><code>SyncService</code></td></tr>
+        <tr><td><b>GitLab client</b></td><td>The async HTTP client that calls GitLab REST API v4 with pagination and retries.</td><td><code>GitLabClient</code></td></tr>
         <tr><td><b>Database</b></td><td>The configured SQLite or PostgreSQL store shared by the API and the worker.</td><td><code>DATABASE_URL</code></td></tr>
-        <tr><td><b>Sync run</b></td><td>One queued, running, succeeded, or failed collection job for one project.</td><td><code>sync_runs</code></td></tr>
+        <tr><td><b>Sync run</b></td><td>One queued, running, succeeded, or failed job record for a single project.</td><td><code>sync_runs</code></td></tr>
         <tr><td><b>Watermark</b></td><td>The latest UTC timestamp that a project synced completely without error.</td><td><code>project_sync_state.watermark_at</code></td></tr>
-        <tr><td><b>Overlap window</b></td><td>The time subtracted from the watermark on incremental syncs to catch delayed pushes.</td><td><code>SYNC_OVERLAP_SECONDS</code></td></tr>
-        <tr><td><b>Batch</b></td><td>A group of up to 50 commits written in one database transaction.</td><td><code>_COMMIT_BATCH_SIZE</code></td></tr>
+        <tr><td><b>Overlap window</b></td><td>The duration subtracted from the watermark on incremental syncs to catch delayed pushes.</td><td><code>SYNC_OVERLAP_SECONDS</code></td></tr>
+        <tr><td><b>Atomic claim</b></td><td>The conditional SQL update that moves one queued sync run to <code>running</code> when <code>rowcount == 1</code>.</td><td><code>SyncRepository.claim_run</code></td></tr>
+        <tr><td><b>Per-file diff indexing</b></td><td>Fetching <code>/commits/{sha}/diff</code> once per unindexed non-merge commit to store <code>commit_files</code>.</td><td><code>GITLAB_COLLECT_FILE_DIFFS</code></td></tr>
+        <tr><td><b>too_large fallback</b></td><td>Using raw commit stats when no file is excluded and a non-excluded file is flagged <code>too_large</code>.</td><td><code>compute_effective_commit_stats</code></td></tr>
+        <tr><td><b>Rate-limit backoff</b></td><td>Waiting up to 30 seconds from <code>Retry-After</code> or exponential delay before retrying HTTP 429 or 5xx.</td><td><code>GitLabClient._retry_delay</code></td></tr>
+        <tr><td><b>Batch</b></td><td>A group of up to 50 commits committed in one database transaction.</td><td><code>_COMMIT_BATCH_SIZE</code></td></tr>
       </tbody>
     </table>
   </div>
@@ -388,91 +453,44 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
 
 <section id="flow">
   <h2>2. Overall flow</h2>
-  <p>The API never calls GitLab during report page loads. The worker collects GitLab commits in the background and writes them into the database.</p>
+  <p>The API reads report data only from the database. The worker runs in the background to refresh metadata, fetch GitLab commits, and write batches.</p>
   <div class="card">
     <div class="scroll">
-      <svg class="dg" id="flowSvg" viewBox="0 0 920 385" width="100%" style="min-width:42rem" role="img"
-        aria-label="Sync worker data flow. Optional arrow 1: the API inserts a manual queued sync run into the database. Arrow 2: the worker claims a queued sync run from the database. Arrow 3: the worker requests the branch list and the commit pages of each branch from GitLab. Arrow 4: GitLab returns commit pages. Optional arrow 4b: the worker requests missing single-commit stats or branch refs from GitLab. Arrow 5: the worker upserts commits in batches of 50 into the database. Arrow 6: the worker advances the project watermark in the database."></svg>
+      <svg class="dg" id="flowSvg" viewBox="0 0 920 440" width="100%" style="min-width:44rem" role="img"
+        aria-label="Sync worker overall flow. Arrow 1 (optional): the API inserts a queued sync run into the database. Arrow 2: the worker syncs GitLab groups and project metadata. Arrow 3: the worker enqueues due scheduled runs into the database. Arrow 4: the worker performs an atomic claim on a queued sync run. Arrow 5: the GitLab client lists branches and paginated commits. Arrow 6 (optional): the GitLab client fetches per-file diffs once and applies Global, Group, and Project rules. Arrow 7: the sync service upserts batches of 50 commits and commit_files into the database. Arrow 8 (optional): the GitLab client collects branch refs. Arrow 9: the sync service advances the watermark and marks the sync run succeeded."></svg>
     </div>
     <p class="scroll-hint">Swipe sideways to see all of it.</p>
     <div class="grid2 small">
-      <div><span class="pill">The order of the calls</span>
+      <div><span class="pill">Main worker order</span>
         <ol class="order" style="margin-top:0.5rem">
-          <li><span class="num">2</span>The worker enqueues due scheduled runs and claims one queued sync run from the database.</li>
-          <li><span class="num">3</span>The GitLab client lists the branches, then requests the commits with statistics of each branch.</li>
-          <li><span class="num">4</span>GitLab returns up to 100 commits per page until no next page remains for the branch.</li>
-          <li><span class="num">5</span>The sync service resolves author emails and upserts commits in batches of 50.</li>
-          <li><span class="num">6</span>The sync service advances the watermark and marks the sync run succeeded.</li>
+          <li><span class="num">2</span>The worker refreshes GitLab groups and project metadata on startup and every 15 minutes.</li>
+          <li><span class="num">3</span>The worker enqueues due scheduled sync runs into <code>sync_runs</code>.</li>
+          <li><span class="num">4</span>The sync service performs an atomic claim on one queued sync run.</li>
+          <li><span class="num">5</span>The GitLab client lists branches and fetches paginated commits with <code>with_stats=true</code>.</li>
+          <li><span class="num">7</span>The sync service upserts commits and <code>commit_files</code> in batches of 50.</li>
+          <li><span class="num">9</span>The sync service advances the watermark and marks the sync run <code>succeeded</code>.</li>
         </ol>
       </div>
-      <div><span class="pill warn">Only sometimes (dashed)</span>
+      <div><span class="pill warn">Conditional or manual (dashed)</span>
         <ol class="order" style="margin-top:0.5rem">
-          <li><span class="num opt">1</span>The API inserts a queued sync run when an admin calls <code>POST /api/v1/sync/runs</code>.</li>
-          <li><span class="num opt">4b</span>The GitLab client fetches a single commit when statistics are missing, or fetches branch refs when <code>GITLAB_COLLECT_BRANCH_REFS=true</code>.</li>
+          <li><span class="num opt">1</span>The API inserts a manual or backfill sync run when an admin calls <code>POST /api/v1/sync/runs</code>.</li>
+          <li><span class="num opt">6</span>The GitLab client fetches <code>/diff</code> once for unindexed non-merge commits when <code>GITLAB_COLLECT_FILE_DIFFS=true</code>.</li>
+          <li><span class="num opt">8</span>The GitLab client fetches branch refs when <code>GITLAB_COLLECT_BRANCH_REFS=true</code>.</li>
         </ol>
       </div>
     </div>
-  </div>
-</section>
-
-<section id="procedures">
-  <h2>3. Procedures</h2>
-  <div class="callout">
-    <span class="label">Before you start</span>
-    <ul class="small">
-      <li>Apply database migrations with <code>uv --directory backend run alembic upgrade head</code>.</li>
-      <li>Set <code>DATABASE_URL</code> and <code>CREDENTIAL_ENCRYPTION_KEY</code> in <code>backend/.env</code>.</li>
-      <li>Add at least one active GitLab connection and one active project through the API.</li>
-    </ul>
-  </div>
-  <div class="grid2">
-    <div class="card">
-      <h3>To start the worker locally</h3>
-      <ol class="small">
-        <li>Open a terminal in the repository root.</li>
-        <li>Run <code>uv --directory backend run python -m app.worker_main</code>.</li>
-        <li>Make sure that the log shows <code>GitLab sync worker started</code>.</li>
-      </ol>
-      <p class="small muted">The worker polls every 5 seconds and stops cleanly when you press <b>Ctrl+C</b>.</p>
-    </div>
-    <div class="card">
-      <h3>To start the worker with Docker Compose</h3>
-      <ol class="small">
-        <li>Open a terminal in the repository root.</li>
-        <li>Run <code>docker compose up -d --build</code>.</li>
-        <li>Run <code>docker compose logs -f worker</code>.</li>
-        <li>Make sure that the log shows <code>GitLab sync worker started</code>.</li>
-      </ol>
-      <p class="small muted">The <code>worker</code> service in the root <code>docker-compose.yml</code> starts after the <code>api</code> service passes its health check.</p>
-    </div>
-    <div class="card">
-      <h3>To trigger and check a manual sync</h3>
-      <ol class="small">
-        <li>Sign in as an admin to obtain a bearer token.</li>
-        <li>Send <code>POST /api/v1/sync/runs</code> with target <code>project_ids</code>.</li>
-        <li>Poll <code>GET /api/v1/sync/runs/{run_id}</code> until <code>status</code> is <code>succeeded</code> or <code>failed</code>.</li>
-      </ol>
-      <p class="small muted">The API returns <code>202 Accepted</code> immediately. The worker executes the queued sync run asynchronously.</p>
-    </div>
-  </div>
-  <div class="callout warn">
-    <span class="label">Cautions</span>
-    <ul class="small">
-      <li>On startup, the worker queues an initial 90-day backfill for every active project that has no watermark.</li>
-      <li>With <code>GITLAB_COLLECT_BRANCH_REFS=true</code>, the worker sends one extra branch lookup per commit during backfill.</li>
-    </ul>
   </div>
 </section>
 
 <section id="lifecycle">
-  <h2>4. Lifecycle</h2>
-  <p>Select a stage below to see which parts and arrows act during one sync run.</p>
+  <h2>3. Sync run lifecycle</h2>
+  <p>Select a stage below to highlight the components and arrows active during one worker cycle.</p>
   <div class="card stepper">
-    <div class="steps" role="list"></div>
+    <ol class="steps"></ol>
     <div class="bar"><i></i></div>
     <div class="scroll">
-      <svg class="dg" id="stepSvg" viewBox="0 0 920 385" width="100%" style="min-width:42rem" role="img"
-        aria-label="The sync worker flow diagram from section 2. The parts and arrows of the selected stage are highlighted."></svg>
+      <svg class="dg" id="stepSvg" viewBox="0 0 920 440" width="100%" style="min-width:44rem" role="img"
+        aria-label="Sync worker lifecycle diagram. The active components and arrows for the selected stage are highlighted."></svg>
     </div>
     <p class="scroll-hint">Swipe sideways to see all of it.</p>
     <ul class="small stage-text" aria-live="polite"></ul>
@@ -484,38 +502,218 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
   </div>
 </section>
 
-<section id="window-rule">
-  <h2>5. Sync window and schedule rule</h2>
+<section id="sequences">
+  <h2>4. Sequence scenarios</h2>
+  <p>These four diagrams trace normal sync runs, missing statistics errors, rate-limit retries, and moved projects. Select a scenario to view its steps.</p>
+  <div class="seq-legend" aria-hidden="true">
+    <span><svg viewBox="0 0 40 12"><line x1="2" y1="6" x2="32" y2="6" style="stroke:var(--text);stroke-width:1.25"/><path d="M32 2 L39 6 L32 10 Z" style="fill:var(--text)"/></svg>Request</span>
+    <span><svg viewBox="0 0 40 12"><line x1="2" y1="6" x2="32" y2="6" style="stroke:var(--muted);stroke-width:1.25;stroke-dasharray:5 4"/><path d="M32 2 L39 6 L32 10 Z" style="fill:var(--muted)"/></svg>Reply</span>
+    <span><svg viewBox="0 0 40 12"><rect x="2" y="1" width="36" height="10" rx="2" style="fill:var(--err-soft);stroke:var(--err)"/></svg>Stop when condition is true</span>
+    <span><svg viewBox="0 0 40 12"><rect x="2" y="1" width="36" height="10" rx="2" style="fill:none;stroke:var(--primary)"/></svg>If / Otherwise</span>
+  </div>
+  <div id="seqPicker" class="no-print"></div>
+  <div id="seqFigs"></div>
+
+  <script type="text/plain" class="seq-src" data-group="Sync flows" data-title="1. Incremental sync (skip /diff)">
+sequenceDiagram
+    autonumber
+    participant W as Worker
+    participant S as SyncService
+    participant C as GitLabClient
+    participant DB as Database
+    participant GL as GitLab API
+
+    W->>S: enqueue_due_scheduled_runs()
+    S->>DB: SELECT active projects, project_sync_state, open runs
+    DB-->>S: Due project (last_success_at <= now - 900s)
+    S->>DB: INSERT sync_runs (status="queued", window_from=watermark_at - 3600s)
+    W->>S: execute_run(run_id, worker_id)
+    S->>DB: claim_run: UPDATE sync_runs SET status="running" WHERE status="queued"
+    DB-->>S: rowcount == 1
+    S->>C: get_project(gitlab_project_id)
+    C->>GL: GET /api/v4/projects/{id}?simple=true
+    GL-->>C: 200 Project metadata (unchanged)
+    S->>C: list_commits(since=window_from, until=window_to, all_refs=true)
+    C->>GL: GET /api/v4/projects/{id}/repository/branches?per_page=100
+    GL-->>C: 200 Branch names
+    C->>GL: GET /api/v4/projects/{id}/repository/commits?with_stats=true
+    GL-->>C: 200 Commit page (follows Link rel="next" or x-next-page)
+    S->>DB: list_indexed_commit_shas(project_id, shas)
+    DB-->>S: SHAs with files_indexed=true
+    alt SHA already has files_indexed=true
+        Note over S,DB: Skips /diff and keeps filtered additions and deletions
+        S->>DB: upsert_commit(..., preserve_effective_stats=true)
+    else New or unindexed non-merge commit
+        C->>GL: GET /api/v4/projects/{id}/repository/commits/{sha}/diff
+        GL-->>C: 200 Per-file diffs
+        S->>S: compute_effective_commit_stats (Global -> Group -> Project)
+        S->>DB: upsert_commit & replace_commit_files (files_indexed=true)
+    end
+    opt GITLAB_COLLECT_BRANCH_REFS=true
+        C->>GL: GET /api/v4/projects/{id}/repository/commits/{sha}/refs?type=branch
+        GL-->>C: 200 Branch names
+        S->>DB: upsert_commit_branches
+    end
+    S->>DB: COMMIT batch of 50 commits
+    S->>DB: update_sync_state_success & UPDATE sync_runs SET status="succeeded"
+  </script>
+
+  <script type="text/plain" class="seq-src" data-group="Sync flows" data-title="2. First-run backfill & missing stats">
+sequenceDiagram
+    autonumber
+    participant W as Worker
+    participant S as SyncService
+    participant C as GitLabClient
+    participant DB as Database
+    participant GL as GitLab API
+
+    W->>S: enqueue_due_scheduled_runs()
+    S->>DB: SELECT active projects and project_sync_state
+    DB-->>S: New project (watermark_at IS NULL)
+    S->>DB: INSERT sync_runs (window_from=now - 90 days, window_to=now)
+    W->>S: execute_run(run_id, worker_id)
+    S->>DB: claim_run (queued -> running, attempt=1)
+    DB-->>S: rowcount == 1
+    S->>C: list_commits(since=now - 90d, until=now)
+    C->>GL: GET /api/v4/projects/{id}/repository/commits?with_stats=true
+    GL-->>C: 200 Commit entry missing stats.additions or stats.deletions
+    C->>GL: GET /api/v4/projects/{id}/repository/commits/{sha}
+    alt Single commit returns valid stats
+        GL-->>C: 200 Commit detail with non-negative stats
+        S->>DB: Upsert batches of 50 & advance watermark_at
+    else Stats still missing after fallback
+        GL-->>C: 200 Commit detail without valid stats
+        break Stats missing after single-commit fetch
+            C-->>S: 502 gitlab_missing_commit_stats
+            S->>DB: ROLLBACK & UPDATE sync_runs SET status="failed" (watermark unchanged)
+        end
+    end
+  </script>
+
+  <script type="text/plain" class="seq-src" data-group="Sync flows" data-title="3. Rate limit 429 backoff & failure">
+sequenceDiagram
+    autonumber
+    participant W as Worker
+    participant S as SyncService
+    participant C as GitLabClient
+    participant DB as Database
+    participant GL as GitLab API
+
+    W->>S: execute_run(run_id, worker_id)
+    S->>DB: claim_run (queued -> running)
+    DB-->>S: rowcount == 1
+    S->>C: list_commits(...) or list_commit_diffs(...)
+    C->>GL: GET /api/v4/projects/{id}/repository/commits (attempt 0)
+    GL-->>C: 429 Too Many Requests (Retry-After: 12)
+    Note over C,GL: Wait min(Retry-After, 30.0) or min(0.5 * 2^attempt, 30.0) seconds
+    C->>GL: Retry request (up to GITLAB_MAX_RETRIES=4)
+    alt Retry returns HTTP 200
+        GL-->>C: 200 Commit page
+        S->>DB: Upsert batches of 50 & advance watermark_at
+    else Retries exhausted at attempt 4
+        GL-->>C: 429 Too Many Requests
+        break Max retries (4) reached
+            C-->>S: 502 gitlab_rate_limited ("GitLab returned HTTP 429")
+            S->>DB: ROLLBACK uncommitted rows & redact_secrets(error_message)
+            S->>DB: UPDATE sync_runs SET status="failed" (watermark_at unchanged)
+        end
+    end
+  </script>
+
+  <script type="text/plain" class="seq-src" data-group="Sync flows" data-title="4. Moved project & local recalculation">
+sequenceDiagram
+    autonumber
+    participant W as Worker
+    participant S as SyncService
+    participant C as GitLabClient
+    participant DB as Database
+    participant GL as GitLab API
+
+    W->>S: sync_all_active_connections_metadata()
+    S->>DB: SELECT active GitLab IntegrationConnection rows
+    S->>C: list_groups() & list_projects()
+    C->>GL: GET /api/v4/groups & GET /api/v4/projects
+    GL-->>C: 200 Updated groups & project namespace
+    S->>DB: upsert_groups & apply_remote_project_metadata
+    Note over S,DB: Updates repository_path, web_url, default_branch, gitlab_group_id; keeps name, color, is_active
+    alt repository_path or gitlab_group_id changed (project_moved=true)
+        S->>S: FileExclusionService.recalculate_commits(project_ids)
+        S->>S: Resolve Global -> new Group(s) -> Project cascade
+        S->>DB: Update commit_files.is_excluded & commits.additions/deletions locally
+        Note over S,GL: Zero GitLab /diff API calls during recalculation
+        S->>DB: COMMIT updated groups, projects, commit_files, and commits
+    else No project moved
+        S->>DB: COMMIT metadata updates only
+    end
+  </script>
+</section>
+
+<section id="rules">
+  <h2>5. Time windows, watermarks, and retry backoff</h2>
   <div class="callout">
-    <span class="label">Rule</span>
+    <span class="label">Rules</span>
     <ul>
-      <li>On startup and every 15 minutes (<code>SYNC_INTERVAL_SECONDS=900</code>), the worker refreshes <code>gitlab_groups</code> and tracked project metadata (<code>repository_path</code>, <code>web_url</code>, <code>default_branch</code>, <code>gitlab_group_id</code>, <code>archived</code>, <code>marked_for_deletion</code>) for each active GitLab connection.</li>
-      <li>When a project has no watermark, the worker queues a sync run for the last 90 days (<code>SYNC_INITIAL_BACKFILL_DAYS=90</code>).</li>
-      <li>When a project has a watermark and succeeded less than 15 minutes ago (<code>SYNC_INTERVAL_SECONDS=900</code>), the scheduler skips it.</li>
-      <li>When 15 minutes or more have passed since the last success, the scheduler queues a sync run from <code>watermark_at - 1 hour</code> (<code>SYNC_OVERLAP_SECONDS=3600</code>) to now.</li>
-      <li>If a project already has a <code>queued</code> or <code>running</code> sync run, the scheduler skips it.</li>
+      <li>On a first sync (<code>watermark_at IS NULL</code>), the scheduler sets <code>window_from = window_to - 90 days</code> (<code>SYNC_INITIAL_BACKFILL_DAYS=90</code>).</li>
+      <li>On an incremental sync, the scheduler skips projects whose <code>last_success_at</code> is within <code>SYNC_INTERVAL_SECONDS=900</code> (15 minutes).</li>
+      <li>When 15 minutes or more have passed, the scheduler sets <code>window_from = watermark_at - 3600 seconds</code> (<code>SYNC_OVERLAP_SECONDS=3600</code>).</li>
+      <li>The sync service advances <code>watermark_at</code> monotonically to <code>max(existing_watermark, window_to)</code> only after the full window succeeds.</li>
+      <li>On HTTP <code>429</code> or <code>5xx</code>, the GitLab client retries up to <code>GITLAB_MAX_RETRIES=4</code> times.</li>
+      <li>The GitLab client waits <code>min(Retry-After, 30.0)</code> seconds when <code>Retry-After</code> is numeric, or <code>min(0.5 * 2^attempt, 30.0)</code> seconds otherwise.</li>
     </ul>
   </div>
-  <div class="card no-print">
-    <h3>Try it: check when the scheduler queues a sync run</h3>
-    <div class="toggle-row" role="group" aria-label="Project sync history">
-      <button type="button" id="modeFirst" aria-pressed="true">First sync (no watermark)</button>
-      <button type="button" id="modeInc" aria-pressed="false">Incremental sync (has watermark)</button>
-    </div>
-    <div id="elapsedWrap" hidden>
-      <p class="small muted">Minutes since <code>last_success_at</code> (threshold: <b>15 minutes</b>):</p>
-      <div class="track" aria-hidden="true">
-        <div class="axis"></div>
-        <div class="band ok" id="bandDue"></div>
-        <div class="mark" id="markInterval"></div>
+
+  <div class="grid2 no-print">
+    <div class="card">
+      <h3>Try it: schedule &amp; watermark window</h3>
+      <fieldset class="toggle-group">
+        <legend>Project sync state</legend>
+        <div class="toggle-row">
+          <button type="button" id="winFirst" aria-pressed="true">First sync (no watermark)</button>
+          <button type="button" id="winInc" aria-pressed="false">Incremental sync</button>
+          <button type="button" id="winFail" aria-pressed="false">Run failed</button>
+        </div>
+      </fieldset>
+      <div id="elapsedWrap" hidden>
+        <p class="small muted">Minutes since <code>last_success_at</code> (<code>SYNC_INTERVAL_SECONDS=900</code> = 15 min):</p>
+        <div class="track" aria-hidden="true">
+          <div class="axis"></div>
+          <div class="band ok" id="bandDue"></div>
+          <div class="mark" id="markInterval"></div>
+        </div>
+        <input type="range" id="elapsedMinutes" min="0" max="60" value="10" aria-label="Minutes since last successful sync">
       </div>
-      <input type="range" id="elapsedMinutes" min="0" max="60" value="10" aria-label="Minutes since last successful sync">
+      <div class="result" id="winResult" aria-live="polite">
+        <span class="icon" id="winIcon"></span>
+        <div>
+          <div style="font-weight:700" id="winHead"></div>
+          <div class="small tabular" id="winBody"></div>
+        </div>
+      </div>
     </div>
-    <div class="result" id="demoResult" aria-live="polite">
-      <span class="icon" id="demoIcon"></span>
+
+    <div class="card">
+      <h3>Try it: rate-limit backoff</h3>
+      <fieldset class="toggle-group">
+        <legend>GitLab response header</legend>
+        <div class="toggle-row">
+          <button type="button" id="bkExp" aria-pressed="true">No Retry-After header</button>
+          <button type="button" id="bkHeader" aria-pressed="false">With Retry-After header</button>
+        </div>
+      </fieldset>
       <div>
-        <div style="font-weight:700" id="demoHead"></div>
-        <div class="small tabular" id="demoBody"></div>
+        <p class="small muted">Attempt index (<code>0</code> to <code>GITLAB_MAX_RETRIES=4</code>):</p>
+        <input type="range" id="bkAttempt" min="0" max="4" value="2" aria-label="Retry attempt index">
+      </div>
+      <div id="bkHeaderWrap" hidden>
+        <p class="small muted"><code>Retry-After</code> header value (seconds, capped at 30.0 s):</p>
+        <input type="range" id="bkRetryAfter" min="1" max="60" value="12" aria-label="Retry-After seconds">
+      </div>
+      <div class="result" id="bkResult" aria-live="polite">
+        <span class="icon" id="bkIcon"></span>
+        <div>
+          <div style="font-weight:700" id="bkHead"></div>
+          <div class="small tabular" id="bkBody"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -523,31 +721,32 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
 
 <section id="states">
   <h2>6. Sync run states</h2>
-  <p>Each record in <code>sync_runs</code> moves through these states.</p>
+  <p>Each row in <code>sync_runs</code> moves through these four states.</p>
   <div class="grid2">
     <div class="panel"><span class="ic">⋯</span><div><div class="hd">queued</div><div class="cp">Waiting for a worker to claim the sync run atomically.</div></div></div>
-    <div class="panel"><span class="ic"><span class="spin">◌</span></span><div><div class="hd">running</div><div class="cp">Claimed by one worker; fetching pages and upserting batches.</div></div></div>
-    <div class="panel ok"><span class="ic">✓</span><div><div class="hd">succeeded</div><div class="cp">Full window ingested; watermark and last_success_at advanced.</div></div></div>
-    <div class="panel err"><span class="ic">⚠</span><div><div class="hd">failed</div><div class="cp">Sanitized error saved; watermark unchanged for safe retry.</div></div></div>
+    <div class="panel"><span class="ic"><span class="spin">◌</span></span><div><div class="hd">running</div><div class="cp">Claimed by one worker; fetching GitLab pages and writing batches.</div></div></div>
+    <div class="panel ok"><span class="ic">✓</span><div><div class="hd">succeeded</div><div class="cp">Full window ingested; watermark_at and last_success_at advanced.</div></div></div>
+    <div class="panel err"><span class="ic">⚠</span><div><div class="hd">failed</div><div class="cp">Secrets redacted from error_message; watermark_at unchanged.</div></div></div>
   </div>
 </section>
 
-<section id="conditions">
-  <h2>7. Conditions and results</h2>
+<section id="tables">
+  <h2>7. Database tables used</h2>
+  <p>The worker reads and writes these database tables during metadata refresh and commit ingestion.</p>
   <div class="scroll card">
     <table>
-      <thead><tr><th>Condition</th><th>Result</th></tr></thead>
+      <thead><tr><th>Table</th><th>Role in sync worker</th></tr></thead>
       <tbody>
-        <tr><td>A repository moves to another GitLab group or is renamed.</td><td><span class="pill ok">Auto-updated</span> Metadata sync updates <code>repository_path</code>, <code>web_url</code>, <code>default_branch</code>, and <code>gitlab_group_id</code> while keeping admin-edited <code>name</code>, <code>color</code>, and <code>is_active</code>.</td></tr>
-        <tr><td>A commit SHA appears again inside the overlap window.</td><td><span class="pill ok">Updated</span> The sync service updates the existing row by <code>(project_id, sha)</code> and adds zero duplicates.</td></tr>
-        <tr><td>Two or more branches contain the same commit.</td><td><span class="pill ok">Stored once</span> The GitLab client keeps each SHA once per sync run.</td></tr>
-        <tr><td>Only a tag reaches a commit, and no branch contains it.</td><td><span class="pill warn">Not fetched</span> The GitLab client reads branches only, so the sync run skips the commit.</td></tr>
-        <tr><td>GitLab omits <code>stats</code> on a commit list entry.</td><td><span class="pill warn">Fallback</span> The GitLab client fetches <code>GET /repository/commits/{sha}</code>. If stats stay missing, the sync run fails with <code>gitlab_missing_commit_stats</code>.</td></tr>
-        <tr><td>GitLab returns HTTP <code>429</code>, <code>5xx</code>, or a transport error.</td><td><span class="pill warn">Retried</span> The GitLab client waits up to 30 seconds (<code>Retry-After</code> or exponential backoff) and retries up to <code>GITLAB_MAX_RETRIES</code> times.</td></tr>
-        <tr><td>GitLab returns HTTP <code>401</code> or <code>403</code>.</td><td><span class="pill err">Failed</span> The GitLab client stops immediately with <code>gitlab_auth_error</code> and does not retry.</td></tr>
-        <tr><td>A commit author email has no match in <code>developer_identities</code>.</td><td><span class="pill">Kept</span> The sync service stores the commit with <code>developer_id = NULL</code> and increments <code>commits_unmapped</code>.</td></tr>
-        <tr><td>Any error stops the sync run before the window finishes.</td><td><span class="pill err">Watermark kept</span> The sync service rolls back uncommitted rows, records a redacted <code>error_message</code>, and leaves <code>watermark_at</code> unchanged.</td></tr>
-        <tr><td>Two workers try to claim the same queued sync run.</td><td><span class="pill ok">One wins</span> Only the worker whose conditional <code>UPDATE</code> matches <code>rowcount == 1</code> runs the job.</td></tr>
+        <tr><td><code>integration_connections</code></td><td>Stores GitLab <code>base_url</code>, <code>is_active</code>, and Fernet-encrypted token.</td></tr>
+        <tr><td><code>gitlab_groups</code></td><td>Stores synced GitLab groups, parent links, and group-level file-exclusion settings.</td></tr>
+        <tr><td><code>projects</code></td><td>Lists tracked repositories (<code>gitlab_project_id</code>, <code>gitlab_group_id</code>, <code>default_branch</code>, <code>is_active</code>).</td></tr>
+        <tr><td><code>developer_identities</code></td><td>Maps normalized <code>author_email</code> values to <code>developer_id</code>.</td></tr>
+        <tr><td><code>commits</code></td><td>Stores commits keyed by <code>(project_id, sha)</code> with effective counts, raw counts, <code>files_indexed</code>, and <code>report_date</code>.</td></tr>
+        <tr><td><code>commit_files</code></td><td>Stores per-file counts, <code>is_generated</code>, <code>is_excluded</code>, and <code>too_large</code> for local recalculation.</td></tr>
+        <tr><td><code>file_exclusion_config</code></td><td>Stores the global file-exclusion glob patterns and <code>exclude_gitlab_generated</code> policy.</td></tr>
+        <tr><td><code>commit_branches</code></td><td>Stores observed <code>(commit_id, branch_name)</code> rows when <code>GITLAB_COLLECT_BRANCH_REFS=true</code>.</td></tr>
+        <tr><td><code>project_sync_state</code></td><td>Stores <code>last_success_at</code> and monotonic <code>watermark_at</code> per project.</td></tr>
+        <tr><td><code>sync_runs</code></td><td>Serves as the job queue (<code>queued</code> to <code>running</code>) and execution log (<code>succeeded</code> or <code>failed</code>).</td></tr>
       </tbody>
     </table>
   </div>
@@ -556,39 +755,95 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
 
 <section id="configuration">
   <h2>8. Configuration</h2>
-  <p>The worker reads these variables from <code>backend/.env</code> through <code>app/core/config.py</code>.</p>
+  <p>The worker loads these settings from <code>backend/.env</code> through <code>app/core/config.py</code>.</p>
   <div class="scroll card">
     <table>
       <thead><tr><th>Variable</th><th>Default</th><th>Effect</th></tr></thead>
       <tbody>
-        <tr><td><code>DATABASE_URL</code></td><td><code>sqlite+aiosqlite:///./data/app.db</code></td><td>Selects the SQLite or PostgreSQL database.</td></tr>
-        <tr><td><code>CREDENTIAL_ENCRYPTION_KEY</code></td><td>Dev fallback</td><td>Decrypts stored GitLab tokens. Production requires this key.</td></tr>
-        <tr><td><code>REPORTING_TIMEZONE</code></td><td><code>Asia/Kuala_Lumpur</code></td><td>Sets the local zone used to compute <code>commits.report_date</code>.</td></tr>
-        <tr><td><code>GITLAB_SYNC_ALL_REFS</code></td><td><code>true</code></td><td>Fetches the commits of every branch, one branch at a time, when <code>true</code>. Fetches only <code>default_branch</code> when <code>false</code>.</td></tr>
-        <tr><td><code>GITLAB_COLLECT_BRANCH_REFS</code></td><td><code>true</code></td><td>Fetches observed branch names per commit via <code>/commits/{sha}/refs</code>.</td></tr>
-        <tr><td><code>GITLAB_REQUEST_TIMEOUT_SECONDS</code></td><td class="tabular"><code>30.0</code></td><td>Sets the per-request timeout to GitLab in seconds.</td></tr>
-        <tr><td><code>GITLAB_MAX_CONCURRENCY_PER_HOST</code></td><td class="tabular"><code>4</code></td><td>Limits concurrent HTTP requests inside one GitLab client.</td></tr>
+        <tr><td><code>DATABASE_URL</code></td><td><code>sqlite+aiosqlite:///./data/app.db</code></td><td>Sets the async SQLite or PostgreSQL connection string.</td></tr>
+        <tr><td><code>CREDENTIAL_ENCRYPTION_KEY</code></td><td>Dev fallback</td><td>Decrypts stored GitLab tokens in memory. Production requires this key.</td></tr>
+        <tr><td><code>REPORTING_TIMEZONE</code></td><td><code>Asia/Kuala_Lumpur</code></td><td>Sets the IANA timezone used to compute <code>commits.report_date</code>.</td></tr>
+        <tr><td><code>GITLAB_SYNC_ALL_REFS</code></td><td><code>true</code></td><td>Lists all branches and fetches each branch when <code>true</code>. Fetches only <code>default_branch</code> when <code>false</code>.</td></tr>
+        <tr><td><code>GITLAB_COLLECT_BRANCH_REFS</code></td><td><code>true</code></td><td>Fetches branch names per commit via <code>/commits/{sha}/refs?type=branch</code>.</td></tr>
+        <tr><td><code>GITLAB_COLLECT_FILE_DIFFS</code></td><td><code>true</code></td><td>Fetches <code>/commits/{sha}/diff</code> once per unindexed non-merge commit to apply file-exclusion rules.</td></tr>
+        <tr><td><code>GITLAB_REQUEST_TIMEOUT_SECONDS</code></td><td class="tabular"><code>30.0</code></td><td>Sets the per-request HTTP timeout to GitLab in seconds.</td></tr>
+        <tr><td><code>GITLAB_MAX_CONCURRENCY_PER_HOST</code></td><td class="tabular"><code>4</code></td><td>Caps concurrent HTTP requests per <code>GitLabClient</code> via <code>asyncio.Semaphore</code>.</td></tr>
         <tr><td><code>GITLAB_MAX_RETRIES</code></td><td class="tabular"><code>4</code></td><td>Sets maximum retry attempts on HTTP <code>429</code>, <code>5xx</code>, and transport errors.</td></tr>
-        <tr><td><code>SYNC_INTERVAL_SECONDS</code></td><td class="tabular"><code>900</code></td><td>Sets the minimum wait (15 minutes) between scheduled syncs per project.</td></tr>
+        <tr><td><code>SYNC_INTERVAL_SECONDS</code></td><td class="tabular"><code>900</code></td><td>Sets the minimum wait (15 minutes) between scheduled syncs and metadata refreshes.</td></tr>
         <tr><td><code>SYNC_OVERLAP_SECONDS</code></td><td class="tabular"><code>3600</code></td><td>Subtracts 1 hour from <code>watermark_at</code> on incremental syncs.</td></tr>
-        <tr><td><code>SYNC_INITIAL_BACKFILL_DAYS</code></td><td class="tabular"><code>90</code></td><td>Sets the lookback span for a project's first sync or backfill.</td></tr>
-        <tr><td><code>WORKER_POLL_INTERVAL_SECONDS</code></td><td class="tabular"><code>5</code></td><td>Sets the sleep time between worker poll cycles.</td></tr>
+        <tr><td><code>SYNC_INITIAL_BACKFILL_DAYS</code></td><td class="tabular"><code>90</code></td><td>Sets the lookback window in days for first syncs and backfills.</td></tr>
+        <tr><td><code>WORKER_POLL_INTERVAL_SECONDS</code></td><td class="tabular"><code>5</code></td><td>Sets the sleep interval in seconds between worker loop cycles.</td></tr>
       </tbody>
     </table>
   </div>
   <p class="scroll-hint">Swipe sideways to see all of it.</p>
 </section>
 
-<section id="limits">
-  <h2>9. Known limits</h2>
+<section id="procedures">
+  <h2>9. Procedures</h2>
+  <div class="callout">
+    <span class="label">Before you start</span>
+    <ul class="small">
+      <li>Apply database migrations with <code>uv --directory backend run alembic upgrade head</code>.</li>
+      <li>Set <code>DATABASE_URL</code> and <code>CREDENTIAL_ENCRYPTION_KEY</code> in <code>backend/.env</code>.</li>
+      <li>Ensure at least one active GitLab connection and one active project exist in the database.</li>
+    </ul>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>To run locally</h3>
+      <ol class="small">
+        <li>Open a terminal in the repository root.</li>
+        <li>Run <code>uv --directory backend run python -m app.worker_main</code>.</li>
+        <li>Verify that the log prints <code>GitLab sync worker started</code>.</li>
+      </ol>
+      <p class="small muted">With Docker Compose, run <code>docker compose up -d --build</code> and <code>docker compose logs -f worker</code>.</p>
+    </div>
+    <div class="card">
+      <h3>To trigger a manual backfill</h3>
+      <ol class="small">
+        <li>Sign in as an admin to obtain a bearer token.</li>
+        <li>Send <code>POST /api/v1/sync/runs</code> with <code>"trigger": "backfill"</code> and optional <code>project_ids</code>.</li>
+        <li>Check that the API returns HTTP <code>202 Accepted</code> with queued run IDs.</li>
+      </ol>
+      <p class="small muted">When you omit <code>window_from</code>, <code>trigger="backfill"</code> fetches the last <code>SYNC_INITIAL_BACKFILL_DAYS</code> (90 days).</p>
+    </div>
+    <div class="card">
+      <h3>To monitor failed runs</h3>
+      <ol class="small">
+        <li>Call <code>GET /api/v1/sync/status</code> to inspect <code>latest_run_status</code> and <code>latest_error</code> per project.</li>
+        <li>Call <code>GET /api/v1/sync/runs/{run_id}</code> to read <code>error_message</code>, <code>attempt</code>, and commit counters.</li>
+        <li>Fix the GitLab token or upstream issue, then wait 15 minutes or trigger a manual sync.</li>
+      </ol>
+      <p class="small muted">Failed runs preserve <code>watermark_at</code>, so the next sync retries the failed window safely.</p>
+    </div>
+  </div>
+  <div class="callout warn">
+    <span class="label">Cautions</span>
+    <ul class="small">
+      <li>On the first poll cycle, the worker queues a 90-day backfill for every active project with <code>last_success_at IS NULL</code>.</li>
+      <li>With <code>GITLAB_COLLECT_FILE_DIFFS=true</code> and <code>GITLAB_COLLECT_BRANCH_REFS=true</code>, large backfills send extra API calls per commit and can trigger HTTP <code>429</code>.</li>
+      <li>Failed runs do not re-queue immediately using <code>max_attempts</code>; they wait for <code>SYNC_INTERVAL_SECONDS</code> or a manual trigger.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="conditions">
+  <h2>10. Conditions and results</h2>
   <div class="scroll card">
     <table>
-      <thead><tr><th>Item</th><th>Status</th></tr></thead>
+      <thead><tr><th>Condition</th><th>Result</th></tr></thead>
       <tbody>
-        <tr><td>When <code>GITLAB_COLLECT_BRANCH_REFS=true</code>, the worker sends one branch lookup request per commit. Large initial backfills can hit GitLab rate limits faster.</td><td><span class="pill warn">Open</span></td></tr>
-        <tr><td>The GitLab client caps <code>Retry-After</code> at 30 seconds and does not read <code>RateLimit-Remaining</code> or <code>RateLimit-Reset</code> headers proactively.</td><td><span class="pill warn">Open</span></td></tr>
-        <tr><td>The worker fetches commits from branches only. A commit that only a tag reaches is not stored.</td><td><span class="pill">Accepted</span></td></tr>
-        <tr><td>A failed sync run does not automatically re-queue using <code>max_attempts</code>. Recovery waits for the next scheduled interval or a manual trigger.</td><td><span class="pill">Accepted</span></td></tr>
+        <tr><td>A repository moves to another GitLab group or is renamed.</td><td><span class="pill ok">Recalculated</span> Metadata sync updates <code>repository_path</code> and <code>gitlab_group_id</code>, then recalculates indexed commits locally with zero GitLab <code>/diff</code> calls.</td></tr>
+        <tr><td>A commit already has <code>files_indexed = true</code> in the overlap window.</td><td><span class="pill ok">Skipped</span> The sync service skips <code>/diff</code> and preserves filtered <code>additions</code> and <code>deletions</code>.</td></tr>
+        <tr><td>No file is excluded, but a non-excluded file has <code>too_large = true</code>.</td><td><span class="pill warn">Fallback</span> The sync service uses GitLab's <code>raw_additions</code> and <code>raw_deletions</code> so real edits are not undercounted.</td></tr>
+        <tr><td>A <code>/diff</code> lookup fails with a transient error.</td><td><span class="pill warn">Retried later</span> The sync service logs the redacted error, stores raw stats with <code>files_indexed = false</code>, and allows a later backfill to retry.</td></tr>
+        <tr><td>GitLab omits <code>stats</code> on a commit list entry.</td><td><span class="pill warn">Fallback</span> The GitLab client fetches <code>GET /commits/{sha}</code>. If stats remain missing, the run fails with <code>gitlab_missing_commit_stats</code>.</td></tr>
+        <tr><td>GitLab returns HTTP <code>429</code>, <code>5xx</code>, or a transport error.</td><td><span class="pill warn">Retried</span> The GitLab client waits up to 30 seconds and retries up to <code>GITLAB_MAX_RETRIES</code> (4) times.</td></tr>
+        <tr><td>GitLab returns HTTP <code>401</code> or <code>403</code>.</td><td><span class="pill err">Failed</span> The GitLab client fails immediately with <code>gitlab_auth_error</code> and does not retry.</td></tr>
+        <tr><td>Only a tag reaches a commit, and no branch contains it.</td><td><span class="pill warn">Skipped</span> The GitLab client reads branches only, so the sync run does not fetch the commit.</td></tr>
+        <tr><td>A commit author email has no match in <code>developer_identities</code>.</td><td><span class="pill">Kept</span> The sync service stores <code>developer_id = NULL</code> and increments <code>sync_runs.commits_unmapped</code>.</td></tr>
+        <tr><td>Two workers try to claim the same queued sync run.</td><td><span class="pill ok">One wins</span> Only the worker whose conditional <code>UPDATE</code> returns <code>rowcount == 1</code> runs the job.</td></tr>
       </tbody>
     </table>
   </div>
@@ -596,20 +851,21 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
 </section>
 
 <section id="sources">
-  <h2>10. Sources</h2>
+  <h2>11. Sources</h2>
   <div class="scroll card">
     <table>
       <thead><tr><th>Content</th><th>Source</th></tr></thead>
       <tbody>
-        <tr><td>Markdown source of truth for this page</td><td><code>backend/docs/how-sync-worker-works.md</code></td></tr>
-        <tr><td>Standalone worker loop and signal handling</td><td><code>backend/app/worker_main.py</code></td></tr>
-        <tr><td>Sync scheduling, window calculation, and commit ingestion</td><td><code>backend/app/domains/sync/service.py</code></td></tr>
-        <tr><td>Portable atomic job claim and dialect-aware upserts</td><td><code>backend/app/domains/sync/repository.py</code></td></tr>
-        <tr><td>Sync ORM models (<code>project_sync_state</code>, <code>sync_runs</code>)</td><td><code>backend/app/domains/sync/models.py</code></td></tr>
-        <tr><td>Async GitLab pagination, stat fallback, and retry/backoff</td><td><code>backend/app/domains/integrations/gitlab/client.py</code></td></tr>
-        <tr><td>Environment settings and defaults</td><td><code>backend/app/core/config.py</code></td></tr>
-        <tr><td>Portable UTC timestamps and SQLite/PostgreSQL upsert helper</td><td><code>backend/app/db/base.py</code></td></tr>
-        <tr><td>Automated sync ingestion and rate-limit tests</td><td><code>backend/tests/test_sync_ingestion.py</code>, <code>backend/tests/test_integrations_gitlab.py</code></td></tr>
+        <tr><td>Primary worker specification (Last Updated: 2026-12-12 16:07:00)</td><td><code>backend/docs/how-sync-worker-works.md</code></td></tr>
+        <tr><td>Worker loop, polling, and signal handling</td><td><code>backend/app/worker_main.py</code></td></tr>
+        <tr><td>Scheduling, time windows, commit ingestion, and batching</td><td><code>backend/app/domains/sync/service.py</code></td></tr>
+        <tr><td>Portable atomic claim, batch upserts, and watermark updates</td><td><code>backend/app/domains/sync/repository.py</code></td></tr>
+        <tr><td>ORM models (<code>project_sync_state</code>, <code>sync_runs</code>)</td><td><code>backend/app/domains/sync/models.py</code></td></tr>
+        <tr><td>Manual sync and status API endpoints</td><td><code>backend/app/api/v1/sync.py</code></td></tr>
+        <tr><td>GitLab pagination, stat fallback, diff fetch, and retry backoff</td><td><code>backend/app/domains/integrations/gitlab/client.py</code></td></tr>
+        <tr><td>Metadata sync and moved-project recalculation trigger</td><td><code>backend/app/domains/integrations/service.py</code></td></tr>
+        <tr><td>Global, group, and project exclusion cascade and <code>too_large</code> fallback</td><td><code>backend/app/domains/commits/file_exclusions.py</code>, <code>backend/app/domains/commits/exclusion_service.py</code></td></tr>
+        <tr><td>Environment configuration defaults</td><td><code>backend/app/core/config.py</code></td></tr>
       </tbody>
     </table>
   </div>
@@ -618,294 +874,689 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
 
 </main>
 </div>
+
 <script>
-(() => {
-  // ---------- Flow diagram: one spec, drawn for the overview and for the stepper ----------
-  const NS = 'http://www.w3.org/2000/svg';
-  const NODES = {
-    api:    { x: 20,  y: 20,  w: 190, h: 90,  t: 'API',      s: 'FastAPI server', opt: true },
-    db:     { x: 20,  y: 210, w: 190, h: 136, t: 'Database', store: true },
-    worker: { x: 355, y: 210, w: 200, h: 136, t: 'Worker',   s: 'Poll loop & SyncService' },
-    gitlab: { x: 700, y: 210, w: 200, h: 136, t: 'GitLab',   s: 'REST API v4' },
+// ---------- Pure helpers (outer scope) ----------
+function svgEl(tag, attrs, parent) {
+  var NS = 'http://www.w3.org/2000/svg';
+  var n = document.createElementNS(NS, tag);
+  var keys = Object.keys(attrs);
+  for (var i = 0; i < keys.length; i++) n.setAttribute(keys[i], attrs[keys[i]]);
+  if (parent) parent.append(n);
+  return n;
+}
+
+function svgTxt(parent, cls, x, y, s, anchor) {
+  var t = svgEl('text', { class: cls, x: x, y: y, 'text-anchor': anchor || 'middle' }, parent);
+  t.textContent = s;
+  return t;
+}
+
+function markerKey(opt, on) {
+  if (!on) return 'm';
+  if (opt) return 'w';
+  return 'p';
+}
+
+function pct(v, maxVal) {
+  return (v / maxVal * 100) + '%';
+}
+
+// Mirrors GitLabClient._retry_delay in backend/app/domains/integrations/gitlab/client.py
+function calcBackoffDelay(attempt, useHeader, retryAfterSec) {
+  if (useHeader) return Math.min(retryAfterSec, 30.0);
+  return Math.min(0.5 * Math.pow(2, attempt), 30.0);
+}
+
+(function () {
+  // ---------- Flow diagram and lifecycle stepper ----------
+  var NODES = {
+    api:    { x: 20,  y: 20,  w: 190, h: 84,  t: 'API',      s: 'FastAPI server', opt: true },
+    db:     { x: 20,  y: 160, w: 190, h: 256, t: 'Database', s: 'SQLite or PostgreSQL', store: true },
+    worker: { x: 350, y: 120, w: 220, h: 296, t: 'Worker',   s: 'worker_main & SyncService' },
+    gitlab: { x: 710, y: 120, w: 190, h: 296, t: 'GitLab',   s: 'REST API v4' }
   };
-  const EDGES = [
-    { id: '1',  d: 'M115 110 V207', b: [115, 158], l: ['POST /sync/runs', 132, 162, 'start'], opt: true },
-    { id: '2',  d: 'M355 236 H213', b: [284, 236], l: ['claim queued run', 284, 218, 'middle'] },
-    { id: '3',  d: 'M555 236 H697', b: [626, 236], l: ['GET per branch', 626, 218, 'middle'] },
-    { id: '4',  d: 'M700 278 H558', b: [629, 278], l: ['commit pages', 629, 300, 'middle'] },
-    { id: '4b', d: 'M555 324 H697', b: [626, 324], l: ['missing stats / refs', 626, 352, 'middle'], opt: true },
-    { id: '5',  d: 'M355 278 H213', b: [284, 278], l: ['upsert batch (50)', 284, 300, 'middle'] },
-    { id: '6',  d: 'M355 324 H213', b: [284, 324], l: ['advance watermark', 284, 352, 'middle'] },
+  var EDGES = [
+    { id: '1', d: 'M115 104 V157', b: [115, 130], l: ['POST /sync/runs', 132, 134, 'start'], opt: true },
+    { id: '2', d: 'M570 154 H707', b: [638, 154], l: ['sync metadata', 638, 136, 'middle'] },
+    { id: '3', d: 'M350 190 H213', b: [281, 190], l: ['enqueue due runs', 281, 174, 'middle'] },
+    { id: '4', d: 'M350 250 H213', b: [281, 250], l: ['claim run atomically', 281, 234, 'middle'] },
+    { id: '5', d: 'M570 220 H707', b: [638, 220], l: ['branches & commits', 638, 202, 'middle'] },
+    { id: '6', d: 'M570 286 H707', b: [638, 286], l: ['GET /diff (unindexed)', 638, 268, 'middle'], opt: true },
+    { id: '7', d: 'M350 315 H213', b: [281, 315], l: ['upsert batch (50)', 281, 299, 'middle'] },
+    { id: '8', d: 'M570 352 H707', b: [638, 352], l: ['GET /refs (branch)', 638, 334, 'middle'], opt: true },
+    { id: '9', d: 'M350 380 H213', b: [281, 380], l: ['advance watermark', 281, 364, 'middle'] }
   ];
-  const STAGES = [
+  var STAGES = [
     {
-      t: 'Queue',
-      n: ['api', 'db'],
-      e: ['1'],
-      p: [
-        'An admin calls POST /api/v1/sync/runs, or the worker scheduler finds a due project.',
-        'The sync service inserts a queued row into sync_runs with window_from and window_to.',
-      ],
-    },
-    {
-      t: 'Claim',
-      n: ['worker', 'db'],
+      t: 'Metadata sync',
+      n: ['worker', 'gitlab', 'db'],
       e: ['2'],
       p: [
-        'The worker checks that no other sync run is running for the same project.',
-        'The worker runs a conditional UPDATE to change status from queued to running.',
-      ],
+        'The worker syncs gitlab_groups and project paths on startup and every 15 minutes.',
+        'When a project moves groups, FileExclusionService recalculates its indexed commits locally.'
+      ]
     },
     {
-      t: 'Fetch',
-      n: ['worker', 'gitlab'],
-      e: ['3', '4'],
+      t: 'Enqueue due runs',
+      n: ['api', 'worker', 'db'],
+      e: ['1', '3'],
       p: [
-        'The GitLab client decrypts the token and lists every branch when GITLAB_SYNC_ALL_REFS is true.',
-        'The GitLab client requests the commits with stats of each branch and keeps each SHA once.',
-        'The GitLab client does not send all=true, because gitlab.com then returns the same first page for every page number.',
-        'The GitLab client follows Link or x-next-page headers and retries HTTP 429 or 5xx responses.',
-      ],
+        'The worker queues a scheduled run for each active project past SYNC_INTERVAL_SECONDS with no open run.',
+        'An admin can also queue a manual or backfill run through POST /api/v1/sync/runs.'
+      ]
     },
     {
-      t: 'Enrich',
-      n: ['worker', 'gitlab'],
-      e: ['4b'],
-      p: [
-        'When a commit list item omits stats, the GitLab client fetches the single commit endpoint.',
-        'When GITLAB_COLLECT_BRANCH_REFS is true, the GitLab client fetches branch refs for each commit.',
-      ],
-    },
-    {
-      t: 'Upsert',
+      t: 'Claim atomically',
       n: ['worker', 'db'],
+      e: ['4'],
+      p: [
+        'The sync service verifies no other running run exists for that project.',
+        'The sync service runs a conditional UPDATE on sync_runs and checks rowcount == 1.'
+      ]
+    },
+    {
+      t: 'Branches & commits',
+      n: ['worker', 'gitlab'],
       e: ['5'],
       p: [
-        'The sync service maps normalized author emails to developer_id and computes report_date in Asia/Kuala_Lumpur.',
-        'The sync service upserts commits by (project_id, sha) and commits every 50 rows.',
-      ],
+        'The GitLab client lists branches when GITLAB_SYNC_ALL_REFS is true and fetches commits with with_stats=true.',
+        'The GitLab client follows Link or x-next-page headers and falls back to single-commit lookup if stats are missing.'
+      ]
     },
     {
-      t: 'Finish',
-      n: ['worker', 'db'],
+      t: 'Per-file diff rules',
+      n: ['worker', 'gitlab'],
       e: ['6'],
       p: [
-        'After the entire window succeeds, the sync service advances watermark_at and last_success_at.',
-        'The sync service marks the sync run succeeded and records imported, updated, and unmapped counts.',
-      ],
+        'The GitLab client fetches /diff once per new or unindexed non-merge commit when GITLAB_COLLECT_FILE_DIFFS is true.',
+        'The sync service applies Global, ancestor Group, and Project exclusion rules to compute effective line counts.'
+      ]
     },
+    {
+      t: 'Upsert batches of 50',
+      n: ['worker', 'db'],
+      e: ['7'],
+      p: [
+        'The sync service maps author emails to developer_id and computes report_date in REPORTING_TIMEZONE.',
+        'The sync service upserts commits and commit_files in batches of 50 so database transactions remain short.'
+      ]
+    },
+    {
+      t: 'Collect branch refs',
+      n: ['worker', 'gitlab', 'db'],
+      e: ['8'],
+      p: [
+        'When GITLAB_COLLECT_BRANCH_REFS is true, the GitLab client calls /commits/{sha}/refs?type=branch.',
+        'The sync service upserts branch names into commit_branches and logs non-fatal lookup errors.'
+      ]
+    },
+    {
+      t: 'Advance watermark',
+      n: ['worker', 'db'],
+      e: ['9'],
+      p: [
+        'After the full window succeeds, the sync service advances watermark_at to max(existing, window_to).',
+        'The sync service marks the sync run succeeded and saves imported, updated, and unmapped counts.'
+      ]
+    }
   ];
 
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const el = (tag, attrs, parent) => {
-    const n = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-    if (parent) parent.append(n);
-    return n;
-  };
-  const txt = (parent, cls, x, y, s, anchor = 'middle') => {
-    const t = el('text', { class: cls, x, y, 'text-anchor': anchor }, parent); t.textContent = s; return t;
-  };
-  const draw = (svg, uid) => {
-    const defs = el('defs', {}, svg);
-    for (const [name, color] of [['m', 'var(--muted)'], ['p', 'var(--primary)'], ['w', 'var(--warn)']]) {
-      const mk = el('marker', { id: `${uid}-${name}`, viewBox: '0 0 8 8', refX: 8, refY: 4, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto' }, defs);
-      el('path', { d: 'M0 0 L8 4 L0 8 z', style: `fill:${color}` }, mk);
-    }
-    const m = { uid, nodes: {}, edges: {}, raf: 0 };
-    for (const [id, n] of Object.entries(NODES)) {
-      const g = el('g', { class: `node${n.store ? ' store' : ''}${n.opt ? ' opt' : ''}` }, svg);
-      el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: n.store ? 10 : 12 }, g);
-      const cx = n.x + n.w / 2;
-      if (n.store) {
-        txt(g, 't', cx, n.y + n.h / 2 - 2, n.t);
-        txt(g, 's', cx, n.y + n.h / 2 + 18, 'SQLite or PostgreSQL');
-      } else {
-        txt(g, 't', cx, n.y + n.h / 2 - 2, n.t);
-        txt(g, 's', cx, n.y + n.h / 2 + 18, n.s);
-      }
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var draw = function (svg, uid) {
+    var defs = svgEl('defs', {}, svg);
+    [['m', 'var(--muted)'], ['p', 'var(--primary)'], ['w', 'var(--warn)']].forEach(function (pair) {
+      var mk = svgEl('marker', {
+        id: uid + '-' + pair[0], viewBox: '0 0 8 8', refX: 8, refY: 4,
+        markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto'
+      }, defs);
+      svgEl('path', { d: 'M0 0 L8 4 L0 8 z', style: 'fill:' + pair[1] }, mk);
+    });
+    var m = { uid: uid, nodes: {}, edges: {}, raf: 0 };
+    Object.keys(NODES).forEach(function (id) {
+      var n = NODES[id];
+      var cls = 'node';
+      if (n.store) cls += ' store';
+      if (n.opt) cls += ' opt';
+      var g = svgEl('g', { class: cls }, svg);
+      svgEl('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: n.store ? 10 : 12 }, g);
+      var cx = n.x + n.w / 2;
+      svgTxt(g, 't', cx, n.y + n.h / 2 - 2, n.t);
+      svgTxt(g, 's', cx, n.y + n.h / 2 + 18, n.s);
       m.nodes[id] = g;
-    }
-    m.dot = el('circle', { class: 'dot', r: 6, cx: -20, cy: -20 }, svg);
-    for (const e of EDGES) {
-      const g = el('g', { class: `edge${e.opt ? ' opt' : ''}` }, svg);
-      const path = el('path', { d: e.d, 'marker-end': `url(#${uid}-m)` }, g);
-      txt(g, 'wlabel', e.l[1], e.l[2], e.l[0], e.l[3]);
-      const b = el('g', { class: 'badge' }, g);
-      el('circle', { cx: e.b[0], cy: e.b[1], r: 11 }, b);
-      txt(b, '', e.b[0], e.b[1] + 4, e.id);
-      m.edges[e.id] = { g, path, opt: !!e.opt };
-    }
+    });
+    m.dot = svgEl('circle', { class: 'dot', r: 6, cx: -20, cy: -20 }, svg);
+    EDGES.forEach(function (e) {
+      var g = svgEl('g', { class: 'edge' + (e.opt ? ' opt' : '') }, svg);
+      var path = svgEl('path', { d: e.d, 'marker-end': 'url(#' + uid + '-m)' }, g);
+      svgTxt(g, 'wlabel', e.l[1], e.l[2], e.l[0], e.l[3]);
+      var b = svgEl('g', { class: 'badge' }, g);
+      svgEl('circle', { cx: e.b[0], cy: e.b[1], r: 10 }, b);
+      svgTxt(b, '', e.b[0], e.b[1] + 4, e.id);
+      m.edges[e.id] = { g: g, path: path, opt: !!e.opt };
+    });
     return m;
   };
-  const setCur = (m, id, on) => {
-    const e = m.edges[id];
+
+  var setCur = function (m, id, on) {
+    var e = m.edges[id];
     e.g.classList.toggle('cur', on);
-    e.path.setAttribute('marker-end', `url(#${m.uid}-${on ? (e.opt ? 'w' : 'p') : 'm'})`);
+    e.path.setAttribute('marker-end', 'url(#' + m.uid + '-' + markerKey(e.opt, on) + ')');
   };
-  const run = (m, ids, solo) => {
+
+  var run = function (m, ids, solo) {
     cancelAnimationFrame(m.raf);
-    Object.keys(m.edges).forEach((id) => setCur(m, id, !solo && ids.includes(id)));
+    Object.keys(m.edges).forEach(function (id) { setCur(m, id, !solo && ids.indexOf(id) !== -1); });
     m.dot.style.opacity = 0;
     if (!ids.length) return;
-    if (reduceMotion) { ids.forEach((id) => setCur(m, id, true)); return; }
-    const DUR = 900, GAP = 250, PAUSE = 900;
-    let i = 0, start = null;
-    const frame = (ts) => {
-      if (start === null) { start = ts; if (solo) Object.keys(m.edges).forEach((id) => setCur(m, id, id === ids[i])); }
-      const e = m.edges[ids[i]], t = (ts - start) / DUR;
+    if (reduceMotion) {
+      ids.forEach(function (id) { setCur(m, id, true); });
+      return;
+    }
+    var DUR = 900, GAP = 250, PAUSE = 900;
+    var i = 0, start = null;
+    var frame = function (ts) {
+      if (start === null) {
+        start = ts;
+        if (solo) {
+          Object.keys(m.edges).forEach(function (id) { setCur(m, id, id === ids[i]); });
+        }
+      }
+      var e = m.edges[ids[i]], t = (ts - start) / DUR;
       if (t <= 1) {
-        const k = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-        const p = e.path.getPointAtLength(e.path.getTotalLength() * k);
-        m.dot.setAttribute('cx', p.x); m.dot.setAttribute('cy', p.y);
+        var k = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        var p = e.path.getPointAtLength(e.path.getTotalLength() * k);
+        m.dot.setAttribute('cx', p.x);
+        m.dot.setAttribute('cy', p.y);
         m.dot.classList.toggle('opt', e.opt);
         m.dot.style.opacity = 1;
       } else {
         m.dot.style.opacity = 0;
-        if (ts - start > DUR + (i === ids.length - 1 ? PAUSE : GAP)) { i = (i + 1) % ids.length; start = null; }
+        var wait = i === ids.length - 1 ? PAUSE : GAP;
+        if (ts - start > DUR + wait) {
+          i = (i + 1) % ids.length;
+          start = null;
+        }
       }
       m.raf = requestAnimationFrame(frame);
     };
     m.raf = requestAnimationFrame(frame);
   };
 
-  run(draw(document.getElementById('flowSvg'), 'f'), EDGES.map((e) => e.id), true);
+  run(draw(document.getElementById('flowSvg'), 'f'), EDGES.map(function (e) { return e.id; }), true);
 
   // ---------- Stepper ----------
-  const root = document.querySelector('.stepper');
-  const list = root.querySelector('.steps'), bar = root.querySelector('.bar i'), text = root.querySelector('.stage-text');
-  const stepDg = draw(document.getElementById('stepSvg'), 's');
-  const cards = STAGES.map((s, i) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'step'; b.setAttribute('role', 'listitem');
-    const arrows = s.e.length ? `arrow${s.e.length > 1 ? 's' : ''} ${s.e.join(' ')}` : 'no arrow';
-    b.innerHTML = `<span class="n">${i + 1} · ${arrows}</span><span class="h"></span><span class="d"></span>`;
-    b.querySelector('.h').textContent = s.t; b.querySelector('.d').textContent = s.p[0];
-    b.onclick = () => { stop(); show(i); };
-    list.append(b); return b;
+  var root = document.querySelector('.stepper');
+  var list = root.querySelector('.steps');
+  var bar = root.querySelector('.bar i');
+  var text = root.querySelector('.stage-text');
+  var stepDg = draw(document.getElementById('stepSvg'), 's');
+  var cur = 0, timer = null;
+  var playBtn = root.querySelector('[data-act=play]');
+  var stop = function () {
+    clearInterval(timer);
+    timer = null;
+    playBtn.textContent = 'Play';
+  };
+
+  var cards = STAGES.map(function (s, i) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'step';
+    var arrowLabel = 'no arrow';
+    if (s.e.length === 1) arrowLabel = 'arrow ' + s.e[0];
+    if (s.e.length > 1) arrowLabel = 'arrows ' + s.e.join(' ');
+    b.innerHTML = '<span class="n">' + (i + 1) + ' · ' + arrowLabel + '</span><span class="h"></span><span class="d"></span>';
+    b.querySelector('.h').textContent = s.t;
+    b.querySelector('.d').textContent = s.p[0];
+    b.addEventListener('click', function () { stop(); show(i); });
+    var li = document.createElement('li');
+    li.append(b);
+    list.append(li);
+    return b;
   });
-  let cur = 0, timer = null;
-  const show = (i) => {
+
+  function show(i) {
     cur = (i + STAGES.length) % STAGES.length;
-    const st = STAGES[cur];
-    cards.forEach((c, k) => k === cur ? c.setAttribute('aria-current', 'step') : c.removeAttribute('aria-current'));
-    bar.style.transform = `scaleX(${(cur + 1) / STAGES.length})`;
-    text.replaceChildren(...st.p.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
-    for (const [id, g] of Object.entries(stepDg.nodes)) { g.classList.toggle('on', st.n.includes(id)); g.classList.toggle('dim', !st.n.includes(id)); }
-    for (const [id, e] of Object.entries(stepDg.edges)) e.g.classList.toggle('dim', !st.e.includes(id));
+    var st = STAGES[cur];
+    cards.forEach(function (c, k) {
+      if (k === cur) c.setAttribute('aria-current', 'step');
+      else c.removeAttribute('aria-current');
+    });
+    bar.style.transform = 'scaleX(' + ((cur + 1) / STAGES.length) + ')';
+    var lis = st.p.map(function (line) {
+      var li = document.createElement('li');
+      li.textContent = line;
+      return li;
+    });
+    text.replaceChildren.apply(text, lis);
+    Object.keys(stepDg.nodes).forEach(function (id) {
+      var on = st.n.indexOf(id) !== -1;
+      stepDg.nodes[id].classList.toggle('on', on);
+      stepDg.nodes[id].classList.toggle('dim', !on);
+    });
+    Object.keys(stepDg.edges).forEach(function (id) {
+      stepDg.edges[id].g.classList.toggle('dim', st.e.indexOf(id) === -1);
+    });
     run(stepDg, st.e, false);
-    const svg = document.getElementById('stepSvg'), box = svg.parentElement;
+    var svg = document.getElementById('stepSvg');
+    var box = svg.parentElement;
     if (box.scrollWidth > box.clientWidth) {
-      const xs = st.n.map((id) => NODES[id]).flatMap((n) => [n.x, n.x + n.w]);
-      const mid = (Math.min(...xs) + Math.max(...xs)) / 2 * (svg.clientWidth / svg.viewBox.baseVal.width);
+      var xs = [];
+      st.n.forEach(function (id) {
+        var nd = NODES[id];
+        xs.push(nd.x, nd.x + nd.w);
+      });
+      var mid = (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2 * (svg.clientWidth / svg.viewBox.baseVal.width);
       box.scrollTo({ left: mid - box.clientWidth / 2, behavior: reduceMotion ? 'auto' : 'smooth' });
     }
-  };
-  const playBtn = root.querySelector('[data-act=play]');
-  const stop = () => { clearInterval(timer); timer = null; playBtn.textContent = 'Play'; };
-  root.querySelector('[data-act=back]').onclick = () => { stop(); show(cur - 1); };
-  root.querySelector('[data-act=next]').onclick = () => { stop(); show(cur + 1); };
-  playBtn.onclick = () => {
-    if (timer) return stop();
+  }
+
+  root.querySelector('[data-act=back]').addEventListener('click', function () { stop(); show(cur - 1); });
+  root.querySelector('[data-act=next]').addEventListener('click', function () { stop(); show(cur + 1); });
+  playBtn.addEventListener('click', function () {
+    if (timer) { stop(); return; }
     playBtn.textContent = 'Pause';
-    timer = setInterval(() => show(cur + 1), 3000);
-  };
+    timer = setInterval(function () { show(cur + 1); }, 3000);
+  });
   show(0);
 
-  // Print-only stage blocks built from STAGES.
-  const paper = document.createElement('div');
+  // Print-only stage blocks
+  var paper = document.createElement('div');
   paper.className = 'print-only stage-print';
-  STAGES.forEach((st, i) => {
-    const item = document.createElement('div');
+  STAGES.forEach(function (st, i) {
+    var item = document.createElement('div');
     item.className = 'stage-print-item';
-    const h = document.createElement('h3');
-    h.textContent = `${i + 1}. ${st.t}`;
-    const n = document.createElement('p');
+    var h = document.createElement('h3');
+    h.textContent = (i + 1) + '. ' + st.t;
+    var n = document.createElement('p');
     n.className = 'small muted';
-    n.textContent = st.e.length ? `Arrow${st.e.length > 1 ? 's' : ''} ${st.e.join(' ')}` : 'No arrow';
-    const svg = document.createElementNS(NS, 'svg');
+    if (st.e.length === 0) n.textContent = 'No arrow';
+    else if (st.e.length === 1) n.textContent = 'Arrow ' + st.e[0];
+    else n.textContent = 'Arrows ' + st.e.join(' ');
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('class', 'dg stage-dg');
     svg.setAttribute('viewBox', document.getElementById('stepSvg').getAttribute('viewBox'));
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', `Stage ${i + 1}, ${st.t}: the parts and arrows of this stage are highlighted.`);
-    const m = draw(svg, 'p' + i);
+    svg.setAttribute('aria-label', 'Stage ' + (i + 1) + ', ' + st.t + ': active parts and arrows highlighted.');
+    var m = draw(svg, 'p' + i);
     m.dot.remove();
-    for (const [id, g] of Object.entries(m.nodes)) { g.classList.toggle('on', st.n.includes(id)); g.classList.toggle('dim', !st.n.includes(id)); }
-    for (const [id, e] of Object.entries(m.edges)) { e.g.classList.toggle('dim', !st.e.includes(id)); setCur(m, id, st.e.includes(id)); }
-    const ul = document.createElement('ul');
+    Object.keys(m.nodes).forEach(function (id) {
+      var on = st.n.indexOf(id) !== -1;
+      m.nodes[id].classList.toggle('on', on);
+      m.nodes[id].classList.toggle('dim', !on);
+    });
+    Object.keys(m.edges).forEach(function (id) {
+      var on = st.e.indexOf(id) !== -1;
+      m.edges[id].g.classList.toggle('dim', !on);
+      setCur(m, id, on);
+    });
+    var ul = document.createElement('ul');
     ul.className = 'small';
-    ul.append(...st.p.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+    st.p.forEach(function (line) {
+      var li = document.createElement('li');
+      li.textContent = line;
+      ul.append(li);
+    });
     item.append(h, n, svg, ul);
     paper.append(item);
   });
   root.append(paper);
 
-  // ---------- Interactive demo: SyncService.enqueue_due_scheduled_runs ----------
-  // Mirrors backend/app/domains/sync/service.py:enqueue_due_scheduled_runs.
-  // Constants from backend/app/core/config.py: SYNC_INTERVAL_SECONDS=900 (15 min),
-  // SYNC_OVERLAP_SECONDS=3600 (60 min), SYNC_INITIAL_BACKFILL_DAYS=90.
-  const INTERVAL_MIN = 15, OVERLAP_MIN = 60, BACKFILL_DAYS = 90, MAX_MIN = 60;
-  const pct = (v) => (v / MAX_MIN * 100) + '%';
-  document.getElementById('bandDue').style.left = pct(INTERVAL_MIN);
-  document.getElementById('markInterval').style.left = pct(INTERVAL_MIN);
+  // ---------- Interactive demo 1: Watermark & overlap window ----------
+  // Mirrors SyncService.enqueue_due_scheduled_runs and update_sync_state_success
+  // SYNC_INTERVAL_SECONDS=900 (15 min), SYNC_OVERLAP_SECONDS=3600 (60 min), SYNC_INITIAL_BACKFILL_DAYS=90.
+  var INTERVAL_MIN = 15, OVERLAP_MIN = 60, BACKFILL_DAYS = 90, MAX_MIN = 60;
+  document.getElementById('bandDue').style.left = pct(INTERVAL_MIN, MAX_MIN);
+  document.getElementById('markInterval').style.left = pct(INTERVAL_MIN, MAX_MIN);
 
-  let mode = 'first';
-  const btnFirst = document.getElementById('modeFirst');
-  const btnInc = document.getElementById('modeInc');
-  const elapsedWrap = document.getElementById('elapsedWrap');
-  const slider = document.getElementById('elapsedMinutes');
+  var winMode = 'first';
+  var btnFirst = document.getElementById('winFirst');
+  var btnInc = document.getElementById('winInc');
+  var btnFail = document.getElementById('winFail');
+  var elapsedWrap = document.getElementById('elapsedWrap');
+  var elapsedSlider = document.getElementById('elapsedMinutes');
 
-  const updateDemo = () => {
-    btnFirst.setAttribute('aria-pressed', String(mode === 'first'));
-    btnInc.setAttribute('aria-pressed', String(mode === 'inc'));
-    elapsedWrap.hidden = mode === 'first';
+  function updateWindowDemo() {
+    btnFirst.setAttribute('aria-pressed', String(winMode === 'first'));
+    btnInc.setAttribute('aria-pressed', String(winMode === 'inc'));
+    btnFail.setAttribute('aria-pressed', String(winMode === 'fail'));
+    elapsedWrap.hidden = winMode !== 'inc';
 
-    let cls, icon, head, body;
-    if (mode === 'first') {
-      cls = 'ok';
-      icon = '✓';
-      head = 'The scheduler queues an initial backfill run now';
-      body = `The project has no watermark. Window fetched: last ${BACKFILL_DAYS} days through now.`;
+    var cls = 'ok', icon = '✓', head = '', body = '';
+    if (winMode === 'first') {
+      head = 'The scheduler queues a 90-day backfill';
+      body = 'watermark_at is NULL. window_from = now - ' + BACKFILL_DAYS + ' days (SYNC_INITIAL_BACKFILL_DAYS=90). After success, watermark_at becomes window_to.';
+    } else if (winMode === 'fail') {
+      cls = 'err';
+      icon = '✕';
+      head = 'The run fails and preserves watermark_at';
+      body = 'The sync service rolls back uncommitted writes, stores redacted error_message, and leaves watermark_at unchanged for the next retry.';
     } else {
-      const elapsed = Number(slider.value);
+      var elapsed = Number(elapsedSlider.value);
       if (elapsed < INTERVAL_MIN) {
         cls = 'warn';
         icon = '…';
+        var wait = INTERVAL_MIN - elapsed;
         head = 'The scheduler skips this project';
-        body = `Last success was ${elapsed} minute${elapsed === 1 ? '' : 's'} ago. Wait ${INTERVAL_MIN - elapsed} more minute${INTERVAL_MIN - elapsed === 1 ? '' : 's'} for the ${INTERVAL_MIN}-minute interval.`;
+        body = 'last_success_at was ' + elapsed + ' min ago. Wait ' + wait + ' more min for SYNC_INTERVAL_SECONDS=900 (15 min).';
       } else {
-        const spanMin = elapsed + OVERLAP_MIN;
-        cls = 'ok';
-        icon = '✓';
-        head = 'The scheduler queues an incremental sync run now';
-        body = `Last success was ${elapsed} minutes ago. Window fetched: watermark minus ${OVERLAP_MIN} minutes through now (${spanMin} minutes total).`;
+        var totalSpan = elapsed + OVERLAP_MIN;
+        head = 'The scheduler queues an incremental run';
+        body = 'window_from = watermark_at - ' + OVERLAP_MIN + ' min (SYNC_OVERLAP_SECONDS=3600). Total window span is ' + totalSpan + ' min through now.';
       }
     }
-    document.getElementById('demoResult').className = 'result ' + cls;
-    document.getElementById('demoIcon').textContent = icon;
-    document.getElementById('demoHead').textContent = head;
-    document.getElementById('demoBody').textContent = body;
-  };
-  btnFirst.addEventListener('click', () => { mode = 'first'; updateDemo(); });
-  btnInc.addEventListener('click', () => { mode = 'inc'; updateDemo(); });
-  slider.addEventListener('input', updateDemo);
-  updateDemo();
+    document.getElementById('winResult').className = 'result ' + cls;
+    document.getElementById('winIcon').textContent = icon;
+    document.getElementById('winHead').textContent = head;
+    document.getElementById('winBody').textContent = body;
+  }
+
+  btnFirst.addEventListener('click', function () { winMode = 'first'; updateWindowDemo(); });
+  btnInc.addEventListener('click', function () { winMode = 'inc'; updateWindowDemo(); });
+  btnFail.addEventListener('click', function () { winMode = 'fail'; updateWindowDemo(); });
+  elapsedSlider.addEventListener('input', updateWindowDemo);
+  updateWindowDemo();
+
+  // ---------- Interactive demo 2: Rate-limit backoff ----------
+  // Mirrors GitLabClient._retry_delay and _request in backend/app/domains/integrations/gitlab/client.py
+  var MAX_RETRIES = 4;
+  var bkUseHeader = false;
+  var btnExp = document.getElementById('bkExp');
+  var btnHdr = document.getElementById('bkHeader');
+  var bkHeaderWrap = document.getElementById('bkHeaderWrap');
+  var bkAttemptSlider = document.getElementById('bkAttempt');
+  var bkRetryAfterSlider = document.getElementById('bkRetryAfter');
+
+  function updateBackoffDemo() {
+    btnExp.setAttribute('aria-pressed', String(!bkUseHeader));
+    btnHdr.setAttribute('aria-pressed', String(bkUseHeader));
+    bkHeaderWrap.hidden = !bkUseHeader;
+
+    var attempt = Number(bkAttemptSlider.value);
+    var retryAfter = Number(bkRetryAfterSlider.value);
+    var cls = 'warn', icon = '!', head = '', body = '';
+
+    if (attempt >= MAX_RETRIES) {
+      cls = 'err';
+      icon = '✕';
+      head = 'Attempt ' + attempt + ': retries stop and the run fails';
+      body = 'attempt reaches GITLAB_MAX_RETRIES=' + MAX_RETRIES + '. GitLabClient raises UpstreamError(code="gitlab_rate_limited") and watermark_at stays unchanged.';
+    } else {
+      var delay = calcBackoffDelay(attempt, bkUseHeader, retryAfter);
+      head = 'Attempt ' + attempt + ': wait ' + delay.toFixed(1) + ' s before retry ' + (attempt + 1);
+      if (bkUseHeader) {
+        body = 'Formula: min(Retry-After=' + retryAfter + ', 30.0) = ' + delay.toFixed(1) + ' s.';
+      } else {
+        body = 'Formula: min(0.5 * 2^' + attempt + ', 30.0) = ' + delay.toFixed(1) + ' s.';
+      }
+    }
+    document.getElementById('bkResult').className = 'result ' + cls;
+    document.getElementById('bkIcon').textContent = icon;
+    document.getElementById('bkHead').textContent = head;
+    document.getElementById('bkBody').textContent = body;
+  }
+
+  btnExp.addEventListener('click', function () { bkUseHeader = false; updateBackoffDemo(); });
+  btnHdr.addEventListener('click', function () { bkUseHeader = true; updateBackoffDemo(); });
+  bkAttemptSlider.addEventListener('input', updateBackoffDemo);
+  bkRetryAfterSlider.addEventListener('input', updateBackoffDemo);
+  updateBackoffDemo();
 })();
 </script>
 <script>
+// ---------- Sequence diagrams: draw Mermaid sequenceDiagram text of each .seq-src ----------
+var SEQ = { COL: 150, TOP: 16, BOX_H: 44, LINE: 16, MAX_BUTTONS: 4 };
+var SEQ_TEXT = {
+  pick: 'Scenario',
+  source: 'Show the Mermaid source',
+  hint: 'Swipe sideways to see all of it.',
+  stop: 'Stop when',
+  when: 'If',
+  otherwise: 'Otherwise',
+  aria: function (title, steps, parts) {
+    return title + '. Sequence diagram with ' + steps + ' numbered steps between ' + parts + '.';
+  }
+};
+var seqCanvas = document.createElement('canvas').getContext('2d');
+var seqFont = getComputedStyle(document.body).fontFamily;
+
+function seqEsc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function seqWidth(t, size, bold) {
+  seqCanvas.font = (bold ? '700 ' : '') + size + 'px ' + seqFont;
+  return seqCanvas.measureText(t).width;
+}
+
+function seqWrap(t, max, size, bold) {
+  var lines = [];
+  var cur = '';
+  t.split(' ').forEach(function (w) {
+    var next = cur ? cur + ' ' + w : w;
+    if (cur && seqWidth(next, size, bold) > max) {
+      lines.push(cur);
+      cur = w;
+    } else {
+      cur = next;
+    }
+  });
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function seqParse(src) {
+  var g = { parts: [], idx: {}, items: [], auto: false };
+  src.split('\n').forEach(function (raw) {
+    var l = raw.trim();
+    var m;
+    if (!l || l === 'sequenceDiagram') return;
+    if (l === 'autonumber') { g.auto = true; return; }
+    if ((m = l.match(/^(actor|participant)\s+(\S+)(?:\s+as\s+(.+))?$/))) {
+      g.idx[m[2]] = g.parts.length;
+      g.parts.push({ id: m[2], label: m[3] || m[2], actor: m[1] === 'actor' });
+      return;
+    }
+    if ((m = l.match(/^Note over\s+([^:]+):\s*(.*)$/))) {
+      g.items.push({ t: 'note', ps: m[1].split(',').map(function (s) { return s.trim(); }), text: m[2] });
+      return;
+    }
+    if ((m = l.match(/^(break|alt|else|opt)\b\s*(.*)$/))) {
+      g.items.push({ t: m[1], text: m[2] });
+      return;
+    }
+    if (l === 'end') { g.items.push({ t: 'end' }); return; }
+    if ((m = l.match(/^(\w+)\s*(-->>|->>|--\)|-\))\s*(\w+)\s*:\s*(.*)$/))) {
+      g.items.push({ t: 'msg', from: m[1], to: m[3], kind: m[2], text: m[4] });
+      return;
+    }
+    console.warn('Sequence diagram: line not understood:', l);
+  });
+  return g;
+}
+
+function seqText(x, y, lines, cls, anchor) {
+  return lines.map(function (ln, i) {
+    var anchorAttr = anchor ? ' text-anchor="' + anchor + '"' : '';
+    return '<text class="' + cls + '" x="' + x + '" y="' + (y + i * SEQ.LINE) + '"' + anchorAttr + '>' + seqEsc(ln) + '</text>';
+  }).join('');
+}
+
+function seqKind(arrow) {
+  if (arrow === '-->>') return ' reply';
+  if (arrow === '-)' || arrow === '--)') return ' async';
+  return '';
+}
+
+function seqHead(x, y, dir, cls) {
+  if (cls === ' async') {
+    return '<path class="m-head async" d="M' + (x - dir * 8) + ' ' + (y - 5) + ' L' + x + ' ' + y + ' L' + (x - dir * 8) + ' ' + (y + 5) + '"/>';
+  }
+  return '<path class="m-head' + cls + '" d="M' + (x - dir * 9) + ' ' + (y - 5) + ' L' + x + ' ' + y + ' L' + (x - dir * 9) + ' ' + (y + 5) + ' Z"/>';
+}
+
+function seqBadge(x, y, k) {
+  return '<g class="num"><circle cx="' + x + '" cy="' + y + '" r="9"/><text x="' + x + '" y="' + (y + 3.5) + '" text-anchor="middle">' + k + '</text></g>';
+}
+
+function seqFrameHead(f, y0, tab, cond) {
+  var tw = seqWidth(tab, 11, true) + 16;
+  var cl = seqWrap(cond, f.r - f.l - tw - 24, 12, true);
+  f.last = y0 + Math.max(22, cl.length * SEQ.LINE + 8) + 14;
+  return '<path class="tab" d="M' + f.l + ' ' + (y0 + 6) + ' a6 6 0 0 1 6 -6 h' + (tw - 6) + ' v16 l-6 6 h' + (-tw) + ' z"/>' +
+    '<text class="tabt" x="' + (f.l + 8) + '" y="' + (y0 + 15) + '">' + seqEsc(tab) + '</text>' +
+    seqText(f.l + tw + 10, y0 + 15, cl, 'cond');
+}
+
+function seqRender(src, title) {
+  var g = seqParse(src);
+  var X = function (id) { return 90 + g.idx[id] * SEQ.COL; };
+  var W = 90 * 2 + (g.parts.length - 1) * SEQ.COL + 60;
+  var back = [], mid = [], front = [], stack = [];
+  var y = SEQ.TOP + SEQ.BOX_H + 20, num = 0;
+  g.items.forEach(function (it) {
+    if (it.t === 'msg') {
+      num++;
+      var x1 = X(it.from), x2 = X(it.to), self = it.from === it.to, cls = seqKind(it.kind);
+      var span = self ? 230 : Math.abs(x2 - x1) - 34;
+      var lines = seqWrap(it.text, Math.max(span, 170), 12);
+      front.push(seqText(self ? x1 + 22 : (x1 + x2) / 2, y + 12, lines, 'm-text', self ? 'start' : 'middle'));
+      y += lines.length * SEQ.LINE + 6;
+      if (self) {
+        mid.push('<path class="m-line' + cls + '" d="M' + x1 + ' ' + y + ' h28 v18 h-24"/>', seqHead(x1 + 2, y + 18, -1, cls));
+        if (g.auto) front.push(seqBadge(x1 - 14, y, num));
+        y += 32;
+      } else {
+        var dir = x2 > x1 ? 1 : -1;
+        var end = x2 - dir * 2;
+        var gap = cls === ' async' ? 0 : 7;
+        mid.push('<line class="m-line' + cls + '" x1="' + x1 + '" y1="' + y + '" x2="' + (end - dir * gap) + '" y2="' + y + '"/>', seqHead(end, y, dir, cls));
+        if (g.auto) front.push(seqBadge(x1 + dir * 14, y, num));
+        y += 18;
+      }
+    } else if (it.t === 'note') {
+      var xs = it.ps.map(X);
+      var a = Math.min.apply(null, xs) - 60;
+      var b = Math.max.apply(null, xs) + 60;
+      var nl = seqWrap(it.text, b - a - 20, 12);
+      var h = nl.length * SEQ.LINE + 12;
+      front.push('<g class="note"><rect x="' + a + '" y="' + y + '" width="' + (b - a) + '" height="' + h + '" rx="4"/>' + seqText((a + b) / 2, y + 18, nl, '', 'middle') + '</g>');
+      y += h + 14;
+    } else if (it.t === 'break' || it.t === 'alt' || it.t === 'opt') {
+      var depth = stack.length, isBreak = it.t === 'break';
+      var f = { kind: isBreak ? 'break' : 'alt', y: y, l: 12 + depth * 8, r: W - 12 - depth * 8, parts: [] };
+      f.parts.push(seqFrameHead(f, y, isBreak ? SEQ_TEXT.stop : SEQ_TEXT.when, it.text));
+      y = f.last;
+      stack.push(f);
+    } else if (it.t === 'else') {
+      var curF = stack[stack.length - 1];
+      y += 4;
+      curF.parts.push('<line class="else-line" x1="' + curF.l + '" y1="' + y + '" x2="' + curF.r + '" y2="' + y + '"/>', seqFrameHead(curF, y, SEQ_TEXT.otherwise, it.text));
+      y = curF.last;
+    } else if (it.t === 'end') {
+      var doneF = stack.pop();
+      y += 2;
+      back.push('<g class="frame ' + doneF.kind + '"><rect class="box" x="' + doneF.l + '" y="' + doneF.y + '" width="' + (doneF.r - doneF.l) + '" height="' + (y - doneF.y) + '" rx="6"/>' + doneF.parts.join('') + '</g>');
+      y += 14;
+    }
+  });
+  var bottom = y + 6, H = bottom + SEQ.BOX_H + SEQ.TOP;
+  var heads = g.parts.map(function (p) {
+    var x = X(p.id);
+    var lines = seqWrap(p.label, SEQ.COL - 24, 12, true);
+    var bw = SEQ.COL - 14;
+    var box = function (yy) {
+      var actorCls = p.actor ? ' actor' : '';
+      var rx = p.actor ? 22 : 6;
+      return '<rect class="pbox' + actorCls + '" x="' + (x - bw / 2) + '" y="' + yy + '" width="' + bw + '" height="' + SEQ.BOX_H + '" rx="' + rx + '"/>' +
+        seqText(x, yy + SEQ.BOX_H / 2 + 4 - (lines.length - 1) * SEQ.LINE / 2, lines, 'plabel', 'middle');
+    };
+    return '<line class="life" x1="' + x + '" y1="' + (SEQ.TOP + SEQ.BOX_H) + '" x2="' + x + '" y2="' + bottom + '"/>' + box(SEQ.TOP) + box(bottom);
+  }).join('');
+  var aria = SEQ_TEXT.aria(title, num, g.parts.map(function (p) { return p.label; }).join(', '));
+  return '<svg class="sq" viewBox="0 0 ' + W + ' ' + H + '" style="width:' + W + 'px;max-width:none" role="img" aria-label="' + seqEsc(aria) + '">' +
+    back.join('') + heads + mid.join('') + front.join('') + '</svg>';
+}
+
+(function () {
+  var srcs = Array.prototype.slice.call(document.querySelectorAll('.seq-src'));
+  var picker = document.getElementById('seqPicker');
+  var figs = document.getElementById('seqFigs');
+  if (!srcs.length || !picker || !figs) return;
+  var figEls = srcs.map(function (s, i) {
+    var fig = document.createElement('figure');
+    fig.className = 'seq-fig card';
+    fig.id = 'seq-' + (i + 1);
+    fig.innerHTML = '<h3>' + seqEsc(s.dataset.title) + '</h3><div class="scroll">' + seqRender(s.textContent, s.dataset.title) + '</div>' +
+      '<p class="scroll-hint">' + seqEsc(SEQ_TEXT.hint) + '</p>' +
+      '<details class="src no-print"><summary>' + seqEsc(SEQ_TEXT.source) + '</summary><pre><code>' +
+      seqEsc(s.textContent.replace(/^\n+|\s+$/g, '')) + '</code></pre></details>';
+    figs.append(fig);
+    return fig;
+  });
+  var sync = function () {};
+  if (srcs.length > SEQ.MAX_BUTTONS) {
+    picker.innerHTML = '<label class="field seq-pick"><span>' + seqEsc(SEQ_TEXT.pick) + '</span><select></select></label>';
+    var sel = picker.querySelector('select'), groups = {};
+    srcs.forEach(function (s, i) {
+      var parent = sel;
+      if (s.dataset.group) {
+        parent = groups[s.dataset.group];
+        if (!parent) {
+          parent = document.createElement('optgroup');
+          parent.label = s.dataset.group;
+          groups[s.dataset.group] = parent;
+          sel.append(parent);
+        }
+      }
+      parent.append(new Option(s.dataset.title, String(i)));
+    });
+    sel.addEventListener('change', function () { show(Number(sel.value)); });
+    sync = function (k) { sel.value = String(k); };
+  } else if (srcs.length > 1) {
+    picker.innerHTML = '<fieldset class="field seq-pick"><legend>' + seqEsc(SEQ_TEXT.pick) + '</legend></fieldset>';
+    var set = picker.querySelector('fieldset');
+    var btns = srcs.map(function (s, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = s.dataset.title;
+      b.addEventListener('click', function () { show(i); });
+      set.append(b);
+      return b;
+    });
+    sync = function (k) {
+      btns.forEach(function (b, i) { b.setAttribute('aria-pressed', String(i === k)); });
+    };
+  }
+  function show(k) {
+    figEls.forEach(function (f, i) { f.hidden = i !== k; });
+    sync(k);
+  }
+  show(0);
+})();
+</script>
+<script>
+// ---------- Page shell: theme, text size, TOC, progress bar, PDF dialog ----------
 (function () {
   var d = document.documentElement;
-  var save = function (k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+  var save = function (k, v) {
+    try {
+      if (v == null) localStorage.removeItem(k);
+      else localStorage.setItem(k, v);
+    } catch (e) {}
+  };
 
   var themeBtns = document.querySelectorAll('[data-theme-btn]');
   var showTheme = function () {
-    var cur = d.getAttribute('data-theme') || 'auto';
+    var cur = d.dataset.theme || 'auto';
     themeBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeBtn === cur)); });
   };
   themeBtns.forEach(function (b) {
     b.addEventListener('click', function () {
       var t = b.dataset.themeBtn;
-      if (t === 'auto') d.removeAttribute('data-theme'); else d.setAttribute('data-theme', t);
+      if (t === 'auto') delete d.dataset.theme;
+      else d.dataset.theme = t;
       save('doc-theme', t === 'auto' ? null : t);
       showTheme();
     });
@@ -947,32 +1598,39 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
   document.querySelectorAll('.toc').forEach(function (list) {
     sections.forEach(function (s, i) {
       var li = document.createElement('li'), a = document.createElement('a');
-      a.href = '#' + s.id; a.textContent = titles[i];
-      li.append(a); list.append(li); links.push(a);
+      a.href = '#' + s.id;
+      a.textContent = titles[i];
+      li.append(a);
+      list.append(li);
+      links.push(a);
     });
   });
 
   sections.forEach(function (s, i) {
     var a = document.createElement('a');
-    a.className = 'h-anchor'; a.href = '#' + s.id; a.textContent = '#';
+    a.className = 'h-anchor';
+    a.href = '#' + s.id;
+    a.textContent = '#';
     a.setAttribute('aria-label', 'Copy the link to ' + titles[i]);
     a.addEventListener('click', function () {
       if (!navigator.clipboard) return;
       navigator.clipboard.writeText(location.href.split('#')[0] + '#' + s.id).then(function () {
-        a.textContent = 'Link copied'; a.classList.add('is-copied');
+        a.textContent = 'Link copied';
+        a.classList.add('is-copied');
         setTimeout(function () { a.textContent = '#'; a.classList.remove('is-copied'); }, 1500);
       }, function () {});
     });
     s.querySelector('h2').append(a);
   });
 
+  var pad2 = function (n) { return String(n).padStart(2, '0'); };
   var meta = document.createElement('p');
   meta.className = 'print-only print-meta';
   document.querySelector('main').prepend(meta);
   window.addEventListener('beforeprint', function () {
-    var t = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
-    meta.textContent = 'Exported on ' + t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()) +
-      (/^https?:/.test(location.protocol) ? ' from ' + location.href.split('#')[0] : '') + '.';
+    var t = new Date();
+    var origin = /^https?:/.test(location.protocol) ? ' from ' + location.href.split('#')[0] : '';
+    meta.textContent = 'Exported on ' + t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()) + origin + '.';
   });
   if (!sections.length) { navBtn.hidden = true; side.hidden = true; }
 
@@ -989,13 +1647,15 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
   var anyOpen = function () { return pops.some(function (p) { return !p[1].hidden; }); };
   pops.forEach(function (p) { p[0].addEventListener('click', function () { setOpen(p[0], p[1], p[1].hidden); }); });
   navPop.addEventListener('click', function (e) { if (e.target.closest('a')) setOpen(navBtn, navPop, false); });
+
   var pdfDlg = document.querySelector('.pdf-dialog'), pdfSkip = pdfDlg.querySelector('.pdf-skip');
   var printNow = function () { setTimeout(function () { window.print(); }, 50); };
   bar.querySelector('.pdf-btn').addEventListener('click', function () {
     pops.forEach(function (p) { setOpen(p[0], p[1], false); });
     var skip = false;
     try { skip = localStorage.getItem('doc-pdf-help') === 'off'; } catch (e) {}
-    if (skip || !pdfDlg.showModal) printNow(); else pdfDlg.showModal();
+    if (skip || !pdfDlg.showModal) printNow();
+    else pdfDlg.showModal();
   });
   pdfDlg.addEventListener('click', function (e) {
     var b = e.target.closest('button');
@@ -1039,7 +1699,9 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
       if (r.top < box.top || r.bottom > box.bottom) side.scrollTop += r.top - box.top - box.height / 2;
     }
   };
-  window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(update); }
+  }, { passive: true });
   window.addEventListener('resize', update);
   update();
 })();

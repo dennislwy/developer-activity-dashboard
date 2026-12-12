@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   Bar,
   BarChart,
@@ -11,6 +11,8 @@ import {
 } from "recharts";
 import { useTheme } from "@/context/ThemeContext";
 import { cn, formatNumber, wrapAxisLabel } from "@/lib/utils";
+import { InteractiveChartLegend } from "@/components/charts/InteractiveChartLegend";
+import { useChartSeriesVisibility } from "@/hooks/useChartSeriesVisibility";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
@@ -193,8 +195,6 @@ function StackedTooltip({ active, payload, series, hoveredSeriesId }: CustomTool
  * @param props - Chart heading, category rows, series definitions, loading state, and click handler.
  * @returns Styled card containing a responsive stacked bar chart and legend.
  */
-const COLLAPSED_LEGEND_LIMIT = 10;
-
 export function StackedCategoryChart({
   title,
   subtitle,
@@ -205,8 +205,6 @@ export function StackedCategoryChart({
   onCategoryClick,
 }: StackedCategoryChartProps) {
   const { isDark } = useTheme();
-  const [hoveredSeriesId, setHoveredSeriesId] = useState<string | null>(null);
-  const [legendExpanded, setLegendExpanded] = useState(false);
   const nonEmptyRows = useMemo(() => rows.filter((row) => row.totalLines > 0), [rows]);
   const activeSeries = useMemo(
     () =>
@@ -215,6 +213,15 @@ export function StackedCategoryChart({
       ),
     [nonEmptyRows, series],
   );
+  const {
+    hoveredSeriesId,
+    setHoveredSeriesId,
+    hiddenSeriesIds,
+    visibleSeries,
+    hiddenCount,
+    toggleSeries,
+    showAllSeries,
+  } = useChartSeriesVisibility(activeSeries);
   const legendSeries = useMemo(() => {
     const totals = new Map<string, number>();
     for (const s of activeSeries) {
@@ -226,16 +233,11 @@ export function StackedCategoryChart({
     }
     return [...activeSeries].sort((a, b) => (totals.get(b.id) ?? 0) - (totals.get(a.id) ?? 0));
   }, [activeSeries, nonEmptyRows]);
-  const canCollapseLegend = legendSeries.length > COLLAPSED_LEGEND_LIMIT;
-  const visibleLegendSeries =
-    canCollapseLegend && !legendExpanded
-      ? legendSeries.slice(0, COLLAPSED_LEGEND_LIMIT)
-      : legendSeries;
-  const hiddenLegendCount = legendSeries.length - visibleLegendSeries.length;
 
   const chartData: ChartDatum[] = useMemo(
     () =>
       nonEmptyRows.map((row) => {
+        let visibleTotalLines = 0;
         const datum: ChartDatum = {
           id: row.id,
           label: row.label,
@@ -243,12 +245,17 @@ export function StackedCategoryChart({
           __zeroTop: 0,
           __segments: row.segments,
         };
-        for (const s of activeSeries) {
-          datum[s.id] = row.segments[s.id]?.totalLines ?? 0;
+        for (const s of visibleSeries) {
+          const lines = row.segments[s.id]?.totalLines ?? 0;
+          datum[s.id] = lines;
+          visibleTotalLines += lines;
+        }
+        if (hiddenCount > 0) {
+          datum.totalLines = visibleTotalLines;
         }
         return datum;
       }),
-    [nonEmptyRows, activeSeries],
+    [nonEmptyRows, visibleSeries, hiddenCount],
   );
 
   const maxLineCount = chartData.reduce(
@@ -333,10 +340,10 @@ export function StackedCategoryChart({
                       fillOpacity: isDark ? 0.35 : 0.45,
                     }}
                     content={
-                      <StackedTooltip series={activeSeries} hoveredSeriesId={hoveredSeriesId} />
+                      <StackedTooltip series={visibleSeries} hoveredSeriesId={hoveredSeriesId} />
                     }
                   />
-                  {activeSeries.map((s) => (
+                  {visibleSeries.map((s) => (
                     <Bar
                       key={s.id}
                       dataKey={s.id}
@@ -385,44 +392,15 @@ export function StackedCategoryChart({
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-[#f0f1f8] pt-3">
-            {visibleLegendSeries.map((s) => {
-              const isTargeted = hoveredSeriesId === s.id;
-              const isDimmed = hoveredSeriesId !== null && !isTargeted;
-              return (
-                <div
-                  key={s.id}
-                  onMouseEnter={() => setHoveredSeriesId(s.id)}
-                  onMouseLeave={() =>
-                    setHoveredSeriesId((prev) => (prev === s.id ? null : prev))
-                  }
-                  className={cn(
-                    "flex cursor-default items-center gap-1.5 rounded-full px-2 py-0.5 text-xs transition-all",
-                    isTargeted ? "bg-[#f2f3ff] text-[#4d15c9]" : "text-[#5e5f6a]",
-                    isDimmed && "opacity-45",
-                  )}
-                >
-                  <span
-                    className="h-2.5 w-2.5 rounded-full"
-                    style={{ backgroundColor: s.color }}
-                    aria-hidden="true"
-                  />
-                  <span className={cn("font-medium", isTargeted ? "text-[#4d15c9]" : "text-[#191c21]")}>
-                    {s.name}
-                  </span>
-                </div>
-              );
-            })}
-            {canCollapseLegend && (
-              <button
-                type="button"
-                onClick={() => setLegendExpanded((prev) => !prev)}
-                className="rounded-full border border-[#d6d7e4] px-2.5 py-0.5 text-xs font-semibold text-[#4d15c9] transition-colors hover:bg-[#f2f3ff]"
-              >
-                {legendExpanded ? "Show less" : `+${hiddenLegendCount} more`}
-              </button>
-            )}
-          </div>
+          <InteractiveChartLegend
+            legendSeries={legendSeries}
+            hiddenSeriesIds={hiddenSeriesIds}
+            hoveredSeriesId={hoveredSeriesId}
+            hiddenActiveCount={hiddenCount}
+            onHoverSeries={setHoveredSeriesId}
+            onToggleSeries={toggleSeries}
+            onShowAllSeries={showAllSeries}
+          />
         </>
       )}
     </section>

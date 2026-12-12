@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   Bar,
   BarChart,
@@ -12,6 +12,8 @@ import {
 import { useTheme } from "@/context/ThemeContext";
 import { cn, formatNumber } from "@/lib/utils";
 import type { DailySeriesItem } from "@/types/api";
+import { InteractiveChartLegend } from "@/components/charts/InteractiveChartLegend";
+import { useChartSeriesVisibility } from "@/hooks/useChartSeriesVisibility";
 import type { StackedSeriesMeta } from "@/components/charts/StackedCategoryChart";
 import type { ActivityBucket } from "@/components/charts/timeBuckets";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -160,8 +162,6 @@ function BucketTooltip({
  * @param props - Card copy, normalized buckets, series metadata, and optional formatting flags.
  * @returns Styled card containing a Recharts stacked bar chart and interactive legend.
  */
-const COLLAPSED_LEGEND_LIMIT = 10;
-
 export function BucketedActivityChart({
   title,
   subtitle,
@@ -175,8 +175,6 @@ export function BucketedActivityChart({
   minScrollWidth,
 }: BucketedActivityChartProps) {
   const { isDark } = useTheme();
-  const [hoveredSeriesId, setHoveredSeriesId] = useState<string | null>(null);
-  const [legendExpanded, setLegendExpanded] = useState(false);
   const hasAnyActivity = useMemo(() => buckets.some((bucket) => bucket.totalLines > 0), [buckets]);
 
   const activeSeries = useMemo(
@@ -186,6 +184,15 @@ export function BucketedActivityChart({
       ),
     [buckets, series],
   );
+  const {
+    hoveredSeriesId,
+    setHoveredSeriesId,
+    hiddenSeriesIds,
+    visibleSeries,
+    hiddenCount,
+    toggleSeries,
+    showAllSeries,
+  } = useChartSeriesVisibility(activeSeries);
   const legendSeries = useMemo(() => {
     const totals = new Map<string, number>();
     for (const bucket of buckets) {
@@ -195,12 +202,6 @@ export function BucketedActivityChart({
     }
     return [...activeSeries].sort((a, b) => (totals.get(b.id) ?? 0) - (totals.get(a.id) ?? 0));
   }, [activeSeries, buckets]);
-  const canCollapseLegend = legendSeries.length > COLLAPSED_LEGEND_LIMIT;
-  const visibleLegendSeries =
-    canCollapseLegend && !legendExpanded
-      ? legendSeries.slice(0, COLLAPSED_LEGEND_LIMIT)
-      : legendSeries;
-  const hiddenLegendCount = legendSeries.length - visibleLegendSeries.length;
 
   const chartData = useMemo<BucketChartDatum[]>(() => {
     return buckets.map((bucket) => {
@@ -208,6 +209,8 @@ export function BucketedActivityChart({
       for (const item of bucket.series) {
         byId[item.id] = item;
       }
+      let visibleTotalLines = 0;
+      let visibleCommits = 0;
       const datum: BucketChartDatum = {
         key: bucket.key,
         axisLabel: bucket.axisLabel,
@@ -217,12 +220,20 @@ export function BucketedActivityChart({
         __zeroTop: 0,
         __byId: byId,
       };
-      for (const meta of activeSeries) {
-        datum[meta.id] = byId[meta.id]?.total_lines ?? 0;
+      for (const meta of visibleSeries) {
+        const item = byId[meta.id];
+        const lines = item?.total_lines ?? 0;
+        datum[meta.id] = lines;
+        visibleTotalLines += lines;
+        visibleCommits += item?.commits ?? 0;
+      }
+      if (hiddenCount > 0) {
+        datum.totalLines = visibleTotalLines;
+        datum.commits = visibleCommits;
       }
       return datum;
     });
-  }, [buckets, activeSeries]);
+  }, [buckets, visibleSeries, hiddenCount]);
 
   const needsScroll = Boolean(minScrollWidth && buckets.length > 12);
 
@@ -293,13 +304,13 @@ export function BucketedActivityChart({
                     }}
                     content={
                       <BucketTooltip
-                        series={activeSeries}
+                        series={visibleSeries}
                         hoveredSeriesId={hoveredSeriesId}
                         emptyBucketMessage={emptyBucketMessage}
                       />
                     }
                   />
-                  {activeSeries.map((meta) => (
+                  {visibleSeries.map((meta) => (
                     <Bar
                       key={meta.id}
                       dataKey={meta.id}
@@ -345,46 +356,15 @@ export function BucketedActivityChart({
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-[#f0f1f8] pt-3">
-            {visibleLegendSeries.map((meta) => {
-              const isTargeted = hoveredSeriesId === meta.id;
-              const isDimmed = hoveredSeriesId !== null && !isTargeted;
-              return (
-                <div
-                  key={meta.id}
-                  onMouseEnter={() => setHoveredSeriesId(meta.id)}
-                  onMouseLeave={() =>
-                    setHoveredSeriesId((prev) => (prev === meta.id ? null : prev))
-                  }
-                  className={cn(
-                    "flex cursor-default items-center gap-1.5 rounded-full px-2 py-0.5 text-xs transition-all",
-                    isTargeted ? "bg-[#f2f3ff] text-[#4d15c9]" : "text-[#5e5f6a]",
-                    isDimmed && "opacity-45",
-                  )}
-                >
-                  <span
-                    className="h-2.5 w-2.5 rounded-full"
-                    style={{ backgroundColor: meta.color }}
-                    aria-hidden="true"
-                  />
-                  <span
-                    className={cn("font-medium", isTargeted ? "text-[#4d15c9]" : "text-[#191c21]")}
-                  >
-                    {meta.name}
-                  </span>
-                </div>
-              );
-            })}
-            {canCollapseLegend && (
-              <button
-                type="button"
-                onClick={() => setLegendExpanded((prev) => !prev)}
-                className="rounded-full border border-[#d6d7e4] px-2.5 py-0.5 text-xs font-semibold text-[#4d15c9] transition-colors hover:bg-[#f2f3ff]"
-              >
-                {legendExpanded ? "Show less" : `+${hiddenLegendCount} more`}
-              </button>
-            )}
-          </div>
+          <InteractiveChartLegend
+            legendSeries={legendSeries}
+            hiddenSeriesIds={hiddenSeriesIds}
+            hoveredSeriesId={hoveredSeriesId}
+            hiddenActiveCount={hiddenCount}
+            onHoverSeries={setHoveredSeriesId}
+            onToggleSeries={toggleSeries}
+            onShowAllSeries={showAllSeries}
+          />
         </>
       )}
     </section>

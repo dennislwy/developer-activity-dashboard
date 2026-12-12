@@ -52,13 +52,14 @@ Developer Activity Dashboard menyedut sejarah komit dan statistik perubahan bari
 
 ### Analitik & Wawasan
 - **KPI eksekutif & trend bertindih** — Pantau jumlah baris berubah, ditambah, dipadam, dan komit merentasi paparan Dashboard, Kumpulan, Projek, dan Pembangun.
-- **Paparan fleksibel** — Tukar antara paparan **By developer** dan **By repository**, dengan penggabungan automatik **Daily → Monthly** bagi julat melebihi 2 bulan.
+- **Paparan fleksibel & carta interaktif** — Tukar antara paparan **By developer** dan **By repository**, klik item legenda untuk togol paparan siri secara langsung, serta gabungkan **Daily → Monthly** secara automatik melebihi 2 bulan.
 - **Keterlihatan corak kerja** — Kenal pasti corak pengekodan melalui carta **Weekday** dan **Hour** tempatan yang dilaraskan mengikut zon waktu pelayar setiap pengguna.
 - **Penapisan global pantas** — Tapis setiap halaman menggunakan 11 pratetap kalendar serta penapis berbilang pilihan Pembangun dan Projek yang kekal.
 
 ### Penyegerakan & Organisasi GitLab
 - **Hierarki kumpulan automatik** — Jejak kumpulan dan subkumpulan bersarang GitLab secara pukal, dengan kemas kini laluan automatik apabila repositori berpindah.
 - **Pekerja latar belakang berdaya tahan** — Pengambilan berbilang cabang, cubaan semula berundur bagi had kadar, isi semula atas permintaan, dan penyembunyian rahsia log tersedia terus.
+- **Lata pengecualian fail pintar** — Kecualikan fail migrasi, fail kunci, spesifikasi OpenAPI, kod terjana, dan folder binaan melalui peraturan Global → Kumpulan → Projek (`inherit`, `extend`, `override`) dengan pengiraan semula setempat serta-merta.
 - **Peneroka komit & eksport CSV** — Cari, susun, dan periksa metadata komit (cabang, statistik baris, pautan terus GitLab) serta eksport CSV selamat formula.
 - **Suapan Sync & Activity masa nyata** — Pantau kesihatan penyegerakan repositori dan terus buka komit terkini dari bar atas.
 

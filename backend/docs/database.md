@@ -1,5 +1,7 @@
 # Backend Database Schema Reference
 
+> Last Updated: 2026-12-12 16:07:00
+
 Portable relational schema shared by **SQLite (`aiosqlite`)** and **PostgreSQL (`asyncpg`)** through SQLAlchemy 2.0 ORM models and Alembic migrations (`backend/alembic/versions/0001_initial_schema.py` through `0006_group_file_exclusions.py`).
 
 ## Conventions & Portability
@@ -304,6 +306,7 @@ Database-backed job queue and audit log for scheduled, manual, and backfill repo
 | Parent Table | Child Table | `ON DELETE` Rule | Effect |
 | --- | --- | --- | --- |
 | `integration_connections` | `projects` | `RESTRICT` | Prevents deleting a connection while tracked projects reference it (`409 connection_in_use`). |
+| `integration_connections` | `gitlab_groups` | `CASCADE` | Deleting a connection removes all cached GitLab groups under that connection. |
 | `projects` | `commits` | `CASCADE` | Deleting a project removes all of its ingested commits. |
 | `projects` | `project_sync_state` | `CASCADE` | Deleting a project removes its sync watermark row. |
 | `projects` | `sync_runs` | `CASCADE` | Deleting a project removes its sync run history. |

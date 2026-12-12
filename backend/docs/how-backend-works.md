@@ -1,5 +1,7 @@
 # How the Backend Works
 
+> Last Updated: 2026-12-12 15:35:35
+
 This document explains the architecture, request flow, security model, dual-database persistence layer, and reporting engine of the Developer Activity Dashboard backend.
 
 For detailed REST routes see [endpoints.md](endpoints.md). For background GitLab ingestion see [how-sync-worker-works.md](how-sync-worker-works.md).
@@ -44,7 +46,7 @@ Each layer has one clear responsibility:
 | `app/core/` | Typed settings (`config.py`), password hashing/JWT/Fernet cipher (`security.py`), auth guards (`auth.py`), structured errors (`exceptions.py`), and secret-redacting logging (`logging.py`) |
 | `app/db/` | Declarative base, portable types & upsert helper (`base.py`), engine/session factories (`session.py`), ORM model registry (`models.py`), and idempotent dev seed (`seed.py`) |
 | `app/domains/` | Feature modules (`auth`, `integrations`, `developers`, `projects`, `commits`, `analytics`, `sync`), each encapsulating its own ORM models, Pydantic schemas, repositories, and services |
-| `alembic/` | Async Alembic environment (`env.py`) and portable schema migrations (`versions/0001_initial_schema.py`) |
+| `alembic/` | Async Alembic environment (`env.py`) and portable schema migrations (`versions/0001_initial_schema.py` through `0006_group_file_exclusions.py`) |
 
 API request/response Pydantic schemas stay strictly separated from SQLAlchemy ORM models. Route handlers stay thin and delegate business rules to domain services.
 
@@ -81,6 +83,7 @@ API request/response Pydantic schemas stay strictly separated from SQLAlchemy OR
 
 - Passwords use **Argon2id** via `pwdlib`.
 - Sessions use signed **HS256 JWT** access tokens (`pyjwt`) carrying `sub` (user UUID), `role` (`admin` or `viewer`), `iat`, and `exp`.
+- In `APP_ENV=production`, `create_app`, `create_access_token`, and `decode_access_token` enforce a non-placeholder `JWT_SECRET_KEY` with at least 32 characters (`DEFAULT_JWT_SECRET_KEY` is rejected).
 - Standard login tokens expire after `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` (default: 480 minutes / 8 hours); `remember_me=true` extends token lifetime to 7 days.
 - All auth logic is isolated behind `app/core/auth.py` and `app/domains/auth/` so local login can later be swapped for an external SSO/OIDC provider without modifying reporting or sync domains.
 
@@ -112,7 +115,7 @@ Both **SQLite (`sqlite+aiosqlite://...`)** and **PostgreSQL (`postgresql+asyncpg
 
 ## 6. Data Model and Delete Rules
 
-The schema contains 9 tables registered in `app/db/models.py`:
+The schema contains 12 tables registered in `app/db/models.py` (see [database.md](database.md) for full column and index details):
 
 ```mermaid
 erDiagram
@@ -121,6 +124,12 @@ erDiagram
         text email UK
         text username UK
         text role
+        timestamptz last_login_at
+    }
+    file_exclusion_config {
+        text id PK
+        text patterns_json
+        bool exclude_gitlab_generated
     }
     integration_connections {
         uuid id PK
@@ -129,12 +138,21 @@ erDiagram
         text encrypted_credential
         text status
     }
+    gitlab_groups {
+        uuid id PK
+        uuid connection_id FK
+        bigint gitlab_group_id
+        text full_path
+        text file_exclusion_mode
+    }
     projects {
         uuid id PK
         uuid connection_id FK
+        bigint gitlab_group_id
         bigint gitlab_project_id
         text name
         text repository_path
+        text file_exclusion_mode
         text color
     }
     developers {
@@ -158,11 +176,22 @@ erDiagram
         date report_date
         bigint additions
         bigint deletions
+        bigint raw_additions
+        bigint raw_deletions
+        bool files_indexed
     }
     commit_branches {
         uuid commit_id PK,FK
         text branch_name PK
         timestamptz observed_at
+    }
+    commit_files {
+        uuid commit_id PK,FK
+        text file_path PK
+        bigint additions
+        bigint deletions
+        bool is_generated
+        bool is_excluded
     }
     project_sync_state {
         uuid project_id PK,FK
@@ -177,12 +206,14 @@ erDiagram
     }
 
     integration_connections ||--o{ projects : "RESTRICT delete"
+    integration_connections ||--o{ gitlab_groups : "CASCADE delete"
     projects ||--o{ commits : "CASCADE delete"
     projects ||--|| project_sync_state : "CASCADE delete"
     projects ||--o{ sync_runs : "CASCADE delete"
     developers ||--o{ developer_identities : "CASCADE delete"
     developers |o--o{ commits : "SET NULL on delete"
     commits ||--o{ commit_branches : "CASCADE delete"
+    commits ||--o{ commit_files : "CASCADE delete"
 ```
 
 ### Deletion Safety Rules
@@ -207,8 +238,9 @@ All reporting endpoints (`/analytics/summary`, `/analytics/breakdown`, `/analyti
   - Includes only commits with `stats_complete = True`.
   - Excludes merge commits (`parent_count > 1`) when `EXCLUDE_MERGE_COMMITS=true`.
   - Excludes unmapped authors (`developer_id IS NULL`) when `UNKNOWN_AUTHOR_POLICY=exclude` (or includes them when set to `include_unknown`).
-- **Calculations:**
+- **Calculations & file exclusions:**
   - `total_lines = additions + deletions` (both columns have non-negative `CHECK` constraints).
+  - `commits.additions` and `commits.deletions` store effective (non-excluded) line counts evaluated across **Global → ancestor GitLab group(s)/subgroup(s) → Project** (`inherit`, `extend`, or `override`), while `raw_additions` and `raw_deletions` preserve unfiltered GitLab totals. Editing global, group, or project rules recalculates indexed commits locally from `commit_files` without calling GitLab.
   - `contribution_percent = round(100.0 * developer_total_lines / overall_total_lines, 4)` (returns `0.0` when `overall_total_lines == 0`).
   - All totals, breakdowns, and daily charts aggregate via SQL `GROUP BY` without loading raw commit rows into Python.
   - `/analytics/daily` zero-fills every calendar date in `[from, to]` inclusive with weekday labels (`Mon`–`Sun`).

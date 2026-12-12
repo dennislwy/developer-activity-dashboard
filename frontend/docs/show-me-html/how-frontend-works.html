@@ -11,7 +11,7 @@
     var d = document.documentElement;
     try {
       var t = localStorage.getItem('doc-theme');
-      if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t);
+      if (t === 'light' || t === 'dark') d.dataset.theme = t;
       var s = Number(localStorage.getItem('doc-scale'));
       if (s >= 0.875 && s <= 1.5) d.style.setProperty('--scale', s);
     } catch (e) { /* storage blocked: defaults apply */ }
@@ -97,6 +97,9 @@ h2:hover .h-anchor, .h-anchor:focus-visible { opacity: 1; }
 @keyframes pop-in { from { opacity: 0; transform: translateY(-4px); } }
 .pop-contents { left: 16px; width: min(360px, calc(100vw - 32px)); padding: 8px; }
 .pop-settings { right: 16px; width: min(296px, calc(100vw - 32px)); padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.pop-settings, .pop-settings fieldset { margin: 0; min-width: 0; }
+.pop-settings fieldset { padding: 0; border: 0; }
+.pop-settings legend { padding: 0; }
 .pop-label { font: 700 12px/16px var(--font); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 8px; }
 .seg { display: flex; align-items: center; padding: 4px; gap: 4px; border-radius: 12px; background: var(--surface-2); }
 .seg button { flex: 1; }
@@ -154,7 +157,7 @@ main [id] { scroll-margin-top: 72px; }
   .scroll-hint { display: block; font-size: 0.75rem; color: var(--muted); }
 }
 
-/* ---------- Document components ---------- */
+/* ---------- Document components (rem, so they follow the text-size buttons) ---------- */
 main > header { display: flex; flex-direction: column; gap: 0.75rem; }
 .lead { color: var(--muted); max-width: 70ch; }
 section { display: flex; flex-direction: column; gap: 1rem; }
@@ -162,6 +165,7 @@ section { display: flex; flex-direction: column; gap: 1rem; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1rem; }
 code { font-family: var(--mono); font-size: 0.875rem; background: var(--code-bg); padding: 0 0.25rem; border-radius: 0.25rem; overflow-wrap: anywhere; }
 pre { margin: 0; font-family: var(--mono); font-size: 0.8125rem; line-height: 1.45; background: var(--code-bg); padding: 1rem; border-radius: 0.5rem; overflow-x: auto; }
+pre code { background: none; padding: 0; font-size: inherit; }
 .muted { color: var(--muted); }
 .tabular { font-variant-numeric: tabular-nums; }
 .pill { align-self: flex-start; display: inline-block; font-size: 0.75rem; line-height: 1rem; font-weight: 700; padding: 0.25rem 0.5rem; border-radius: 9999px; background: var(--primary-soft); color: var(--on-primary-soft); white-space: nowrap; }
@@ -183,12 +187,13 @@ th, td, td code { overflow-wrap: break-word; }
 .based-on ul { gap: 0.25rem; }
 button { font: 700 0.875rem/1.25rem var(--font); min-height: 2.75rem; padding: 0 1rem; border-radius: 0.5rem; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
 @media (hover: hover) { button:hover { background: var(--surface-2); } }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 button.primary { background: var(--primary); color: var(--surface); border-color: var(--primary); }
+button[aria-pressed="true"] { background: var(--primary-soft); color: var(--on-primary-soft); border-color: var(--primary); }
 .controls { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
 @media (max-width: 40rem) { .card { padding: 1rem; } }
 
-/* Numbered flow diagram */
+/* Numbered flow diagram, drawn by JS from one spec (FLOW) for the overview and the stepper */
 svg text { font-family: var(--font); fill: var(--text); }
 .dg .node rect { fill: var(--surface-2); stroke: var(--line); }
 .dg .node.store rect { fill: var(--surface); }
@@ -216,8 +221,56 @@ svg text { font-family: var(--font); fill: var(--text); }
 .order .num { position: absolute; left: 0; top: -1px; width: 1.625rem; height: 1.375rem; border-radius: 9999px; background: var(--primary-soft); color: var(--on-primary-soft); font-size: 0.75rem; line-height: 1.375rem; font-weight: 700; text-align: center; }
 .order .num.opt { background: var(--warn-soft); color: var(--warn); }
 
+/* Sequence diagrams */
+.field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.875rem; }
+.field > span { font-weight: 700; }
+select { font: 1rem/1.5rem var(--font); min-height: 2.75rem; padding: 0 0.75rem; border-radius: 0.5rem; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+.seq-pick { flex-direction: row; align-items: center; gap: 0.75rem; font-size: 1rem; }
+.seq-pick select { flex: 1; min-width: 0; max-width: 28rem; }
+fieldset.seq-pick { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+fieldset.seq-pick legend { padding: 0; margin-right: 0.25rem; font-weight: 700; line-height: 2.75rem; float: left; }
+.seq-fig { margin: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.seq-fig[hidden] { display: none; }
+.seq-legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; font-size: 0.75rem; line-height: 1rem; color: var(--muted); }
+.seq-legend svg { width: 2.5rem; height: 0.75rem; vertical-align: middle; margin-right: 0.25rem; }
+.sq .pbox { fill: var(--surface-2); stroke: var(--line); }
+.sq .pbox.actor { fill: var(--primary-soft); stroke: var(--primary); }
+.sq .plabel { font-size: 12px; font-weight: 700; }
+.sq .life { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.sq .m-line { stroke: var(--text); stroke-width: 1.25; fill: none; }
+.sq .m-line.reply { stroke-dasharray: 5 4; stroke: var(--muted); }
+.sq .m-line.async { stroke: var(--primary); }
+.sq .m-head { fill: var(--text); stroke: none; }
+.sq .m-head.reply { fill: var(--muted); }
+.sq .m-head.async { fill: none; stroke: var(--primary); stroke-width: 1.5; }
+.sq .m-text { font-size: 12px; }
+.sq .num circle { fill: var(--primary); }
+.sq .num text { font-size: 10px; font-weight: 700; fill: var(--surface); }
+.sq .note rect { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1; }
+.sq .note text { font-size: 12px; fill: var(--warn); }
+.sq .frame rect.box { fill: none; stroke-width: 1.25; }
+.sq .frame.break rect.box { stroke: var(--err); fill: color-mix(in srgb, var(--err-soft) 30%, transparent); }
+.sq .frame.alt rect.box { stroke: var(--primary); }
+.sq .frame .tab { stroke: none; }
+.sq .frame.break .tab { fill: var(--err); }
+.sq .frame.alt .tab { fill: var(--primary); }
+.sq .frame .tabt { font-size: 11px; font-weight: 700; fill: var(--surface); }
+.sq .frame .cond { font-size: 12px; font-weight: 700; }
+.sq .frame.break .cond { fill: var(--err); }
+.sq .frame.alt .cond { fill: var(--primary); }
+.sq .else-line { stroke: var(--primary); stroke-dasharray: 6 4; stroke-width: 1.25; }
+details.src summary { cursor: pointer; font-size: 0.875rem; font-weight: 700; min-height: 2.75rem; display: flex; align-items: center; }
+details.src pre { margin: 0; padding: 1rem; background: var(--code-bg); border-radius: 0.75rem; overflow-x: auto; font: 0.8125rem/1.25rem var(--mono); }
+@media print {
+  .seq-fig[hidden] { display: flex !important; }
+  .seq-fig + .seq-fig { break-before: page; }
+  .scroll > svg.sq { width: 100% !important; }
+}
+
 /* Stepper */
-.steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; list-style: none; margin: 0; padding: 0; }
+.steps > li { display: flex; min-width: 0; }
+.steps > li > .step { flex: 1; }
 .step { border-radius: 0.75rem; padding: 0.75rem; background: var(--surface-2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 0.25rem; transition: background-color .2s, border-color .2s; min-width: 0; cursor: pointer; text-align: left; font: inherit; color: inherit; }
 .step .n { font-size: 0.75rem; line-height: 1rem; color: var(--muted); font-weight: 700; }
 .step .h { font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; }
@@ -226,9 +279,19 @@ svg text { font-family: var(--font); fill: var(--text); }
 .step[aria-current="step"] .n, .step[aria-current="step"] .d { color: var(--on-primary-soft); }
 .bar { height: 0.25rem; border-radius: 9999px; background: var(--line); overflow: hidden; }
 .bar > i { display: block; height: 100%; width: 100%; background: var(--primary); transform-origin: left; transform: scaleX(0); transition: transform .3s cubic-bezier(.4,0,.2,1); }
-@media (max-width: 48rem) { .steps { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 40rem) { .steps { grid-template-columns: repeat(2, 1fr); } }
 
-/* Interactive filter contract demo */
+/* Interactive demos */
+.track { position: relative; height: 2.5rem; }
+.track .axis { position: absolute; left: 0; right: 0; top: 1.125rem; height: 0.25rem; border-radius: 9999px; background: var(--ok-soft); }
+.track .band { position: absolute; top: 1.125rem; height: 0.25rem; }
+.track .band.warn { background: var(--warn); opacity: .5; }
+.track .band.primary { background: var(--primary); opacity: .55; right: 0; }
+.track .mark { position: absolute; top: 0.375rem; width: 2px; height: 1.75rem; background: var(--muted); }
+input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primary); }
+input[type=date] { font: 0.875rem/1.25rem var(--font); min-height: 2.75rem; padding: 0 0.75rem; border-radius: 0.5rem; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+.check-group { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.check-group legend { font-size: 0.875rem; font-weight: 700; padding: 0; margin-bottom: 0.25rem; }
 .check-row { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .check-chip { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0.25rem 0.75rem;
   border-radius: 0.5rem; border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; font-size: 0.875rem; font-weight: 600; }
@@ -237,6 +300,7 @@ svg text { font-family: var(--font); fill: var(--text); }
 .result .icon { width: 2rem; height: 2rem; border-radius: 9999px; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--surface); }
 .result.ok { background: var(--ok-soft); color: var(--ok); } .result.ok .icon { background: var(--ok); }
 .result.warn { background: var(--warn-soft); color: var(--warn); } .result.warn .icon { background: var(--warn); }
+.result.primary { background: var(--primary-soft); color: var(--on-primary-soft); } .result.primary .icon { background: var(--primary); }
 .result.err { background: var(--err-soft); color: var(--err); } .result.err .icon { background: var(--err); }
 
 /* UI state previews */
@@ -250,6 +314,8 @@ svg text { font-family: var(--font); fill: var(--text); }
 .panel.ok .ic { background: var(--ok-soft); color: var(--ok); }
 .panel .hd { font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; }
 .panel .cp { font-size: 0.75rem; line-height: 1rem; color: var(--muted); }
+.spin { display: inline-block; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 
 /* Scrolling & print */
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
@@ -305,20 +371,20 @@ svg text { font-family: var(--font); fill: var(--text); }
     <button type="button" class="set-btn" aria-expanded="false" aria-controls="docSettings" aria-label="Display settings" title="Display settings">
       <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19 7.5 5h1L14 19M4.2 14h7.6M15 19l3.5-9h.5l3.5 9M16 16.5h5.5"/></svg></button>
     <nav class="pop pop-contents" id="docNav" aria-label="Contents" hidden><ol class="toc"></ol></nav>
-    <div class="pop pop-settings" id="docSettings" role="group" aria-label="Display settings" hidden>
-      <div><p class="pop-label" id="themeLabel">Theme</p>
-        <div class="seg" role="group" aria-labelledby="themeLabel">
+    <fieldset class="pop pop-settings" id="docSettings" aria-label="Display settings" hidden>
+      <fieldset><legend class="pop-label">Theme</legend>
+        <div class="seg">
           <button type="button" data-theme-btn="auto" aria-pressed="true" title="Follow the system">Auto</button>
           <button type="button" data-theme-btn="light" aria-pressed="false">Light</button>
           <button type="button" data-theme-btn="dark" aria-pressed="false">Dark</button>
-        </div></div>
-      <div><p class="pop-label" id="sizeLabel">Text size</p>
-        <div class="seg" role="group" aria-labelledby="sizeLabel">
+        </div></fieldset>
+      <fieldset><legend class="pop-label">Text size</legend>
+        <div class="seg">
           <button type="button" data-scale-btn="-1" aria-label="Smaller text">A−</button>
           <span class="size-value" aria-live="polite">100 %</span>
           <button type="button" data-scale-btn="1" aria-label="Larger text">A+</button>
-        </div></div>
-    </div>
+        </div></fieldset>
+    </fieldset>
   </div>
   <div class="bar-progress" aria-hidden="true"></div>
 </header>
@@ -343,13 +409,14 @@ svg text { font-family: var(--font); fill: var(--text); }
 <header>
   <span class="pill">Frontend · Architecture</span>
   <h1>How the Frontend Works</h1>
-  <p class="lead">This page explains how the React single-page app in <code>frontend/</code> authenticates users, tracks report filters, and loads metrics from the Backend API. It also explains the filter serialization rule and admin Integrations, Sync, and Users workflows.</p>
+  <p class="lead">This page explains how the React 19 single-page application in <code>frontend/</code> authenticates users, tracks filters, and renders metrics from the Backend API. It also documents the filter query rules, chart rollups, exclusion cascades, and admin workflows.</p>
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li>Architecture document <code>frontend/docs/how-frontend-works.md</code> and source code in <code>frontend/src/</code> on branch <code>develop</code> (2026-12-03).</li>
-      <li>This page does not cover FastAPI internals or sync worker loops. Read <code>backend/docs/how-backend-works.md</code> and <code>backend/docs/how-sync-worker-works.md</code> for those parts.</li>
-      <li>Verified with <code>pnpm typecheck</code>, <code>pnpm lint</code>, <code>pnpm test</code> (17 tests in 6 files), and <code>pnpm build</code>.</li>
+      <li>Architecture document <code>frontend/docs/how-frontend-works.md</code> (Last Updated: <code>2026-12-12 16:07:00</code>) and source files in <code>frontend/src/*</code>.</li>
+      <li>Verified against <code>frontend/src/hooks/useIntegrations.ts</code> (sync, GitLab discovery, and file-exclusion hooks) and the 12 Vitest suites plus <code>setup.ts</code> under <code>frontend/tests/</code>.</li>
+      <li>This page does not cover FastAPI route handlers or sync worker execution; read <code>backend/docs/how-backend-works.md</code> for those parts.</li>
+      <li>Facts were checked by reading the TypeScript modules directly; no live dev server or Vitest command was run while writing this HTML file.</li>
     </ul>
   </div>
 </header>
@@ -357,11 +424,12 @@ svg text { font-family: var(--font); fill: var(--text); }
 <section id="key-points">
   <h2>1. Key points</h2>
   <ul>
-    <li>The app uses Vite 6, React 19, strict TypeScript, Tailwind CSS v4, Radix UI, TanStack Query v5, React Router v7, and Recharts.</li>
-    <li>The Auth provider saves the JWT bearer token in <code>localStorage</code> or <code>sessionStorage</code> and validates the session via <code>GET /api/v1/me</code>.</li>
-    <li>The Filter provider sends an explicit empty string (<code>developer_ids=</code>) when zero items are selected, so the Backend API returns zero totals.</li>
-    <li>TanStack Query hooks pass an <code>AbortSignal</code> into every HTTP call to cancel stale requests when filters change quickly.</li>
-    <li>The Role guard hides the <b>System</b> group (<b>Integrations</b>, <b>Sync</b>, and <b>Users</b>) from <code>viewer</code> accounts and redirects direct visits to <code>/dashboard</code>.</li>
+    <li>The Browser mounts a Vite 6, React 19, strict TypeScript, Tailwind CSS v4, Radix UI, TanStack Query v5, React Router v7, and Recharts application.</li>
+    <li><code>AuthProvider</code> validates saved JWT bearer tokens via <code>GET /api/v1/me</code> and clears all caches on HTTP <code>401</code>.</li>
+    <li><code>FilterProvider</code> detects the Browser timezone once and sends <code>?tz=</code> on analytics, commit, and CSV export requests.</li>
+    <li><code>FilterProvider</code> omits all-selected filters and sends explicit empty strings (<code>developer_ids=</code>) when zero items are selected.</li>
+    <li><code>DailyActivityChart</code> switches automatically to <b>Code activity (Monthly)</b> when the date range spans more than 2 calendar months.</li>
+    <li>Admin mutations across exclusions, developers, integrations, sync, and users invalidate affected Query cache namespaces immediately.</li>
   </ul>
 </section>
 
@@ -372,15 +440,20 @@ svg text { font-family: var(--font); fill: var(--text); }
     <table>
       <thead><tr><th>Term</th><th>Meaning</th><th>In the code</th></tr></thead>
       <tbody>
-        <tr><td><b>Browser</b></td><td>The user window that renders React views and holds browser storage.</td><td><code>frontend/index.html</code></td></tr>
-        <tr><td><b>Auth provider</b></td><td>The React context that manages login, logout, token storage, and HTTP 401 handling.</td><td><code>AuthProvider</code> in <code>src/context/AuthContext.tsx</code></td></tr>
-        <tr><td><b>Filter provider</b></td><td>The React context that keeps date range, developer, and project selections across pages.</td><td><code>FilterProvider</code> in <code>src/context/FilterContext.tsx</code></td></tr>
-        <tr><td><b>Query cache</b></td><td>The TanStack Query client that caches server responses, cancels stale calls, and invalidates mutations.</td><td><code>QueryClient</code> in <code>src/App.tsx</code></td></tr>
-        <tr><td><b>API client</b></td><td>The fetch wrapper that attaches the bearer token, builds query strings, and parses backend errors.</td><td><code>apiRequest</code> in <code>src/lib/api.ts</code></td></tr>
-        <tr><td><b>Backend API</b></td><td>The FastAPI server at <code>/api/v1</code> (proxied to <code>http://127.0.0.1:8000</code> in dev).</td><td><code>vite.config.ts</code></td></tr>
-        <tr><td><b>Role guard</b></td><td>The route wrapper and sidebar check that restrict <code>/integrations</code>, <code>/sync</code>, and <code>/users</code> to <code>admin</code> users.</td><td><code>AdminRoute</code> in <code>src/App.tsx</code></td></tr>
-        <tr><td><b>Catalog</b></td><td>The active lists of developers and tracked projects loaded from the Backend API.</td><td><code>src/hooks/useCatalog.ts</code></td></tr>
-        <tr><td><b>Report page</b></td><td>One of the six authenticated views that share the Filter bar and query analytics or commits.</td><td><code>src/pages/*.tsx</code></td></tr>
+        <tr><td><b>AuthProvider</b></td><td>The React context that manages login, logout, token storage, <code>/me</code> bootstrap, and HTTP <code>401</code> redirects.</td><td><code>AuthProvider</code> in <code>src/context/AuthContext.tsx</code></td></tr>
+        <tr><td><b>FilterProvider</b></td><td>The React context that keeps date range, Browser timezone, developer, and project filters across Report pages.</td><td><code>FilterProvider</code> in <code>src/context/FilterContext.tsx</code></td></tr>
+        <tr><td><b>Omitted vs empty filter</b></td><td>The rule that omits <code>developer_ids</code> or <code>project_ids</code> for all items (<code>null</code>), joins subsets with commas, and keeps <code>""</code> for <code>[]</code>.</td><td><code>buildReportFilterParams</code> in <code>FilterContext.tsx</code></td></tr>
+        <tr><td><b>Browser timezone</b></td><td>The local IANA timezone detected from the Browser and forwarded as <code>?tz=</code> so date boundaries match the viewer clock.</td><td><code>getBrowserTimeZone</code> in <code>src/lib/utils.ts</code></td></tr>
+        <tr><td><b>Daily vs Monthly rollup</b></td><td>The switch in <code>DailyActivityChart</code> that groups daily buckets into calendar months when <code>from..to</code> exceeds 2 calendar months.</td><td><code>isDateRangeMoreThanTwoMonths</code> in <code>src/lib/dates.ts</code></td></tr>
+        <tr><td><b>Stack dimension</b></td><td>The persisted choice between <b>By developer</b> and <b>By repository</b> on stacked charts.</td><td><code>useChartStackBy</code> in <code>src/hooks/useChartStackBy.ts</code></td></tr>
+        <tr><td><b>Exclusion cascade</b></td><td>The three-level file-exclusion inheritance order from Global rules to Group/Subgroup rules to Project rules.</td><td><code>FileExclusionRulesCard</code>, <code>ProjectGroupExclusionDialog</code></td></tr>
+        <tr><td><b>Query cache</b></td><td>The TanStack Query v5 client that caches responses, cancels stale requests via <code>AbortSignal</code>, and runs invalidations.</td><td><code>QueryClient</code> in <code>src/App.tsx</code></td></tr>
+        <tr><td><b>API client</b></td><td>The fetch wrapper that attaches the bearer token, preserves empty query values, and parses errors.</td><td><code>apiRequest</code> in <code>src/lib/api.ts</code></td></tr>
+        <tr><td><b>Backend API</b></td><td>The FastAPI server under <code>/api/v1</code> that provides auth, catalog, analytics, commits, and admin endpoints.</td><td><code>API_BASE_URL</code> in <code>src/lib/api.ts</code></td></tr>
+        <tr><td><b>Catalog</b></td><td>The cached active lists of developers, tracked projects, and synced GitLab groups with a 60-second <code>staleTime</code>.</td><td><code>src/hooks/useCatalog.ts</code></td></tr>
+        <tr><td><b>Report page</b></td><td>Any authenticated view inside <code>AppShell</code> that reads <code>FilterProvider</code> and displays analytics or commits.</td><td><code>DashboardPage</code>, <code>ProjectsPage</code>, <code>DevelopersPage</code>, <code>CommitsPage</code></td></tr>
+        <tr><td><b>Role guard</b></td><td>The route and sidebar check that hides <b>Integrations</b>, <b>Sync</b>, and <b>Users</b> from <code>viewer</code> users.</td><td><code>AdminRoute</code> in <code>src/App.tsx</code></td></tr>
+        <tr><td><b>Browser</b></td><td>The web browser running the React SPA and storing <code>dad_access_token</code>, <code>dad_theme</code>, and stack keys.</td><td><code>frontend/src/main.tsx</code></td></tr>
       </tbody>
     </table>
   </div>
@@ -388,28 +461,31 @@ svg text { font-family: var(--font); fill: var(--text); }
 </section>
 
 <section id="flow">
-  <h2>3. Overall flow</h2>
-  <p>Every Report page follows one request path from user action to rendered chart or table.</p>
+  <h2>3. UI and API flow</h2>
+  <p>Every Report page and admin dialog shares one request and cache pipeline.</p>
   <div class="card">
     <div class="scroll">
-      <svg class="dg" id="flowSvg" viewBox="0 0 920 390" width="100%" style="min-width:42rem" role="img"
-        aria-label="Frontend data flow in numbered order. 1: Report page reads state from Filter provider. 2: Report page invokes hooks in Query cache. 3: Query cache calls API client with AbortSignal. 4: API client sends Bearer request to Backend API. 5a: Backend API returns JSON data to Query cache. 5b: On HTTP 401, API client notifies Auth provider to clear token and redirect to Login. 6: Query cache updates Report page charts and tables."></svg>
+      <svg class="dg" id="flowSvg" viewBox="0 0 920 380" width="100%" style="min-width:44rem" role="img"
+        aria-label="Frontend UI and API flow in numbered order. 1: AuthProvider calls API client for GET /me. 2: FilterProvider supplies dates, Browser timezone, and filter params to Query cache. 3: Query cache invokes API client with an AbortSignal. 4: API client sends Bearer requests to Backend API Catalog, Analytics, and Commits endpoints. 5a: Backend API returns JSON 200 to API client. 5b: On HTTP 401, API client triggers AuthProvider to clear the token and redirect to /login. 6: API client stores typed data in Query cache. 7: Query cache feeds StackedCategoryChart, DailyActivityChart, ContributionList, and CommitDetailModal. 8a: Admin mutations send updates to Backend API. 8b: Successful mutations call invalidateQueries on Query cache."></svg>
     </div>
     <p class="scroll-hint">Swipe sideways to see all of it.</p>
     <div class="grid2 small">
-      <div><span class="pill">The order of the calls</span>
+      <div><span class="pill">Primary read path</span>
         <ol class="order" style="margin-top:0.5rem">
-          <li><span class="num">1</span>The Report page reads active filters from the Filter provider.</li>
-          <li><span class="num">2</span>The Report page calls a TanStack Query hook with those parameters.</li>
-          <li><span class="num">3</span>The Query cache calls the API client with an <code>AbortSignal</code>.</li>
-          <li><span class="num">4</span>The API client sends an authenticated HTTP request to the Backend API.</li>
-          <li><span class="num">5a</span>The Backend API returns JSON data to the Query cache.</li>
-          <li><span class="num">6</span>The Query cache passes the typed response to the Report page.</li>
+          <li><span class="num">1</span><code>AuthProvider</code> asks the API client to validate the stored JWT token.</li>
+          <li><span class="num">2</span><code>FilterProvider</code> passes dates, <code>?tz=</code>, and filter parameters to the Query cache.</li>
+          <li><span class="num">3</span>The Query cache calls the API client with an active <code>AbortSignal</code>.</li>
+          <li><span class="num">4</span>The API client calls Catalog, Analytics, or Commits endpoints on the Backend API.</li>
+          <li><span class="num">5a</span>The Backend API returns JSON data to the API client.</li>
+          <li><span class="num">6</span>The API client delivers typed DTOs into the Query cache.</li>
+          <li><span class="num">7</span>The Query cache updates charts, ranked lists, commit tables, and <code>CommitDetailModal</code>.</li>
         </ol>
       </div>
-      <div><span class="pill warn">Only on HTTP 401 (dashed)</span>
+      <div><span class="pill warn">Error and mutation paths (dashed)</span>
         <ol class="order" style="margin-top:0.5rem">
-          <li><span class="num opt">5b</span>When the Backend API returns HTTP 401, the API client calls the Auth provider. The Auth provider clears the token, clears the Query cache, and redirects the Browser to <code>/login</code>.</li>
+          <li><span class="num opt">5b</span>On HTTP <code>401</code>, the API client notifies <code>AuthProvider</code> to clear storage, clear the Query cache, and open <code>/login</code>.</li>
+          <li><span class="num opt">8a</span>Admin forms send <code>POST</code>, <code>PUT</code>, <code>PATCH</code>, or <code>DELETE</code> mutations to the Backend API.</li>
+          <li><span class="num opt">8b</span>On success, the mutation hook calls <code>invalidateQueries</code> on affected Query cache keys.</li>
         </ol>
       </div>
     </div>
@@ -417,14 +493,14 @@ svg text { font-family: var(--font); fill: var(--text); }
 </section>
 
 <section id="lifecycle">
-  <h2>4. Session and request lifecycle</h2>
-  <p>Select a stage or click <b>Play</b> to see which parts act during sign-in, filtering, and session expiry.</p>
+  <h2>4. Request and mutation lifecycle</h2>
+  <p>Select a stage or click <b>Play</b> to step through bootstrap, filtering, rendering, <code>401</code> recovery, and mutation invalidation.</p>
   <div class="card stepper">
-    <div class="steps" role="list"></div>
+    <ol class="steps"></ol>
     <div class="bar"><i></i></div>
     <div class="scroll">
-      <svg class="dg" id="stepSvg" viewBox="0 0 920 390" width="100%" style="min-width:42rem" role="img"
-        aria-label="The frontend architecture flow diagram from section 3 with the active stage highlighted."></svg>
+      <svg class="dg" id="stepSvg" viewBox="0 0 920 380" width="100%" style="min-width:44rem" role="img"
+        aria-label="The frontend flow diagram from section 3 with the selected lifecycle stage highlighted."></svg>
     </div>
     <p class="scroll-hint">Swipe sideways to see all of it.</p>
     <ul class="small stage-text" aria-live="polite"></ul>
@@ -436,30 +512,254 @@ svg text { font-family: var(--font); fill: var(--text); }
   </div>
 </section>
 
-<section id="filter-rule">
-  <h2>5. The filter query rule</h2>
-  <p>The Backend API treats a missing filter parameter differently from an empty filter parameter.</p>
+<section id="sequence">
+  <h2>5. Key interaction sequences</h2>
+  <p>The four scenarios below trace authentication, request cancellation, Exclusion cascade saves, and inline author mapping. Select a scenario to view its diagram.</p>
+  <div class="seq-legend" aria-hidden="true">
+    <span><svg viewBox="0 0 40 12"><line x1="2" y1="6" x2="32" y2="6" style="stroke:var(--text);stroke-width:1.25"/><path d="M32 2 L39 6 L32 10 Z" style="fill:var(--text)"/></svg>Request</span>
+    <span><svg viewBox="0 0 40 12"><line x1="2" y1="6" x2="32" y2="6" style="stroke:var(--muted);stroke-width:1.25;stroke-dasharray:5 4"/><path d="M32 2 L39 6 L32 10 Z" style="fill:var(--muted)"/></svg>Reply</span>
+    <span><svg viewBox="0 0 40 12"><rect x="2" y="1" width="36" height="10" rx="2" style="fill:var(--err-soft);stroke:var(--err)"/></svg>Stop: the flow ends here when the condition is true</span>
+    <span><svg viewBox="0 0 40 12"><rect x="2" y="1" width="36" height="10" rx="2" style="fill:none;stroke:var(--primary)"/></svg>If / Otherwise</span>
+  </div>
+  <div id="seqPicker" class="no-print"></div>
+  <div id="seqFigs"></div>
+
+  <script type="text/plain" class="seq-src" data-title="1. Login and 401 redirect">
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant UI as React UI
+    participant CTX as Auth / Filter
+    participant QC as Query Cache
+    participant API as Backend API
+
+    U->>UI: Submit email, password, Remember me
+    UI->>CTX: AuthProvider.login(credentials)
+    CTX->>API: POST /api/v1/auth/login
+    break Invalid username or password
+        API-->>CTX: 401 "Invalid credentials"
+        CTX-->>UI: Throw ApiError to LoginPage
+    end
+    API-->>CTX: 200 access_token + user profile
+    Note over CTX,QC: storeToken uses localStorage if Remember me is checked, else sessionStorage
+    CTX->>QC: queryClient.clear()
+    CTX-->>UI: Redirect to /dashboard
+    UI->>QC: Mount Report page queries
+    QC->>API: GET /analytics/summary with Bearer token
+    break Stored token expired or revoked
+        API-->>CTX: 401 Unauthorized
+        CTX->>QC: Clear token and queryClient.clear()
+        CTX-->>UI: Redirect Browser to /login
+    end
+    API-->>QC: 200 JSON analytics payload
+</script>
+
+  <script type="text/plain" class="seq-src" data-title="2. Filter change and AbortSignal">
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant UI as React UI
+    participant CTX as Auth / Filter
+    participant QC as Query Cache
+    participant API as Backend API
+
+    U->>UI: Change date or developers in FilterBar
+    UI->>CTX: Update selectedDeveloperIds or range
+    CTX->>QC: Change queryKey with new buildParams()
+    Note over QC,API: TanStack Query aborts the previous in-flight AbortSignal
+    QC->>CTX: Abort previous fetch and call buildReportFilterParams
+    alt All active developers selected (null)
+        CTX->>API: GET /analytics/daily?from=...&to=...&tz=IANA
+    else Partial subset selected
+        CTX->>API: GET /analytics/daily?developer_ids=id1,id2&tz=IANA
+    else Zero developers selected ([])
+        CTX->>API: GET /analytics/daily?developer_ids=&tz=IANA
+    end
+    Note over CTX,API: buildQueryString preserves developer_ids= so Backend API returns zero totals
+    API-->>QC: 200 JSON daily series
+    QC-->>UI: Render DailyActivityChart or BucketedActivityChart
+</script>
+
+  <script type="text/plain" class="seq-src" data-title="3. Global or Group exclusions">
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant UI as React UI
+    participant CTX as Auth / Filter
+    participant QC as Query Cache
+    participant API as Backend API
+
+    U->>UI: Edit rules and click Save & recalculate
+    alt Global card (FileExclusionRulesCard)
+        UI->>CTX: apiRequest PUT /settings/file-exclusions
+        CTX->>API: PUT /api/v1/settings/file-exclusions
+    else Group modal (ProjectGroupExclusionDialog)
+        UI->>CTX: apiRequest PATCH /projects/groups/{groupId}
+        CTX->>API: PATCH /api/v1/projects/groups/{groupId}
+    end
+    break Validation or permission error
+        API-->>CTX: 403 or 422 ApiError message
+        CTX-->>UI: Render inline alert banner
+    end
+    Note over API: Backend recalculates commit_files locally without GitLab diff fetches
+    API-->>CTX: 200 recalculated_commits and updated_commits
+    CTX->>QC: Invalidate settings/file-exclusions, projects, analytics, commits
+    QC->>API: Refetch active charts and commit tables with AbortSignal
+    API-->>QC: 200 Updated effective line counts
+    QC-->>UI: Update metrics and file exclusion badges
+</script>
+
+  <script type="text/plain" class="seq-src" data-title="4. Inline author mapping">
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant UI as React UI
+    participant CTX as Auth / Filter
+    participant QC as Query Cache
+    participant API as Backend API
+
+    U->>UI: Click commit row to open CommitDetailModal
+    UI->>QC: useCommitDetail(projectId, sha)
+    QC->>API: GET /api/v1/projects/{id}/commits/{sha}
+    API-->>QC: 200 Commit detail with unmapped author_email
+    QC-->>UI: Show Unmapped and Map author button for admins
+    U->>UI: Click Map author, pick developer, click Save
+    UI->>CTX: useAddDeveloperIdentity().mutateAsync
+    CTX->>API: POST /api/v1/developers/{id}/identities
+    break Email already belongs to another developer
+        API-->>CTX: 409 ApiError conflict message
+        CTX-->>UI: Display inline mapError in modal
+    end
+    API-->>CTX: 201 DeveloperIdentity created and commits remapped
+    Note over CTX,QC: invalidateDeveloperQueries clears 5 namespaces at once
+    CTX->>QC: Invalidate developers, unmapped-authors, analytics, commits, commit-detail
+    QC->>API: Refetch commit detail and dashboard analytics
+    API-->>QC: 200 Commit now linked to developer
+    QC-->>UI: Show developer link in CommitDetailModal
+</script>
+</section>
+
+<section id="directory">
+  <h2>6. Directory layout and component inventory</h2>
+  <p>The codebase in <code>frontend/</code> separates UI primitives, feature components, contexts, query hooks, pure helpers, and Vitest suites.</p>
+  <div class="card">
+    <pre><code>frontend/
+  src/
+    components/
+      ui/           # Button, Checkbox, Dialog, Input, Popover, Select, Skeleton
+      icons/        # GitLabLogo
+      layout/       # AppShell, AccountMenu, NotificationMenu
+      filters/      # DateRangePicker, MultiSelectFilter, FilterBar
+      charts/       # StackedCategoryChart, DailyActivityChart, BucketedActivityChart, timeBuckets
+      projects/     # ProjectLifecycleDialogs, ProjectGroupExclusionDialog
+      sync/         # FileExclusionRulesCard
+      reports/      # KpiGrid, ContributionList, DeveloperAvatar, DeveloperAvatarStack,
+                    # DeveloperManagementModals, SortableTableHead, CommitTable,
+                    # CommitDetailModal, ExportCsvButton
+    context/        # AuthContext.tsx, FilterContext.tsx, ThemeContext.tsx
+    hooks/          # useCatalog, useAnalytics, useChartStackBy, useCommits,
+                    # useDevelopersAdmin, useIntegrations (includes sync &amp; exclusions), useUsers
+    lib/            # api.ts, contributors.ts, dates.ts, projectGroups.ts, utils.ts
+    pages/          # LoginPage + 10 authenticated pages
+    types/          # api.ts DTOs matching backend/docs/endpoints.md
+    App.tsx         # QueryClient, ThemeProvider, AuthProvider, FilterProvider, routes
+    main.tsx        # React DOM mount
+  tests/            # setup.ts + 12 Vitest suites (*.test.ts / *.test.tsx)</code></pre>
+  </div>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Folder</th><th>Key exports</th><th>Responsibility</th></tr></thead>
+      <tbody>
+        <tr><td><code>components/ui/</code></td><td><code>Button</code>, <code>Dialog</code>, <code>Popover</code>, <code>Checkbox</code>, <code>Input</code>, <code>Select</code>, <code>Skeleton</code></td><td>Wrap Radix UI primitives and styled native controls including custom-chevron <code>Select</code>.</td></tr>
+        <tr><td><code>components/icons/</code></td><td><code>GitLabLogo</code></td><td>Render the inline brand SVG mark on login and integration views.</td></tr>
+        <tr><td><code>components/layout/</code></td><td><code>AppShell</code>, <code>AccountMenu</code>, <code>NotificationMenu</code></td><td>Render the collapsible sidebar, topbar, role-filtered navigation, and sync activity alerts.</td></tr>
+        <tr><td><code>components/filters/</code></td><td><code>FilterBar</code>, <code>DateRangePicker</code>, <code>MultiSelectFilter</code></td><td>Control Monday-start calendars (11 presets) and developer/project multi-select popovers.</td></tr>
+        <tr><td><code>components/charts/</code></td><td><code>StackedCategoryChart</code>, <code>DailyActivityChart</code>, <code>BucketedActivityChart</code>, <code>timeBuckets</code></td><td>Plot entity-stacked bars, zero-height total labels, collapsible legends, and Daily/Monthly rollups.</td></tr>
+        <tr><td><code>components/projects/</code></td><td><code>ProjectLifecycleDialogs</code>, <code>ProjectGroupExclusionDialog</code></td><td>Edit/pause/delete projects and configure group <b>Inherit</b> / <b>Extend</b> / <b>Override</b> exclusion rules.</td></tr>
+        <tr><td><code>components/sync/</code></td><td><code>FileExclusionRulesCard</code></td><td>Edit global glob rules, toggle GitLab <code>generated_file</code> exclusion, and trigger local recalculation.</td></tr>
+        <tr><td><code>components/reports/</code></td><td><code>KpiGrid</code>, <code>ContributionList</code>, <code>DeveloperAvatar</code>, <code>DeveloperAvatarStack</code>, <code>DeveloperManagementModals</code>, <code>SortableTableHead</code>, <code>CommitTable</code>, <code>CommitDetailModal</code>, <code>ExportCsvButton</code></td><td>Display KPI cards, ranked shares, developer CRUD, sortable commit tables, file-level diff stats, inline author mapping, and CSV downloads.</td></tr>
+        <tr><td><code>context/</code></td><td><code>AuthProvider</code>, <code>FilterProvider</code>, <code>ThemeProvider</code></td><td>Manage JWT persistence, global report filters with <code>?tz=</code>, and <code>dad_theme</code> dark mode.</td></tr>
+        <tr><td><code>hooks/</code></td><td><code>useCatalog</code>, <code>useAnalytics</code>, <code>useChartStackBy</code>, <code>useCommits</code>, <code>useDevelopersAdmin</code>, <code>useIntegrations</code>, <code>useUsers</code></td><td>Run TanStack Query requests with <code>AbortSignal</code>, persist <b>Stack dimension</b>, and invalidate caches after mutations.</td></tr>
+        <tr><td><code>lib/</code></td><td><code>api</code>, <code>contributors</code>, <code>dates</code>, <code>projectGroups</code>, <code>utils</code></td><td>Build query strings, group contributors, compute UTC calendar dates, build group trees, and detect Browser timezone.</td></tr>
+        <tr><td><code>pages/</code></td><td><code>LoginPage</code>, <code>DashboardPage</code>, <code>ProjectsPage</code>, <code>ProjectGroupDetailPage</code>, <code>ProjectDetailPage</code>, <code>DevelopersPage</code>, <code>DeveloperDetailPage</code>, <code>CommitsPage</code>, <code>IntegrationsPage</code>, <code>SyncPage</code>, <code>UsersPage</code></td><td>Compose report screens and admin workflows; <code>AdminRoute</code> guards the last three routes.</td></tr>
+        <tr><td><code>tests/</code></td><td><code>setup.ts</code>, <code>chart-labels.test.ts</code>, <code>commits.test.tsx</code>, <code>dashboard.test.tsx</code>, <code>dates.test.ts</code>, <code>developers.test.tsx</code>, <code>filter-params.test.ts</code>, <code>integrations.test.tsx</code>, <code>project-groups.test.ts</code>, <code>projects.test.tsx</code>, <code>sync.test.tsx</code>, <code>theme.test.tsx</code>, <code>users.test.tsx</code></td><td>Verify date math, filter serialization, chart labels, group trees, theming, and page flows under jsdom.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+<section id="rules">
+  <h2>7. Interactive rules: Daily-to-Monthly rollup and Filter contract</h2>
+  <p>Two frontend rules prevent silent misinterpretation of charts and empty filter selections.</p>
+
   <div class="callout">
-    <span class="label">Rule</span>
+    <span class="label">Rule: Daily vs Monthly rollup</span>
     <ul>
-      <li>When every active item is selected, <code>buildReportFilterParams</code> sets the parameter to <code>undefined</code> so <code>buildQueryString</code> omits it.</li>
-      <li>When a partial subset is selected, <code>buildReportFilterParams</code> joins the selected UUIDs with commas.</li>
-      <li>When zero items are selected, <code>buildReportFilterParams</code> sets the parameter to <code>""</code> so <code>buildQueryString</code> sends <code>developer_ids=</code>.</li>
-      <li>On a detail page, <code>fixedDeveloperId</code> or <code>fixedProjectId</code> overrides the user selection with that single UUID.</li>
+      <li>When the range has 14 days or fewer, <code>DailyActivityChart</code> renders daily bars without horizontal scroll.</li>
+      <li>From 15 days up to the 2-month threshold, <code>DailyActivityChart</code> enables horizontal scroll and shows a day-count badge.</li>
+      <li>When <code>to</code> reaches or passes the clamped day 2 calendar months after <code>from</code>, <code>isDateRangeMoreThanTwoMonths</code> returns <code>true</code> and renders <b>Code activity (Monthly)</b>.</li>
     </ul>
   </div>
+
   <div class="card no-print">
-    <h3>Try it: select developers and check the query string</h3>
-    <p class="small muted">This demo runs the same logic as <code>buildReportFilterParams</code> in <code>src/context/FilterContext.tsx</code> and <code>buildQueryString</code> in <code>src/lib/api.ts</code>.</p>
-    <div class="check-row" role="group" aria-label="Developer checkboxes">
-      <label class="check-chip"><input type="checkbox" data-dev="dev-1" checked> Alice Tan (<code>dev-1</code>)</label>
-      <label class="check-chip"><input type="checkbox" data-dev="dev-2" checked> Ben Lim (<code>dev-2</code>)</label>
-      <label class="check-chip"><input type="checkbox" data-dev="dev-3" checked> Chloe Ng (<code>dev-3</code>)</label>
+    <h3>Try it: test the 2-month auto-rollup threshold</h3>
+    <p class="small muted">This demo executes the exact <code>isDateRangeMoreThanTwoMonths(from, to)</code> formula from <code>frontend/src/lib/dates.ts</code>.</p>
+    <div class="controls">
+      <label class="field"><span>Start date (<code>from</code>)</span><input type="date" id="rollupFrom" value="2026-10-01"></label>
+      <div class="field" style="flex:1;min-width:14rem">
+        <span>Span: <b id="rollupDaysLabel" class="tabular">61 days</b> (<code id="rollupToLabel">2026-12-01</code>)</span>
+        <input type="range" id="rollupSpan" min="1" max="110" value="61" aria-label="Inclusive day span">
+      </div>
+    </div>
+    <div class="track" aria-hidden="true">
+      <div class="axis"></div>
+      <div class="band warn" id="rollupBandScroll"></div>
+      <div class="band primary" id="rollupBandMonthly"></div>
+      <div class="mark" id="rollupMarkScroll"></div>
+      <div class="mark" id="rollupMarkMonthly"></div>
     </div>
     <div class="controls">
-      <label class="check-chip"><input type="checkbox" id="lockDetail"> Lock to <code>dev-1</code> (Developer detail route)</label>
-      <button type="button" id="selectAllBtn">Select all</button>
-      <button type="button" id="clearAllBtn">Uncheck all</button>
+      <button type="button" data-rollup-preset="2026-11-26,6">Last 7 days</button>
+      <button type="button" data-rollup-preset="2026-11-03,29">Last 30 days</button>
+      <button type="button" data-rollup-preset="2026-10-01,60">Just below 2 months</button>
+      <button type="button" data-rollup-preset="2026-10-01,61">Exact 2-month threshold</button>
+      <button type="button" data-rollup-preset="2026-12-31,59">Month-end clamp (Dec 31)</button>
+    </div>
+    <div class="result ok" id="rollupResult" aria-live="polite">
+      <span class="icon" id="rollupIcon">✓</span>
+      <div style="min-width:0;flex:1">
+        <div style="font-weight:700" id="rollupHead"></div>
+        <div class="small tabular" id="rollupBody" style="margin-top:0.25rem"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <span class="label">Rule: Omitted vs empty filter</span>
+    <ul>
+      <li>When <code>selectedDeveloperIds</code> is <code>null</code> or matches every active catalog ID, <code>buildReportFilterParams</code> sets <code>developer_ids</code> to <code>undefined</code> so <code>buildQueryString</code> omits it.</li>
+      <li>When a partial subset is selected, <code>buildReportFilterParams</code> sends comma-separated UUIDs.</li>
+      <li>When <code>selectedDeveloperIds</code> is <code>[]</code> (zero selected), <code>buildReportFilterParams</code> sets <code>""</code> and <code>buildQueryString</code> sends <code>developer_ids=</code> so the Backend API returns zero totals.</li>
+      <li>On detail routes, <code>fixedDeveloperId</code> or <code>fixedProjectId</code> locks that parameter to the route UUID.</li>
+    </ul>
+  </div>
+
+  <div class="card no-print">
+    <h3>Try it: toggle developer selections and inspect the query string</h3>
+    <p class="small muted">This demo runs the same logic as <code>buildReportFilterParams</code> in <code>src/context/FilterContext.tsx</code> and <code>buildQueryString</code> in <code>src/lib/api.ts</code>.</p>
+    <fieldset class="check-group">
+      <legend>Selected developers (catalog has 3 active IDs)</legend>
+      <div class="check-row">
+        <label class="check-chip"><input type="checkbox" data-dev="dev-1" checked> Alice Tan (<code>dev-1</code>)</label>
+        <label class="check-chip"><input type="checkbox" data-dev="dev-2" checked> Ben Lim (<code>dev-2</code>)</label>
+        <label class="check-chip"><input type="checkbox" data-dev="dev-3" checked> Chloe Ng (<code>dev-3</code>)</label>
+      </div>
+    </fieldset>
+    <div class="controls">
+      <label class="check-chip"><input type="checkbox" id="lockDetail"> Lock to <code>dev-1</code> (<code>DeveloperDetailPage</code>)</label>
+      <button type="button" id="selectAllBtn">Select all (<code>null</code>)</button>
+      <button type="button" id="clearAllBtn">Uncheck all (<code>[]</code>)</button>
     </div>
     <div class="result ok" id="demoResult" aria-live="polite">
       <span class="icon" id="demoIcon">✓</span>
@@ -472,139 +772,115 @@ svg text { font-family: var(--font); fill: var(--text); }
   </div>
 </section>
 
-<section id="views">
-  <h2>6. Pages, charts, and UI states</h2>
-  <p>All reporting routes mount inside <code>AppShell</code>, which renders the collapsible white sidebar and 64 px top bar.</p>
-  <div class="scroll card">
-    <table>
-      <thead><tr><th>Route</th><th>Page component</th><th>Primary visuals and endpoints</th></tr></thead>
-      <tbody>
-        <tr><td><code>/login</code></td><td><code>LoginPage</code></td><td>Email or username sign-in form, <b>Remember me</b> checkbox, <code>POST /auth/login</code>.</td></tr>
-        <tr><td><code>/dashboard</code></td><td><code>DashboardPage</code></td><td><code>KpiGrid</code>, <code>StackedCategoryChart</code> (Projects × Developers), <code>ContributionList</code>, <code>DailyActivityChart</code> (<code>stack_by=developer</code>).</td></tr>
-        <tr><td><code>/projects</code></td><td><code>ProjectsPage</code></td><td><code>KpiGrid</code>, tracked project cards, and <b>Project comparison</b> table.</td></tr>
-        <tr><td><code>/projects/:projectId</code></td><td><code>ProjectDetailPage</code></td><td>Locked project filter, <code>DailyActivityChart</code> (<code>stack_by=developer</code>), <code>ContributionList</code>, <code>CommitTable</code>, CSV export.</td></tr>
-        <tr><td><code>/developers</code></td><td><code>DevelopersPage</code></td><td><code>KpiGrid</code>, developer cards (1-decimal contribution via <code>formatPercent</code>), <code>StackedCategoryChart</code> (Developers × Projects), <b>Developer comparison</b> table (<code>Contribution</code> before <code>Projects</code>).</td></tr>
-        <tr><td><code>/developers/:developerId</code></td><td><code>DeveloperDetailPage</code></td><td>Locked developer filter, <code>DailyActivityChart</code> (<code>stack_by=project</code>), project distribution list, <code>CommitTable</code>, CSV export.</td></tr>
-        <tr><td><code>/commits</code></td><td><code>CommitsPage</code></td><td>Debounced 250 ms search (<code>?q=</code>), server-paginated <code>CommitTable</code> (12 rows per page), <code>CommitDetailModal</code>, CSV export.</td></tr>
-        <tr><td><code>/integrations</code></td><td><code>IntegrationsPage</code></td><td>Admin-only provider cards, <b>Configure GitLab</b> modal (connections CRUD, live test, repository discovery, tracking), manual sync trigger.</td></tr>
-        <tr><td><code>/sync</code></td><td><code>SyncPage</code></td><td>Admin-only sync health cards, status filters, repository search, manual/backfill run queue (<code>POST /sync/runs</code>), and live run details modal (<code>GET /sync/runs/{id}</code>).</td></tr>
-        <tr><td><code>/users</code></td><td><code>UsersPage</code></td><td>Admin-only user account list, role/status filters, add/edit modal with optional password reset, and safe delete (<code>/api/v1/users</code>).</td></tr>
-      </tbody>
-    </table>
-  </div>
-  <p class="scroll-hint">Swipe sideways to see all of it.</p>
-
+<section id="states">
+  <h2>8. UI state previews</h2>
+  <p>The cards below mirror real component states and verbatim captions rendered in the Browser.</p>
   <div class="grid2">
-    <div class="panel ok">
-      <span class="ic">✓</span>
+    <div class="panel">
+      <span class="ic"><span class="spin">◌</span></span>
       <div>
-        <div class="hd">GitLab Cloud verified (GitLab 17.6.1-ee)</div>
-        <div class="cp">Shown inside the Configure GitLab modal after <code>POST /integrations/gitlab/{id}/test</code> succeeds.</div>
+        <div class="hd">Checking session…</div>
+        <div class="cp">Shown by <code>ProtectedRoute</code> while <code>AuthProvider</code> validates a stored token via <code>GET /api/v1/me</code>.</div>
       </div>
     </div>
     <div class="panel">
       <span class="ic">⇄</span>
       <div>
         <div class="hd">Scroll horizontally for all 30 days</div>
-        <div class="cp">Shown on <code>DailyActivityChart</code> when the selected date range has more than 14 calendar days.</div>
+        <div class="cp">Shown on <code>DailyActivityChart</code> when the selected range spans 15 days up to 2 calendar months.</div>
+      </div>
+    </div>
+    <div class="panel ok">
+      <span class="ic">M</span>
+      <div>
+        <div class="hd">Code activity (Monthly)</div>
+        <div class="cp">Shown when <code>isDateRangeMoreThanTwoMonths</code> triggers <code>BucketedActivityChart</code> with <code>mapMonthlyBuckets</code>.</div>
       </div>
     </div>
     <div class="panel warn">
       <span class="ic">!</span>
       <div>
         <div class="hd">None selected</div>
-        <div class="cp">Shown in <code>MultiSelectFilter</code> when all checkboxes are cleared. The API receives an empty filter parameter and returns zero totals.</div>
+        <div class="cp">Shown in <code>MultiSelectFilter</code> when the selection is <code>[]</code>; the Backend API receives <code>developer_ids=</code> and returns zero totals.</div>
       </div>
     </div>
-    <div class="panel err">
-      <span class="ic">⚠</span>
+    <div class="panel ok">
+      <span class="ic">✓</span>
       <div>
-        <div class="hd">Connection is linked to tracked projects</div>
-        <div class="cp">Shown when <code>DELETE /integrations/gitlab/{id}</code> returns HTTP <code>409 connection_in_use</code>.</div>
+        <div class="hd">File exclusion rules · Save &amp; recalculate</div>
+        <div class="cp">Shown in <code>FileExclusionRulesCard</code> after <code>PUT /settings/file-exclusions</code> recalculates indexed commits locally.</div>
+      </div>
+    </div>
+    <div class="panel">
+      <span class="ic">+</span>
+      <div>
+        <div class="hd">Unmapped · Map author · Excluded · Generated</div>
+        <div class="cp">Shown in <code>CommitDetailModal</code> when an admin maps an author email or inspects excluded diff files.</div>
       </div>
     </div>
   </div>
-</section>
-
-<section id="conditions">
-  <h2>7. Conditions and results</h2>
-  <p>The table below lists how the frontend reacts to common runtime conditions.</p>
-  <div class="scroll card">
-    <table>
-      <thead><tr><th>Condition</th><th>Result</th></tr></thead>
-      <tbody>
-        <tr><td>The user checks <b>Remember me</b> at sign-in.</td><td><span class="pill ok">localStorage</span> <code>storeToken</code> saves the JWT in <code>localStorage</code> so the session persists across browser restarts.</td></tr>
-        <tr><td>The user leaves <b>Remember me</b> unchecked at sign-in.</td><td><span class="pill">sessionStorage</span> <code>storeToken</code> saves the JWT in <code>sessionStorage</code> so the session ends when the tab closes.</td></tr>
-        <tr><td>Any authenticated API call returns HTTP <code>401</code>.</td><td><span class="pill err">Signed out</span> The Auth provider removes the token, clears the Query cache, and redirects to <code>/login</code>.</td></tr>
-        <tr><td>A <code>viewer</code> user opens <code>/integrations</code>, <code>/sync</code>, or <code>/users</code> directly.</td><td><span class="pill warn">Redirected</span> <code>AdminRoute</code> redirects the Browser to <code>/dashboard</code>. The sidebar hides the <b>System</b> group.</td></tr>
-        <tr><td>A repository has a <code>queued</code> or <code>running</code> sync job on <code>/sync</code>.</td><td><span class="pill ok">Auto-polling</span> <code>useSyncStatus</code> refreshes every 5 seconds and <code>useSyncRun</code> refreshes every 3 seconds until the run finishes.</td></tr>
-        <tr><td>An admin edits a GitLab connection and leaves the token blank.</td><td><span class="pill ok">Token kept</span> The frontend omits <code>access_token</code> from the <code>PATCH</code> body so the Backend API keeps the encrypted token.</td></tr>
-        <tr><td>An admin deletes a GitLab connection that has tracked projects.</td><td><span class="pill err">Error 409</span> The modal shows an error banner instructing the admin to remove tracked projects first.</td></tr>
-        <tr><td>An admin saves, tests, tracks, or deletes in <code>IntegrationsPage</code>.</td><td><span class="pill ok">Refreshed</span> The mutation hook invalidates <code>integrations</code>, <code>projects</code>, <code>sync</code>, <code>analytics</code>, and <code>commits</code> queries.</td></tr>
-        <tr><td>The Catalog queries (<code>/developers</code>, <code>/projects</code>) load.</td><td><span class="pill">60 s stale</span> The Query cache reuses the Catalog for 60 seconds across sidebar badges, filters, and tables.</td></tr>
-      </tbody>
-    </table>
-  </div>
-  <p class="scroll-hint">Swipe sideways to see all of it.</p>
 </section>
 
 <section id="procedures">
-  <h2>8. Procedures</h2>
+  <h2>9. Procedures</h2>
   <div class="callout">
     <span class="label">Before you start</span>
     <ul class="small">
       <li>Install Node.js 20 or newer and <code>pnpm</code> 10 or newer.</li>
-      <li>Start the Backend API on <code>http://127.0.0.1:8000</code> using <code>backend/start-backend.ps1</code>.</li>
+      <li>Start the Backend API on <code>http://127.0.0.1:8000</code> before testing live pages with <code>.\frontend\start-frontend.ps1</code>.</li>
     </ul>
   </div>
   <div class="grid2">
     <div class="card">
-      <h3>To start the frontend locally</h3>
+      <h3>To add a new filtered report view</h3>
       <ol class="small">
-        <li>Open a PowerShell terminal in the repository root.</li>
-        <li>Run <code>.\frontend\start-frontend.ps1</code>.</li>
-        <li>Open <code>http://127.0.0.1:5173</code> in the Browser.</li>
-        <li>Sign in with a seeded account from the Backend API.</li>
+        <li>Create a page component inside <code>frontend/src/pages/</code>.</li>
+        <li>Read <code>from</code>, <code>to</code>, and <code>buildParams</code> from <code>useFilters()</code>.</li>
+        <li>Load active catalog IDs with <code>useDevelopers()</code> and <code>useProjects()</code>.</li>
+        <li>Pass <code>buildParams(...)</code> into an analytics or commits TanStack Query hook.</li>
+        <li>Render <code>FilterBar</code> alongside <code>StackedCategoryChart</code>, <code>DailyActivityChart</code>, or <code>ContributionList</code>.</li>
+        <li>Register the route inside <code>ProtectedRoute</code> in <code>frontend/src/App.tsx</code>.</li>
+        <li>Add a sidebar link in <code>frontend/src/components/layout/AppShell.tsx</code>.</li>
       </ol>
-      <p class="small muted">Vite serves the React app on port 5173 and proxies every <code>/api</code> call to <code>http://127.0.0.1:8000</code>.</p>
+      <p class="small muted">The new view shares filter selections, Browser timezone forwarding, and AbortSignal cancellation automatically.</p>
     </div>
     <div class="card">
-      <h3>To verify types, lint, tests, and build</h3>
+      <h3>To run frontend quality gates</h3>
       <ol class="small">
+        <li>Open a PowerShell terminal in the repository root.</li>
         <li>Run <code>pnpm --dir frontend typecheck</code>.</li>
         <li>Run <code>pnpm --dir frontend lint</code>.</li>
         <li>Run <code>pnpm --dir frontend test</code>.</li>
         <li>Run <code>pnpm --dir frontend build</code>.</li>
+        <li>Check that every command exits with status <code>0</code>.</li>
       </ol>
-      <p class="small muted">Each command must exit with code <code>0</code> before you commit frontend changes.</p>
+      <p class="small muted">All 12 Vitest suites run in jsdom using polyfills from <code>frontend/tests/setup.ts</code>.</p>
     </div>
   </div>
   <div class="callout warn">
     <span class="label">Cautions</span>
     <ul class="small">
-      <li>Do not commit <code>frontend/.env.local</code> or personal GitLab tokens to Git.</li>
-      <li>Keep <code>frontend/pnpm-workspace.yaml</code> with <code>allowBuilds: { esbuild: true }</code> so <code>pnpm install</code> can build Vite and Vitest under pnpm v12.</li>
+      <li>Never replace an explicit empty filter <code>""</code> with <code>undefined</code>, or the Backend API will return all records instead of zero totals.</li>
+      <li>Keep <code>allowBuilds: { esbuild: true }</code> in <code>frontend/pnpm-workspace.yaml</code> so Vite and Vitest install cleanly under <code>pnpm</code> 12.</li>
     </ul>
   </div>
 </section>
 
 <section id="sources">
-  <h2>9. Directory layout and sources</h2>
-  <p>Every fact on this page maps directly to the files listed below.</p>
+  <h2>10. Sources</h2>
+  <p>Every fact on this page comes from the files listed below.</p>
   <div class="scroll card">
     <table>
-      <thead><tr><th>Area</th><th>Files</th></tr></thead>
+      <thead><tr><th>Area</th><th>Source files</th></tr></thead>
       <tbody>
-        <tr><td>Architecture markdown</td><td><code>frontend/docs/how-frontend-works.md</code>, <code>frontend/README.md</code></td></tr>
-        <tr><td>Build and workspace config</td><td><code>frontend/package.json</code>, <code>frontend/pnpm-workspace.yaml</code>, <code>frontend/vite.config.ts</code>, <code>frontend/eslint.config.js</code></td></tr>
-        <tr><td>Routing and root providers</td><td><code>frontend/src/App.tsx</code>, <code>frontend/src/main.tsx</code></td></tr>
-        <tr><td>Auth and filter contexts</td><td><code>frontend/src/context/AuthContext.tsx</code>, <code>frontend/src/context/FilterContext.tsx</code></td></tr>
-        <tr><td>HTTP client, dates, utilities, types</td><td><code>frontend/src/lib/api.ts</code>, <code>frontend/src/lib/dates.ts</code>, <code>frontend/src/lib/utils.ts</code>, <code>frontend/src/types/api.ts</code></td></tr>
-        <tr><td>TanStack Query hooks</td><td><code>frontend/src/hooks/useCatalog.ts</code>, <code>useAnalytics.ts</code>, <code>useCommits.ts</code>, <code>useIntegrations.ts</code>, <code>useUsers.ts</code></td></tr>
-        <tr><td>Layout and filter components</td><td><code>frontend/src/components/layout/AppShell.tsx</code>, <code>AccountMenu.tsx</code>, <code>NotificationMenu.tsx</code>, <code>src/components/filters/FilterBar.tsx</code>, <code>DateRangePicker.tsx</code>, <code>MultiSelectFilter.tsx</code></td></tr>
-        <tr><td>Charts and report components</td><td><code>frontend/src/components/charts/StackedCategoryChart.tsx</code>, <code>DailyActivityChart.tsx</code>, <code>src/components/reports/KpiGrid.tsx</code>, <code>ContributionList.tsx</code>, <code>CommitTable.tsx</code>, <code>CommitDetailModal.tsx</code>, <code>ExportCsvButton.tsx</code></td></tr>
-        <tr><td>Pages</td><td><code>LoginPage.tsx</code>, <code>DashboardPage.tsx</code>, <code>ProjectsPage.tsx</code>, <code>ProjectDetailPage.tsx</code>, <code>DevelopersPage.tsx</code>, <code>DeveloperDetailPage.tsx</code>, <code>CommitsPage.tsx</code>, <code>IntegrationsPage.tsx</code>, <code>SyncPage.tsx</code>, <code>UsersPage.tsx</code> in <code>frontend/src/pages/</code></td></tr>
-        <tr><td>Automated tests</td><td><code>frontend/tests/setup.ts</code>, <code>dates.test.ts</code>, <code>filter-params.test.ts</code>, <code>dashboard.test.tsx</code>, <code>integrations.test.tsx</code>, <code>sync.test.tsx</code>, <code>users.test.tsx</code></td></tr>
+        <tr><td>Primary architecture spec</td><td><code>frontend/docs/how-frontend-works.md</code> (Last Updated: <code>2026-12-12 16:07:00</code>)</td></tr>
+        <tr><td>Workspace and scripts</td><td><code>frontend/package.json</code>, <code>frontend/pnpm-workspace.yaml</code>, <code>frontend/vite.config.ts</code></td></tr>
+        <tr><td>Routing and QueryClient</td><td><code>frontend/src/App.tsx</code>, <code>frontend/src/main.tsx</code></td></tr>
+        <tr><td>Auth, Filter, and Theme contexts</td><td><code>frontend/src/context/AuthContext.tsx</code>, <code>frontend/src/context/FilterContext.tsx</code>, <code>frontend/src/context/ThemeContext.tsx</code></td></tr>
+        <tr><td>HTTP client, dates, and helpers</td><td><code>frontend/src/lib/api.ts</code>, <code>frontend/src/lib/dates.ts</code>, <code>frontend/src/lib/utils.ts</code>, <code>frontend/src/lib/contributors.ts</code>, <code>frontend/src/lib/projectGroups.ts</code></td></tr>
+        <tr><td>TanStack Query hooks</td><td><code>frontend/src/hooks/useCatalog.ts</code>, <code>useAnalytics.ts</code>, <code>useChartStackBy.ts</code>, <code>useCommits.ts</code>, <code>useDevelopersAdmin.ts</code>, <code>useIntegrations.ts</code>, <code>useUsers.ts</code></td></tr>
+        <tr><td>Charts and exclusion components</td><td><code>frontend/src/components/charts/DailyActivityChart.tsx</code>, <code>StackedCategoryChart.tsx</code>, <code>BucketedActivityChart.tsx</code>, <code>timeBuckets.ts</code>, <code>src/components/sync/FileExclusionRulesCard.tsx</code>, <code>src/components/projects/ProjectGroupExclusionDialog.tsx</code></td></tr>
+        <tr><td>Reports, UI, icons, and tests</td><td><code>frontend/src/components/reports/CommitDetailModal.tsx</code>, <code>ContributionList.tsx</code>, <code>src/components/ui/select.tsx</code>, <code>src/components/icons/GitLabLogo.tsx</code>, <code>frontend/tests/*</code></td></tr>
       </tbody>
     </table>
   </div>
@@ -615,233 +891,473 @@ svg text { font-family: var(--font); fill: var(--text); }
 </div>
 
 <script>
-(() => {
-  // ---------- Flow diagram: one spec, drawn for the overview and for the stepper ----------
-  const NS = 'http://www.w3.org/2000/svg';
-  const NODES = {
-    page:   { x: 20,  y: 30,  w: 170, h: 96,  t: 'Report page',     s: 'Pages & Recharts UI' },
-    filter: { x: 20,  y: 230, w: 170, h: 96,  t: 'Filter provider', s: 'Date, devs, projects' },
-    query:  { x: 280, y: 30,  w: 175, h: 96,  t: 'Query cache',     s: 'TanStack Query v5' },
-    client: { x: 280, y: 230, w: 175, h: 96,  t: 'API client',      s: 'apiRequest + Bearer' },
-    api:    { x: 560, y: 230, w: 175, h: 96,  t: 'Backend API',     s: 'FastAPI /api/v1' },
-    auth:   { x: 560, y: 30,  w: 175, h: 96,  t: 'Auth provider',   s: 'JWT + /me + 401', opt: true },
+// ---------- Outer-scope helper functions (SonarQube S7721 & S3358 compliant) ----------
+function svgEl(tag, attrs, parent) {
+  var NS = 'http://www.w3.org/2000/svg';
+  var n = document.createElementNS(NS, tag);
+  for (var key in attrs) {
+    if (Object.prototype.hasOwnProperty.call(attrs, key)) {
+      n.setAttribute(key, attrs[key]);
+    }
+  }
+  if (parent) parent.append(n);
+  return n;
+}
+
+function svgTxt(parent, cls, x, y, text, anchor) {
+  var t = svgEl('text', { class: cls, x: x, y: y, 'text-anchor': anchor || 'middle' }, parent);
+  t.textContent = text;
+  return t;
+}
+
+function markerKey(opt, on) {
+  if (!on) return 'm';
+  return opt ? 'w' : 'p';
+}
+
+function seqEsc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function seqKind(arrow) {
+  if (arrow === '-->>') return ' reply';
+  if (arrow === '-)' || arrow === '--)') return ' async';
+  return '';
+}
+
+function seqHead(x, y, dir, cls) {
+  if (cls === ' async') {
+    return '<path class="m-head async" d="M' + (x - dir * 8) + ' ' + (y - 5) + ' L' + x + ' ' + y + ' L' + (x - dir * 8) + ' ' + (y + 5) + '"/>';
+  }
+  return '<path class="m-head' + cls + '" d="M' + (x - dir * 9) + ' ' + (y - 5) + ' L' + x + ' ' + y + ' L' + (x - dir * 9) + ' ' + (y + 5) + ' Z"/>';
+}
+
+function seqBadge(x, y, k) {
+  return '<g class="num"><circle cx="' + x + '" cy="' + y + '" r="9"/><text x="' + x + '" y="' + (y + 3.5) + '" text-anchor="middle">' + k + '</text></g>';
+}
+
+function seqText(x, y, lines, cls, anchor, lineH) {
+  return lines.map(function (ln, i) {
+    return '<text class="' + cls + '" x="' + x + '" y="' + (y + i * lineH) + '"' +
+      (anchor ? ' text-anchor="' + anchor + '"' : '') + '>' + seqEsc(ln) + '</text>';
+  }).join('');
+}
+
+function seqParse(src) {
+  var g = { parts: [], idx: {}, items: [], auto: false };
+  src.split('\n').forEach(function (raw) {
+    var l = raw.trim();
+    var m;
+    if (!l || l === 'sequenceDiagram') return;
+    if (l === 'autonumber') { g.auto = true; return; }
+    if ((m = l.match(/^(actor|participant)\s+(\S+)(?:\s+as\s+(.+))?$/))) {
+      g.idx[m[2]] = g.parts.length;
+      g.parts.push({ id: m[2], label: m[3] || m[2], actor: m[1] === 'actor' });
+      return;
+    }
+    if ((m = l.match(/^Note over\s+([^:]+):\s*(.*)$/))) {
+      g.items.push({ t: 'note', ps: m[1].split(',').map(function (s) { return s.trim(); }), text: m[2] });
+      return;
+    }
+    if ((m = l.match(/^(break|alt|else|opt)\b\s*(.*)$/))) {
+      g.items.push({ t: m[1], text: m[2] });
+      return;
+    }
+    if (l === 'end') { g.items.push({ t: 'end' }); return; }
+    if ((m = l.match(/^(\w+)\s*(-->>|->>|--\)|-\))\s*(\w+)\s*:\s*(.*)$/))) {
+      g.items.push({ t: 'msg', from: m[1], to: m[3], kind: m[2], text: m[4] });
+      return;
+    }
+    console.warn('Sequence diagram: line not understood:', l);
+  });
+  return g;
+}
+
+// Mirrors isDateRangeMoreThanTwoMonths in frontend/src/lib/dates.ts
+function computeTwoMonthThreshold(from) {
+  var start = new Date(from + 'T00:00:00Z');
+  var targetYear = start.getUTCFullYear();
+  var targetMonth = start.getUTCMonth() + 2;
+  var lastDayOfTargetMonth = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  var clampedDay = Math.min(start.getUTCDate(), lastDayOfTargetMonth);
+  return new Date(Date.UTC(targetYear, targetMonth, clampedDay)).toISOString().slice(0, 10);
+}
+
+function isDateRangeMoreThanTwoMonths(from, to) {
+  if (!from || !to || to <= from) {
+    return false;
+  }
+  return to >= computeTwoMonthThreshold(from);
+}
+
+function shiftIsoDateUtc(iso, days) {
+  var d = new Date(iso + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function diffIsoDays(from, to) {
+  var a = new Date(from + 'T00:00:00Z').getTime();
+  var b = new Date(to + 'T00:00:00Z').getTime();
+  return Math.round((b - a) / 86400000);
+}
+
+// Mirrors buildQueryString in frontend/src/lib/api.ts
+function buildQueryString(params) {
+  var parts = [];
+  Object.keys(params).forEach(function (k) {
+    var v = params[k];
+    if (v === undefined) return;
+    parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(String(v)));
+  });
+  return parts.length ? '?' + parts.join('&') : '';
+}
+</script>
+
+<script>
+(function () {
+  // ---------- Flow diagram & Stepper (one spec: NODES, EDGES, STAGES) ----------
+  var NODES = {
+    auth:   { x: 20,  y: 30,  w: 185, h: 90, t: 'AuthProvider',       s: 'JWT + /me + 401' },
+    client: { x: 325, y: 30,  w: 195, h: 90, t: 'API client',         s: 'apiRequest + Bearer' },
+    api:    { x: 650, y: 30,  w: 250, h: 90, t: 'Backend API',        s: 'Catalog, Analytics, Commits' },
+    filter: { x: 20,  y: 255, w: 185, h: 90, t: 'FilterProvider',     s: 'Dates, ?tz=, [] vs null' },
+    query:  { x: 325, y: 255, w: 195, h: 90, t: 'Query cache',        s: 'TanStack + AbortSignal' },
+    ui:     { x: 650, y: 255, w: 250, h: 90, t: 'Report & Admin UI',  s: 'Charts, lists, DetailModal' },
   };
-  const EDGES = [
-    { id: '1',  d: 'M105 230 V129', b: [105, 180], l: ['filter params', 118, 184, 'start'] },
-    { id: '2',  d: 'M190 64 H277',  b: [233, 64],  l: ['useQuery()', 233, 46, 'middle'] },
-    { id: '3',  d: 'M345 126 V227', b: [345, 176], l: ['signal', 330, 180, 'end'] },
-    { id: '4',  d: 'M455 264 H557', b: [506, 264], l: ['HTTP + JWT', 506, 246, 'middle'] },
-    { id: '5a', d: 'M560 302 H458', b: [509, 302], l: ['JSON 200', 509, 326, 'middle'] },
-    { id: '5b', d: 'M648 230 V129', b: [648, 180], l: ['401 -> /login', 662, 184, 'start'], opt: true },
-    { id: '6',  d: 'M395 230 V129', b: [395, 176], l: ['typed data', 410, 180, 'start'] },
+  var EDGES = [
+    { id: '1',  d: 'M205 56 H322',  b: [264, 56],  l: ['GET /me', 264, 38, 'middle'] },
+    { id: '2',  d: 'M205 286 H322', b: [264, 286], l: ['?tz= & filters', 264, 268, 'middle'] },
+    { id: '3',  d: 'M390 255 V123', b: [390, 188], l: ['AbortSignal', 372, 192, 'end'] },
+    { id: '4',  d: 'M520 56 H647',  b: [584, 56],  l: ['API endpoints', 584, 38, 'middle'] },
+    { id: '5a', d: 'M650 94 H523',  b: [586, 94],  l: ['JSON 200', 586, 118, 'middle'] },
+    { id: '5b', d: 'M325 94 H208',  b: [266, 94],  l: ['401 -> /login', 266, 118, 'middle'], opt: true },
+    { id: '6',  d: 'M455 120 V252', b: [455, 188], l: ['typed data', 473, 192, 'start'] },
+    { id: '7',  d: 'M520 282 H647', b: [584, 282], l: ['render visuals', 584, 264, 'middle'] },
+    { id: '8a', d: 'M775 255 V123', b: [775, 188], l: ['admin mutation', 793, 192, 'start'], opt: true },
+    { id: '8b', d: 'M650 320 H523', b: [586, 320], l: ['invalidateQueries', 586, 344, 'middle'], opt: true },
   ];
-  const STAGES = [
+  var STAGES = [
     {
-      t: 'Sign in',
-      n: ['page', 'client', 'api', 'auth'],
-      e: ['4', '5a'],
-      p: [
-        'LoginPage sends email, password, and remember_me to POST /api/v1/auth/login.',
-        'The Auth provider saves the JWT in localStorage or sessionStorage and loads the dashboard.',
-      ],
-    },
-    {
-      t: 'Verify session',
+      t: 'Auth bootstrap',
       n: ['auth', 'client', 'api'],
-      e: ['4', '5a'],
+      e: ['1', '4', '5a'],
       p: [
-        'On page reload, AuthProvider checks browser storage for a saved token.',
-        'The API client calls GET /api/v1/me to confirm the session and set the isAdmin flag.',
+        'AuthProvider checks browser storage for dad_access_token on startup.',
+        'API client calls GET /api/v1/me to populate user and isAdmin.',
       ],
     },
     {
-      t: 'Change filters',
-      n: ['filter', 'page', 'query'],
-      e: ['1', '2'],
+      t: 'Filter & ?tz=',
+      n: ['filter', 'query'],
+      e: ['2'],
       p: [
-        'The user changes the date range, developers, or projects in FilterBar.',
-        'FilterProvider builds query parameters and passes a new key to TanStack Query hooks.',
+        'FilterProvider detects Browser timezone and defaults to Last 7 days.',
+        'buildReportFilterParams omits null filters and keeps "" for empty selections.',
       ],
     },
     {
-      t: 'Fetch data',
-      n: ['query', 'client', 'api', 'page'],
-      e: ['3', '4', '5a', '6'],
+      t: 'Query & AbortSignal',
+      n: ['query', 'client', 'api'],
+      e: ['3', '4'],
       p: [
-        'Query cache cancels any in-flight request via AbortSignal and calls apiRequest.',
-        'Backend API returns JSON totals, daily buckets, or commits, and the Report page renders them.',
+        'Query cache passes React Query AbortSignal into apiRequest to cancel stale calls.',
+        'API client requests /developers, /projects, /analytics/*, or /commits.',
       ],
     },
     {
-      t: 'Handle 401',
-      n: ['client', 'api', 'auth', 'query'],
-      e: ['4', '5b'],
+      t: 'Charts & modals',
+      n: ['api', 'client', 'query', 'ui'],
+      e: ['5a', '6', '7'],
       p: [
-        'An expired or revoked token causes the Backend API to return HTTP 401.',
-        'The API client triggers unauthorizedHandler, which clears the token, clears Query cache, and redirects to /login.',
+        'Backend API returns JSON payloads and Catalog caches reuse responses for 60 seconds.',
+        'StackedCategoryChart, DailyActivityChart, ContributionList, and CommitDetailModal render results.',
+      ],
+    },
+    {
+      t: '401 auto-redirect',
+      n: ['client', 'auth'],
+      e: ['5b'],
+      p: [
+        'Any HTTP 401 on an authenticated call triggers unauthorizedHandler.',
+        'AuthProvider clears dad_access_token, resets Query cache, and redirects to /login.',
+      ],
+    },
+    {
+      t: 'Mutation invalidation',
+      n: ['ui', 'api', 'query'],
+      e: ['8a', '8b'],
+      p: [
+        'Admin dialogs save exclusions, map authors, or queue sync runs on Backend API.',
+        'Mutation onSuccess callbacks call invalidateQueries across analytics, commits, and catalog namespaces.',
       ],
     },
   ];
 
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const el = (tag, attrs, parent) => {
-    const n = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-    if (parent) parent.append(n);
-    return n;
-  };
-  const txt = (parent, cls, x, y, s, anchor = 'middle') => {
-    const t = el('text', { class: cls, x, y, 'text-anchor': anchor }, parent);
-    t.textContent = s;
-    return t;
-  };
-  const draw = (svg, uid) => {
-    const defs = el('defs', {}, svg);
-    for (const [name, color] of [['m', 'var(--muted)'], ['p', 'var(--primary)'], ['w', 'var(--warn)']]) {
-      const mk = el('marker', {
-        id: `${uid}-${name}`, viewBox: '0 0 8 8', refX: 8, refY: 4,
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function drawFlow(svg, uid) {
+    var defs = svgEl('defs', {}, svg);
+    [['m', 'var(--muted)'], ['p', 'var(--primary)'], ['w', 'var(--warn)']].forEach(function (pair) {
+      var mk = svgEl('marker', {
+        id: uid + '-' + pair[0], viewBox: '0 0 8 8', refX: 8, refY: 4,
         markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto',
       }, defs);
-      el('path', { d: 'M0 0 L8 4 L0 8 z', style: `fill:${color}` }, mk);
-    }
-    const m = { uid, nodes: {}, edges: {}, raf: 0 };
-    for (const [id, n] of Object.entries(NODES)) {
-      const g = el('g', { class: `node${n.store ? ' store' : ''}${n.opt ? ' opt' : ''}` }, svg);
-      el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 12 }, g);
-      const cx = n.x + n.w / 2;
-      txt(g, 't', cx, n.y + n.h / 2 - 4, n.t);
-      txt(g, 's', cx, n.y + n.h / 2 + 16, n.s);
+      svgEl('path', { d: 'M0 0 L8 4 L0 8 z', style: 'fill:' + pair[1] }, mk);
+    });
+    var m = { uid: uid, nodes: {}, edges: {}, raf: 0 };
+    Object.keys(NODES).forEach(function (id) {
+      var n = NODES[id];
+      var g = svgEl('g', { class: 'node' + (n.store ? ' store' : '') + (n.opt ? ' opt' : '') }, svg);
+      svgEl('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 12 }, g);
+      var cx = n.x + n.w / 2;
+      svgTxt(g, 't', cx, n.y + n.h / 2 - 4, n.t);
+      svgTxt(g, 's', cx, n.y + n.h / 2 + 16, n.s);
       m.nodes[id] = g;
-    }
-    m.dot = el('circle', { class: 'dot', r: 6, cx: -20, cy: -20 }, svg);
-    for (const e of EDGES) {
-      const g = el('g', { class: `edge${e.opt ? ' opt' : ''}` }, svg);
-      const path = el('path', { d: e.d, 'marker-end': `url(#${uid}-m)` }, g);
-      txt(g, 'wlabel', e.l[1], e.l[2], e.l[0], e.l[3]);
-      const b = el('g', { class: 'badge' }, g);
-      el('circle', { cx: e.b[0], cy: e.b[1], r: 11 }, b);
-      txt(b, '', e.b[0], e.b[1] + 4, e.id);
-      m.edges[e.id] = { g, path, opt: !!e.opt };
-    }
+    });
+    m.dot = svgEl('circle', { class: 'dot', r: 6, cx: -20, cy: -20 }, svg);
+    EDGES.forEach(function (e) {
+      var g = svgEl('g', { class: 'edge' + (e.opt ? ' opt' : '') }, svg);
+      var path = svgEl('path', { d: e.d, 'marker-end': 'url(#' + uid + '-m)' }, g);
+      svgTxt(g, 'wlabel', e.l[1], e.l[2], e.l[0], e.l[3]);
+      var b = svgEl('g', { class: 'badge' }, g);
+      svgEl('circle', { cx: e.b[0], cy: e.b[1], r: 11 }, b);
+      svgTxt(b, '', e.b[0], e.b[1] + 4, e.id);
+      m.edges[e.id] = { g: g, path: path, opt: !!e.opt };
+    });
     return m;
-  };
-  const setCur = (m, id, on) => {
-    const e = m.edges[id];
+  }
+
+  function setCur(m, id, on) {
+    var e = m.edges[id];
     e.g.classList.toggle('cur', on);
-    e.path.setAttribute('marker-end', `url(#${m.uid}-${on ? (e.opt ? 'w' : 'p') : 'm'})`);
-  };
-  const run = (m, ids, solo) => {
+    e.path.setAttribute('marker-end', 'url(#' + m.uid + '-' + markerKey(e.opt, on) + ')');
+  }
+
+  function runFlow(m, ids, solo) {
     cancelAnimationFrame(m.raf);
-    Object.keys(m.edges).forEach((id) => setCur(m, id, !solo && ids.includes(id)));
+    Object.keys(m.edges).forEach(function (id) { setCur(m, id, !solo && ids.indexOf(id) >= 0); });
     m.dot.style.opacity = 0;
     if (!ids.length) return;
-    if (reduceMotion) { ids.forEach((id) => setCur(m, id, true)); return; }
-    const DUR = 900, GAP = 250, PAUSE = 900;
-    let i = 0, start = null;
-    const frame = (ts) => {
-      if (start === null) { start = ts; if (solo) Object.keys(m.edges).forEach((id) => setCur(m, id, id === ids[i])); }
-      const e = m.edges[ids[i]], t = (ts - start) / DUR;
+    if (reduceMotion) { ids.forEach(function (id) { setCur(m, id, true); }); return; }
+    var DUR = 900, GAP = 250, PAUSE = 900;
+    var i = 0, start = null;
+    function frame(ts) {
+      if (start === null) {
+        start = ts;
+        if (solo) {
+          Object.keys(m.edges).forEach(function (id) { setCur(m, id, id === ids[i]); });
+        }
+      }
+      var e = m.edges[ids[i]];
+      var t = (ts - start) / DUR;
       if (t <= 1) {
-        const k = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-        const p = e.path.getPointAtLength(e.path.getTotalLength() * k);
-        m.dot.setAttribute('cx', p.x); m.dot.setAttribute('cy', p.y);
+        var k = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        var pt = e.path.getPointAtLength(e.path.getTotalLength() * k);
+        m.dot.setAttribute('cx', pt.x);
+        m.dot.setAttribute('cy', pt.y);
         m.dot.classList.toggle('opt', e.opt);
         m.dot.style.opacity = 1;
       } else {
         m.dot.style.opacity = 0;
-        if (ts - start > DUR + (i === ids.length - 1 ? PAUSE : GAP)) { i = (i + 1) % ids.length; start = null; }
+        var wait = i === ids.length - 1 ? PAUSE : GAP;
+        if (ts - start > DUR + wait) {
+          i = (i + 1) % ids.length;
+          start = null;
+        }
       }
       m.raf = requestAnimationFrame(frame);
-    };
+    }
     m.raf = requestAnimationFrame(frame);
-  };
+  }
 
-  run(draw(document.getElementById('flowSvg'), 'f'), EDGES.map((e) => e.id), true);
+  runFlow(drawFlow(document.getElementById('flowSvg'), 'f'), EDGES.map(function (e) { return e.id; }), true);
 
   // ---------- Stepper ----------
-  const root = document.querySelector('.stepper');
-  const list = root.querySelector('.steps'), bar = root.querySelector('.bar i'), text = root.querySelector('.stage-text');
-  const stepDg = draw(document.getElementById('stepSvg'), 's');
-  const cards = STAGES.map((s, i) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'step'; b.setAttribute('role', 'listitem');
-    const arrows = s.e.length ? `arrow${s.e.length > 1 ? 's' : ''} ${s.e.join(' ')}` : 'no arrow';
-    b.innerHTML = `<span class="n">${i + 1} · ${arrows}</span><span class="h"></span><span class="d"></span>`;
-    b.querySelector('.h').textContent = s.t; b.querySelector('.d').textContent = s.p[0];
-    b.onclick = () => { stop(); show(i); };
-    list.append(b); return b;
+  var root = document.querySelector('.stepper');
+  var list = root.querySelector('.steps');
+  var bar = root.querySelector('.bar i');
+  var text = root.querySelector('.stage-text');
+  var stepDg = drawFlow(document.getElementById('stepSvg'), 's');
+  var cur = 0, timer = null;
+  var playBtn = root.querySelector('[data-act=play]');
+
+  function stopPlay() {
+    clearInterval(timer);
+    timer = null;
+    playBtn.textContent = 'Play';
+  }
+
+  var cards = STAGES.map(function (s, i) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'step';
+    var arrows = s.e.length ? 'arrow' + (s.e.length > 1 ? 's ' : ' ') + s.e.join(' ') : 'no arrow';
+    b.innerHTML = '<span class="n">' + (i + 1) + ' · ' + arrows + '</span><span class="h"></span><span class="d"></span>';
+    b.querySelector('.h').textContent = s.t;
+    b.querySelector('.d').textContent = s.p[0];
+    b.addEventListener('click', function () { stopPlay(); showStage(i); });
+    var li = document.createElement('li');
+    li.append(b);
+    list.append(li);
+    return b;
   });
-  let cur = 0, timer = null;
-  const show = (i) => {
+
+  function showStage(i) {
     cur = (i + STAGES.length) % STAGES.length;
-    const st = STAGES[cur];
-    cards.forEach((c, k) => k === cur ? c.setAttribute('aria-current', 'step') : c.removeAttribute('aria-current'));
-    bar.style.transform = `scaleX(${(cur + 1) / STAGES.length})`;
-    text.replaceChildren(...st.p.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
-    for (const [id, g] of Object.entries(stepDg.nodes)) { g.classList.toggle('on', st.n.includes(id)); g.classList.toggle('dim', !st.n.includes(id)); }
-    for (const [id, e] of Object.entries(stepDg.edges)) e.g.classList.toggle('dim', !st.e.includes(id));
-    run(stepDg, st.e, false);
-    const svg = document.getElementById('stepSvg'), box = svg.parentElement;
+    var st = STAGES[cur];
+    cards.forEach(function (c, k) {
+      if (k === cur) c.setAttribute('aria-current', 'step');
+      else c.removeAttribute('aria-current');
+    });
+    bar.style.transform = 'scaleX(' + (cur + 1) / STAGES.length + ')';
+    text.replaceChildren.apply(text, st.p.map(function (line) {
+      var li = document.createElement('li');
+      li.textContent = line;
+      return li;
+    }));
+    Object.keys(stepDg.nodes).forEach(function (id) {
+      var on = st.n.indexOf(id) >= 0;
+      stepDg.nodes[id].classList.toggle('on', on);
+      stepDg.nodes[id].classList.toggle('dim', !on);
+    });
+    Object.keys(stepDg.edges).forEach(function (id) {
+      stepDg.edges[id].g.classList.toggle('dim', st.e.indexOf(id) < 0);
+    });
+    runFlow(stepDg, st.e, false);
+    var svg = document.getElementById('stepSvg');
+    var box = svg.parentElement;
     if (box.scrollWidth > box.clientWidth) {
-      const xs = st.n.map((id) => NODES[id]).flatMap((n) => [n.x, n.x + n.w]);
-      const mid = (Math.min(...xs) + Math.max(...xs)) / 2 * (svg.clientWidth / svg.viewBox.baseVal.width);
+      var xs = [];
+      st.n.forEach(function (id) { xs.push(NODES[id].x, NODES[id].x + NODES[id].w); });
+      var mid = (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2 * (svg.clientWidth / svg.viewBox.baseVal.width);
       box.scrollTo({ left: mid - box.clientWidth / 2, behavior: reduceMotion ? 'auto' : 'smooth' });
     }
-  };
-  const playBtn = root.querySelector('[data-act=play]');
-  const stop = () => { clearInterval(timer); timer = null; playBtn.textContent = 'Play'; };
-  root.querySelector('[data-act=back]').onclick = () => { stop(); show(cur - 1); };
-  root.querySelector('[data-act=next]').onclick = () => { stop(); show(cur + 1); };
-  playBtn.onclick = () => {
-    if (timer) return stop();
+  }
+
+  root.querySelector('[data-act=back]').addEventListener('click', function () { stopPlay(); showStage(cur - 1); });
+  root.querySelector('[data-act=next]').addEventListener('click', function () { stopPlay(); showStage(cur + 1); });
+  playBtn.addEventListener('click', function () {
+    if (timer) { stopPlay(); return; }
     playBtn.textContent = 'Pause';
-    timer = setInterval(() => show(cur + 1), 3200);
-  };
-  show(0);
+    timer = setInterval(function () { showStage(cur + 1); }, 3200);
+  });
+  showStage(0);
 
   // Print-only stepper expansion
-  const paper = document.createElement('div');
+  var paper = document.createElement('div');
   paper.className = 'print-only stage-print';
-  STAGES.forEach((st, i) => {
-    const item = document.createElement('div');
+  STAGES.forEach(function (st, i) {
+    var item = document.createElement('div');
     item.className = 'stage-print-item';
-    const h = document.createElement('h3'); h.textContent = `${i + 1}. ${st.t}`;
-    const n = document.createElement('p'); n.className = 'small muted';
-    n.textContent = st.e.length ? `Arrow${st.e.length > 1 ? 's' : ''} ${st.e.join(' ')}` : 'No arrow';
-    const svg = document.createElementNS(NS, 'svg');
+    var h = document.createElement('h3');
+    h.textContent = (i + 1) + '. ' + st.t;
+    var n = document.createElement('p');
+    n.className = 'small muted';
+    n.textContent = st.e.length ? 'Arrow' + (st.e.length > 1 ? 's ' : ' ') + st.e.join(' ') : 'No arrow';
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('class', 'dg stage-dg');
     svg.setAttribute('viewBox', document.getElementById('stepSvg').getAttribute('viewBox'));
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', `Stage ${i + 1}, ${st.t}: the active parts and arrows are highlighted.`);
-    const m = draw(svg, 'p' + i);
+    svg.setAttribute('aria-label', 'Stage ' + (i + 1) + ', ' + st.t + ': the active parts and arrows are highlighted.');
+    var m = drawFlow(svg, 'p' + i);
     m.dot.remove();
-    for (const [id, g] of Object.entries(m.nodes)) { g.classList.toggle('on', st.n.includes(id)); g.classList.toggle('dim', !st.n.includes(id)); }
-    for (const [id, e] of Object.entries(m.edges)) { e.g.classList.toggle('dim', !st.e.includes(id)); setCur(m, id, st.e.includes(id)); }
-    const ul = document.createElement('ul'); ul.className = 'small';
-    ul.append(...st.p.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+    Object.keys(m.nodes).forEach(function (id) {
+      var on = st.n.indexOf(id) >= 0;
+      m.nodes[id].classList.toggle('on', on);
+      m.nodes[id].classList.toggle('dim', !on);
+    });
+    Object.keys(m.edges).forEach(function (id) {
+      var active = st.e.indexOf(id) >= 0;
+      m.edges[id].g.classList.toggle('dim', !active);
+      setCur(m, id, active);
+    });
+    var ul = document.createElement('ul');
+    ul.className = 'small';
+    st.p.forEach(function (line) {
+      var li = document.createElement('li');
+      li.textContent = line;
+      ul.append(li);
+    });
     item.append(h, n, svg, ul);
     paper.append(item);
   });
   root.append(paper);
 
-  // ---------- Interactive filter contract demo ----------
-  // Mirrors buildReportFilterParams (src/context/FilterContext.tsx) and buildQueryString (src/lib/api.ts).
-  const ALL_DEVS = ['dev-1', 'dev-2', 'dev-3'];
-  const devChecks = Array.from(document.querySelectorAll('[data-dev]'));
-  const lockCheck = document.getElementById('lockDetail');
-  const buildQueryString = (params) => {
-    const parts = [];
-    for (const [k, v] of Object.entries(params)) {
-      if (v === undefined) continue;
-      parts.push(`${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`);
+  // ---------- Interactive Demo A: Daily -> Monthly rollup ----------
+  var rollupFrom = document.getElementById('rollupFrom');
+  var rollupSpan = document.getElementById('rollupSpan');
+  var rollupDaysLabel = document.getElementById('rollupDaysLabel');
+  var rollupToLabel = document.getElementById('rollupToLabel');
+  var rollupBandScroll = document.getElementById('rollupBandScroll');
+  var rollupBandMonthly = document.getElementById('rollupBandMonthly');
+  var rollupMarkScroll = document.getElementById('rollupMarkScroll');
+  var rollupMarkMonthly = document.getElementById('rollupMarkMonthly');
+  var rollupResult = document.getElementById('rollupResult');
+  var rollupIcon = document.getElementById('rollupIcon');
+  var rollupHead = document.getElementById('rollupHead');
+  var rollupBody = document.getElementById('rollupBody');
+  var MAX_SPAN = 110;
+
+  function updateRollupDemo() {
+    var from = rollupFrom.value || '2026-10-01';
+    var offsetDays = Number(rollupSpan.value);
+    var dayCount = offsetDays + 1;
+    var to = shiftIsoDateUtc(from, offsetDays);
+    var threshold = computeTwoMonthThreshold(from);
+    var thresholdOffset = Math.min(MAX_SPAN, Math.max(15, diffIsoDays(from, threshold)));
+    var scrollPct = (14 / MAX_SPAN) * 100;
+    var monthlyPct = (thresholdOffset / MAX_SPAN) * 100;
+
+    rollupBandScroll.style.left = scrollPct + '%';
+    rollupBandScroll.style.width = Math.max(0, monthlyPct - scrollPct) + '%';
+    rollupBandMonthly.style.left = monthlyPct + '%';
+    rollupMarkScroll.style.left = scrollPct + '%';
+    rollupMarkMonthly.style.left = monthlyPct + '%';
+
+    rollupDaysLabel.textContent = dayCount + (dayCount === 1 ? ' day' : ' days');
+    rollupToLabel.textContent = to;
+
+    var monthly = isDateRangeMoreThanTwoMonths(from, to);
+    if (monthly) {
+      rollupResult.className = 'result primary';
+      rollupIcon.textContent = 'M';
+      rollupHead.textContent = 'Code activity (Monthly) via BucketedActivityChart';
+      rollupBody.textContent = 'to (' + to + ') >= threshold (' + threshold + '). DailyActivityChart calls mapMonthlyBuckets(days).';
+    } else if (dayCount > 14) {
+      rollupResult.className = 'result warn';
+      rollupIcon.textContent = '⇄';
+      rollupHead.textContent = 'Scroll horizontally for all ' + dayCount + ' days';
+      rollupBody.textContent = 'to (' + to + ') < threshold (' + threshold + '). DailyActivityChart keeps daily bars with horizontal scroll.';
+    } else {
+      rollupResult.className = 'result ok';
+      rollupIcon.textContent = '✓';
+      rollupHead.textContent = 'Daily stacked bars without horizontal scroll';
+      rollupBody.textContent = dayCount + ' days <= 14 and below threshold (' + threshold + '). DailyActivityChart fits all bars on screen.';
     }
-    return parts.length ? `?${parts.join('&')}` : '';
-  };
-  const updateFilterDemo = () => {
-    const locked = lockCheck.checked;
-    devChecks.forEach((c) => { c.disabled = locked; });
-    const selected = devChecks.filter((c) => c.checked).map((c) => c.dataset.dev);
-    let devParam;
+  }
+
+  rollupFrom.addEventListener('change', updateRollupDemo);
+  rollupSpan.addEventListener('input', updateRollupDemo);
+  document.querySelectorAll('[data-rollup-preset]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var parts = btn.dataset.rollupPreset.split(',');
+      rollupFrom.value = parts[0];
+      rollupSpan.value = parts[1];
+      updateRollupDemo();
+    });
+  });
+  updateRollupDemo();
+
+  // ---------- Interactive Demo B: Omitted vs Empty Filter ----------
+  var ALL_DEVS = ['dev-1', 'dev-2', 'dev-3'];
+  var devChecks = Array.prototype.slice.call(document.querySelectorAll('[data-dev]'));
+  var lockCheck = document.getElementById('lockDetail');
+
+  function updateFilterDemo() {
+    var locked = lockCheck.checked;
+    devChecks.forEach(function (c) { c.disabled = locked; });
+    var selected = devChecks.filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.dev; });
+    var devParam;
     if (locked) {
       devParam = 'dev-1';
     } else if (selected.length === 0) {
@@ -849,24 +1365,28 @@ svg text { font-family: var(--font); fill: var(--text); }
     } else if (selected.length < ALL_DEVS.length) {
       devParam = selected.join(',');
     }
-    const qs = buildQueryString({ from: '2026-11-26', to: '2026-12-02', developer_ids: devParam });
-    const fullUrl = `/api/v1/analytics/summary${qs}`;
-    let cls, icon, head, body;
+    var qs = buildQueryString({ from: '2026-11-26', to: '2026-12-02', developer_ids: devParam, tz: 'Asia/Kuala_Lumpur' });
+    var fullUrl = '/api/v1/analytics/summary' + qs;
+    var cls, icon, head, body;
     if (locked) {
-      cls = 'ok'; icon = 'L';
-      head = 'Locked to one developer (detail route)';
-      body = 'fixedDeveloperId overrides the global selection and always sends developer_ids=dev-1.';
+      cls = 'ok';
+      icon = 'L';
+      head = 'Locked to one developer (fixedDeveloperId)';
+      body = 'DeveloperDetailPage overrides FilterProvider and always sends developer_ids=dev-1.';
     } else if (devParam === undefined) {
-      cls = 'ok'; icon = '✓';
+      cls = 'ok';
+      icon = '✓';
       head = 'All active developers selected (parameter omitted)';
-      body = 'FilterProvider omits developer_ids so the Backend API includes every active developer.';
+      body = 'FilterProvider returns undefined for developer_ids so Backend API includes every active developer.';
     } else if (devParam === '') {
-      cls = 'warn'; icon = '!';
+      cls = 'warn';
+      icon = '!';
       head = 'Zero developers selected (explicit empty parameter sent)';
-      body = 'buildQueryString keeps developer_ids= so the Backend API returns zero totals instead of all records.';
+      body = 'buildQueryString preserves developer_ids= so Backend API returns zero totals instead of all records.';
     } else {
-      cls = 'ok'; icon = '✓';
-      head = `Subset selected (${selected.length} of ${ALL_DEVS.length} developers)`;
+      cls = 'ok';
+      icon = '✓';
+      head = 'Subset selected (' + selected.length + ' of ' + ALL_DEVS.length + ' developers)';
       body = 'FilterProvider sends the selected UUIDs separated by commas.';
     }
     document.getElementById('demoResult').className = 'result ' + cls;
@@ -874,37 +1394,218 @@ svg text { font-family: var(--font); fill: var(--text); }
     document.getElementById('demoHead').textContent = head;
     document.getElementById('demoBody').textContent = body;
     document.getElementById('demoQuery').textContent = fullUrl;
-  };
-  devChecks.forEach((c) => c.addEventListener('change', updateFilterDemo));
+  }
+
+  devChecks.forEach(function (c) { c.addEventListener('change', updateFilterDemo); });
   lockCheck.addEventListener('change', updateFilterDemo);
-  document.getElementById('selectAllBtn').addEventListener('click', () => {
+  document.getElementById('selectAllBtn').addEventListener('click', function () {
     lockCheck.checked = false;
-    devChecks.forEach((c) => { c.checked = true; });
+    devChecks.forEach(function (c) { c.checked = true; });
     updateFilterDemo();
   });
-  document.getElementById('clearAllBtn').addEventListener('click', () => {
+  document.getElementById('clearAllBtn').addEventListener('click', function () {
     lockCheck.checked = false;
-    devChecks.forEach((c) => { c.checked = false; });
+    devChecks.forEach(function (c) { c.checked = false; });
     updateFilterDemo();
   });
   updateFilterDemo();
 })();
 </script>
+
 <script>
+// ---------- Sequence diagrams: draw Mermaid .seq-src blocks ----------
+(function () {
+  var SEQ = { COL: 150, TOP: 16, BOX_H: 44, LINE: 16, MAX_BUTTONS: 4 };
+  var SEQ_TEXT = {
+    pick: 'Scenario', source: 'Show the Mermaid source', hint: 'Swipe sideways to see all of it.',
+    stop: 'Stop when', when: 'If', otherwise: 'Otherwise',
+    aria: function (title, steps, parts) {
+      return title + '. Sequence diagram with ' + steps + ' numbered steps between ' + parts + '.';
+    },
+  };
+  var seqCanvas = document.createElement('canvas').getContext('2d');
+  var seqFont = getComputedStyle(document.body).fontFamily;
+
+  function seqWidth(t, size, bold) {
+    seqCanvas.font = (bold ? '700 ' : '') + size + 'px ' + seqFont;
+    return seqCanvas.measureText(t).width;
+  }
+
+  function seqWrap(t, max, size, bold) {
+    var lines = [];
+    var cur = '';
+    t.split(' ').forEach(function (w) {
+      var next = cur ? cur + ' ' + w : w;
+      if (cur && seqWidth(next, size, bold) > max) {
+        lines.push(cur);
+        cur = w;
+      } else {
+        cur = next;
+      }
+    });
+    if (cur) lines.push(cur);
+    return lines;
+  }
+
+  function seqFrameHead(f, y0, tab, cond) {
+    var tw = seqWidth(tab, 11, true) + 16;
+    var cl = seqWrap(cond, f.r - f.l - tw - 24, 12, true);
+    f.last = y0 + Math.max(22, cl.length * SEQ.LINE + 8) + 14;
+    return '<path class="tab" d="M' + f.l + ' ' + (y0 + 6) + ' a6 6 0 0 1 6 -6 h' + (tw - 6) + ' v16 l-6 6 h' + (-tw) + ' z"/>' +
+      '<text class="tabt" x="' + (f.l + 8) + '" y="' + (y0 + 15) + '">' + seqEsc(tab) + '</text>' +
+      seqText(f.l + tw + 10, y0 + 15, cl, 'cond', '', SEQ.LINE);
+  }
+
+  function seqRender(src, title) {
+    var g = seqParse(src);
+    function X(id) { return 90 + g.idx[id] * SEQ.COL; }
+    var W = 90 * 2 + (g.parts.length - 1) * SEQ.COL + 60;
+    var back = [], mid = [], front = [], stack = [];
+    var y = SEQ.TOP + SEQ.BOX_H + 20, num = 0;
+
+    g.items.forEach(function (it) {
+      if (it.t === 'msg') {
+        num++;
+        var x1 = X(it.from), x2 = X(it.to), self = it.from === it.to, cls = seqKind(it.kind);
+        var span = self ? 230 : Math.abs(x2 - x1) - 34;
+        var lines = seqWrap(it.text, Math.max(span, 170), 12);
+        var tx = self ? x1 + 22 : (x1 + x2) / 2;
+        front.push(seqText(tx, y + 12, lines, 'm-text', self ? 'start' : 'middle', SEQ.LINE));
+        y += lines.length * SEQ.LINE + 6;
+        if (self) {
+          mid.push('<path class="m-line' + cls + '" d="M' + x1 + ' ' + y + ' h28 v18 h-24"/>', seqHead(x1 + 2, y + 18, -1, cls));
+          if (g.auto) front.push(seqBadge(x1 - 14, y, num));
+          y += 32;
+        } else {
+          var dir = x2 > x1 ? 1 : -1;
+          var end = x2 - dir * 2;
+          var gap = cls === ' async' ? 0 : 7;
+          mid.push('<line class="m-line' + cls + '" x1="' + x1 + '" y1="' + y + '" x2="' + (end - dir * gap) + '" y2="' + y + '"/>', seqHead(end, y, dir, cls));
+          if (g.auto) front.push(seqBadge(x1 + dir * 14, y, num));
+          y += 18;
+        }
+      } else if (it.t === 'note') {
+        var xs = it.ps.map(X);
+        var a = Math.min.apply(null, xs) - 60;
+        var b = Math.max.apply(null, xs) + 60;
+        var nl = seqWrap(it.text, b - a - 20, 12);
+        var h = nl.length * SEQ.LINE + 12;
+        front.push('<g class="note"><rect x="' + a + '" y="' + y + '" width="' + (b - a) + '" height="' + h + '" rx="4"/>' + seqText((a + b) / 2, y + 18, nl, '', 'middle', SEQ.LINE) + '</g>');
+        y += h + 14;
+      } else if (it.t === 'break' || it.t === 'alt' || it.t === 'opt') {
+        var depth = stack.length, isBreak = it.t === 'break';
+        var f = { kind: isBreak ? 'break' : 'alt', y: y, l: 12 + depth * 8, r: W - 12 - depth * 8, parts: [] };
+        f.parts.push(seqFrameHead(f, y, isBreak ? SEQ_TEXT.stop : SEQ_TEXT.when, it.text));
+        y = f.last;
+        stack.push(f);
+      } else if (it.t === 'else') {
+        var curF = stack[stack.length - 1];
+        y += 4;
+        curF.parts.push('<line class="else-line" x1="' + curF.l + '" y1="' + y + '" x2="' + curF.r + '" y2="' + y + '"/>', seqFrameHead(curF, y, SEQ_TEXT.otherwise, it.text));
+        y = curF.last;
+      } else if (it.t === 'end') {
+        var done = stack.pop();
+        y += 2;
+        back.push('<g class="frame ' + done.kind + '"><rect class="box" x="' + done.l + '" y="' + done.y + '" width="' + (done.r - done.l) + '" height="' + (y - done.y) + '" rx="6"/>' + done.parts.join('') + '</g>');
+        y += 14;
+      }
+    });
+
+    var bottom = y + 6, H = bottom + SEQ.BOX_H + SEQ.TOP;
+    var heads = g.parts.map(function (p) {
+      var x = X(p.id), lines = seqWrap(p.label, SEQ.COL - 24, 12, true), bw = SEQ.COL - 14;
+      function box(yy) {
+        return '<rect class="pbox' + (p.actor ? ' actor' : '') + '" x="' + (x - bw / 2) + '" y="' + yy + '" width="' + bw + '" height="' + SEQ.BOX_H + '" rx="' + (p.actor ? 22 : 6) + '"/>' +
+          seqText(x, yy + SEQ.BOX_H / 2 + 4 - (lines.length - 1) * SEQ.LINE / 2, lines, 'plabel', 'middle', SEQ.LINE);
+      }
+      return '<line class="life" x1="' + x + '" y1="' + (SEQ.TOP + SEQ.BOX_H) + '" x2="' + x + '" y2="' + bottom + '"/>' + box(SEQ.TOP) + box(bottom);
+    }).join('');
+    var aria = SEQ_TEXT.aria(title, num, g.parts.map(function (p) { return p.label; }).join(', '));
+    return '<svg class="sq" viewBox="0 0 ' + W + ' ' + H + '" style="width:' + W + 'px;max-width:none" role="img" aria-label="' + seqEsc(aria) + '">' +
+      back.join('') + heads + mid.join('') + front.join('') + '</svg>';
+  }
+
+  var srcs = Array.prototype.slice.call(document.querySelectorAll('.seq-src'));
+  var picker = document.getElementById('seqPicker'), figs = document.getElementById('seqFigs');
+  if (!srcs.length || !picker || !figs) return;
+
+  var figEls = srcs.map(function (s, i) {
+    var fig = document.createElement('figure');
+    fig.className = 'seq-fig card';
+    fig.id = 'seq-' + (i + 1);
+    fig.innerHTML = '<h3>' + seqEsc(s.dataset.title) + '</h3><div class="scroll">' + seqRender(s.textContent, s.dataset.title) + '</div>' +
+      '<p class="scroll-hint">' + seqEsc(SEQ_TEXT.hint) + '</p>' +
+      '<details class="src no-print"><summary>' + seqEsc(SEQ_TEXT.source) + '</summary><pre><code>' +
+      seqEsc(s.textContent.replace(/^\n+|\s+$/g, '')) + '</code></pre></details>';
+    figs.append(fig);
+    return fig;
+  });
+
+  var sync = function () {};
+  function showSeq(k) {
+    figEls.forEach(function (f, i) { f.hidden = i !== k; });
+    sync(k);
+  }
+
+  if (srcs.length > SEQ.MAX_BUTTONS) {
+    picker.innerHTML = '<label class="field seq-pick"><span>' + seqEsc(SEQ_TEXT.pick) + '</span><select></select></label>';
+    var sel = picker.querySelector('select'), groups = {};
+    srcs.forEach(function (s, i) {
+      var parent = sel;
+      if (s.dataset.group) {
+        parent = groups[s.dataset.group];
+        if (!parent) {
+          parent = document.createElement('optgroup');
+          parent.label = s.dataset.group;
+          groups[s.dataset.group] = parent;
+          sel.append(parent);
+        }
+      }
+      parent.append(new Option(s.dataset.title, String(i)));
+    });
+    sel.addEventListener('change', function () { showSeq(Number(sel.value)); });
+    sync = function (k) { sel.value = String(k); };
+  } else if (srcs.length > 1) {
+    picker.innerHTML = '<fieldset class="field seq-pick"><legend>' + seqEsc(SEQ_TEXT.pick) + '</legend></fieldset>';
+    var set = picker.querySelector('fieldset');
+    var btns = srcs.map(function (s, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = s.dataset.title;
+      b.addEventListener('click', function () { showSeq(i); });
+      set.append(b);
+      return b;
+    });
+    sync = function (k) {
+      btns.forEach(function (b, i) { b.setAttribute('aria-pressed', String(i === k)); });
+    };
+  }
+  showSeq(0);
+})();
+</script>
+
+<script>
+// ---------- Shell navigation, theme, text size, and PDF dialog ----------
 (function () {
   var d = document.documentElement;
-  var save = function (k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+  function savePref(k, v) {
+    try {
+      if (v == null) localStorage.removeItem(k);
+      else localStorage.setItem(k, v);
+    } catch (e) {}
+  }
 
   var themeBtns = document.querySelectorAll('[data-theme-btn]');
-  var showTheme = function () {
-    var cur = d.getAttribute('data-theme') || 'auto';
+  function showTheme() {
+    var cur = d.dataset.theme || 'auto';
     themeBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeBtn === cur)); });
-  };
+  }
   themeBtns.forEach(function (b) {
     b.addEventListener('click', function () {
       var t = b.dataset.themeBtn;
-      if (t === 'auto') d.removeAttribute('data-theme'); else d.setAttribute('data-theme', t);
-      save('doc-theme', t === 'auto' ? null : t);
+      if (t === 'auto') delete d.dataset.theme;
+      else d.dataset.theme = t;
+      savePref('doc-theme', t === 'auto' ? null : t);
       showTheme();
     });
   });
@@ -912,21 +1613,21 @@ svg text { font-family: var(--font); fill: var(--text); }
 
   var STEPS = [0.875, 1, 1.125, 1.25, 1.5];
   var sizeBtns = document.querySelectorAll('[data-scale-btn]'), sizeOut = document.querySelector('.size-value');
-  var scale = function () { return Number(getComputedStyle(d).getPropertyValue('--scale')) || 1; };
-  var showSize = function () {
-    var s = scale(), i = STEPS.indexOf(s);
+  function getScale() { return Number(getComputedStyle(d).getPropertyValue('--scale')) || 1; }
+  function showSize() {
+    var s = getScale(), i = STEPS.indexOf(s);
     sizeOut.textContent = Math.round(s * 1000) / 10 + ' %';
     sizeBtns.forEach(function (b) {
       b.disabled = (b.dataset.scaleBtn === '-1' && i === 0) || (b.dataset.scaleBtn === '1' && i === STEPS.length - 1);
     });
-  };
+  }
   sizeBtns.forEach(function (b) {
     b.addEventListener('click', function () {
-      var i = STEPS.indexOf(scale());
+      var i = STEPS.indexOf(getScale());
       if (i < 0) i = 1;
       var next = STEPS[Math.min(STEPS.length - 1, Math.max(0, i + Number(b.dataset.scaleBtn)))];
       d.style.setProperty('--scale', next);
-      save('doc-scale', next === 1 ? null : next);
+      savePref('doc-scale', next === 1 ? null : next);
       showSize();
     });
   });
@@ -945,37 +1646,44 @@ svg text { font-family: var(--font); fill: var(--text); }
   document.querySelectorAll('.toc').forEach(function (list) {
     sections.forEach(function (s, i) {
       var li = document.createElement('li'), a = document.createElement('a');
-      a.href = '#' + s.id; a.textContent = titles[i];
-      li.append(a); list.append(li); links.push(a);
+      a.href = '#' + s.id;
+      a.textContent = titles[i];
+      li.append(a);
+      list.append(li);
+      links.push(a);
     });
   });
 
   sections.forEach(function (s, i) {
     var a = document.createElement('a');
-    a.className = 'h-anchor'; a.href = '#' + s.id; a.textContent = '#';
+    a.className = 'h-anchor';
+    a.href = '#' + s.id;
+    a.textContent = '#';
     a.setAttribute('aria-label', 'Copy the link to ' + titles[i]);
     a.addEventListener('click', function () {
       if (!navigator.clipboard) return;
       navigator.clipboard.writeText(location.href.split('#')[0] + '#' + s.id).then(function () {
-        a.textContent = 'Link copied'; a.classList.add('is-copied');
+        a.textContent = 'Link copied';
+        a.classList.add('is-copied');
         setTimeout(function () { a.textContent = '#'; a.classList.remove('is-copied'); }, 1500);
       }, function () {});
     });
     s.querySelector('h2').append(a);
   });
 
+  var pad2 = function (n) { return String(n).padStart(2, '0'); };
   var meta = document.createElement('p');
   meta.className = 'print-only print-meta';
   document.querySelector('main').prepend(meta);
   window.addEventListener('beforeprint', function () {
-    var t = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
-    meta.textContent = 'Exported on ' + t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()) +
+    var t = new Date();
+    meta.textContent = 'Exported on ' + t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()) +
       (/^https?:/.test(location.protocol) ? ' from ' + location.href.split('#')[0] : '') + '.';
   });
   if (!sections.length) { navBtn.hidden = true; side.hidden = true; }
 
   var pops = [[navBtn, navPop], [setBtn, setPop]];
-  var setOpen = function (btn, pop, open) {
+  function setOpen(btn, pop, open) {
     btn.setAttribute('aria-expanded', String(open));
     pop.hidden = !open;
     if (!open) return;
@@ -983,12 +1691,13 @@ svg text { font-family: var(--font); fill: var(--text); }
     pops.forEach(function (p) { if (p[1] !== pop) setOpen(p[0], p[1], false); });
     var cur = pop.querySelector('[aria-current="true"]');
     if (cur) cur.scrollIntoView({ block: 'nearest' });
-  };
-  var anyOpen = function () { return pops.some(function (p) { return !p[1].hidden; }); };
+  }
+  function anyOpen() { return pops.some(function (p) { return !p[1].hidden; }); }
   pops.forEach(function (p) { p[0].addEventListener('click', function () { setOpen(p[0], p[1], p[1].hidden); }); });
   navPop.addEventListener('click', function (e) { if (e.target.closest('a')) setOpen(navBtn, navPop, false); });
+
   var pdfDlg = document.querySelector('.pdf-dialog'), pdfSkip = pdfDlg.querySelector('.pdf-skip');
-  var printNow = function () { setTimeout(function () { window.print(); }, 50); };
+  function printNow() { setTimeout(function () { window.print(); }, 50); }
   bar.querySelector('.pdf-btn').addEventListener('click', function () {
     pops.forEach(function (p) { setOpen(p[0], p[1], false); });
     var skip = false;
@@ -1002,7 +1711,7 @@ svg text { font-family: var(--font); fill: var(--text); }
     if (!b) return;
     pdfDlg.close();
     if (b.value !== 'print') return;
-    if (pdfSkip.checked) save('doc-pdf-help', 'off');
+    if (pdfSkip.checked) savePref('doc-pdf-help', 'off');
     printNow();
   });
   document.addEventListener('keydown', function (e) {
@@ -1014,7 +1723,7 @@ svg text { font-family: var(--font); fill: var(--text); }
   });
 
   var progress = bar.querySelector('.bar-progress'), lastY = window.scrollY, current, ticking = false;
-  var update = function () {
+  function update() {
     ticking = false;
     var y = window.scrollY, max = d.scrollHeight - window.innerHeight;
     progress.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, y / max) : 0) + ')';
@@ -1036,7 +1745,7 @@ svg text { font-family: var(--font); fill: var(--text); }
       var r = mark.getBoundingClientRect(), box = side.getBoundingClientRect();
       if (r.top < box.top || r.bottom > box.bottom) side.scrollTop += r.top - box.top - box.height / 2;
     }
-  };
+  }
   window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
   window.addEventListener('resize', update);
   update();

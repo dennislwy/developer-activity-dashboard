@@ -11,7 +11,7 @@
     var d = document.documentElement;
     try {
       var t = localStorage.getItem('doc-theme');
-      if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t);
+      if (t === 'light' || t === 'dark') d.dataset.theme = t;
       var s = Number(localStorage.getItem('doc-scale'));
       if (s >= 0.875 && s <= 1.5) d.style.setProperty('--scale', s);
     } catch (e) { /* storage blocked: defaults apply */ }
@@ -21,10 +21,10 @@
 /* ---------- Tokens: light, then dark for "auto" and for an explicit choice ---------- */
 :root {
   --scale: 1;
-  --bg: #f8f8fd; --surface: #ffffff; --surface-2: #f2f3ff; --line: #e4e2f2;
-  --text: #191c21; --muted: #5e5f6a; --primary: #4d15c9; --primary-soft: #dfe0ff;
-  --on-primary-soft: #380d99; --warn: #8a5300; --warn-soft: #ffe2bd; --err: #93000a;
-  --err-soft: #ffdad6; --ok: #0e6746; --ok-soft: #d6f5e6; --code-bg: #f1effb;
+  --bg: #fbf8ff; --surface: #ffffff; --surface-2: #f3eefc; --line: #e4ddf2;
+  --text: #1c1a22; --muted: #5d5868; --primary: #6750a4; --primary-soft: #e9ddff;
+  --on-primary-soft: #4f378b; --warn: #8a5300; --warn-soft: #ffe2bd; --err: #b3261e;
+  --err-soft: #f9dedc; --ok: #1f6b3a; --ok-soft: #d4f1dc; --code-bg: #f1ecf9;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
           "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
@@ -32,22 +32,22 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #13121a; --surface: #1c1b24; --surface-2: #252331; --line: #373445;
-    --text: #eae7f3; --muted: #b1adc0; --primary: #c9b8ff; --primary-soft: #342859;
-    --on-primary-soft: #ece6ff; --warn: #ffb95c; --warn-soft: #4a3214; --err: #ffb4ab;
-    --err-soft: #5a1d19; --ok: #7fdcb2; --ok-soft: #173c2d; --code-bg: #292636;
+    --bg: #141218; --surface: #1d1b22; --surface-2: #26232d; --line: #38343f;
+    --text: #e8e3ee; --muted: #b0a9bb; --primary: #cfbcff; --primary-soft: #3b2f5c;
+    --on-primary-soft: #e9ddff; --warn: #ffb95c; --warn-soft: #4a3214; --err: #f2b8b5;
+    --err-soft: #5a1d19; --ok: #8fd9a6; --ok-soft: #1b3d26; --code-bg: #2a2632;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #13121a; --surface: #1c1b24; --surface-2: #252331; --line: #373445;
-  --text: #eae7f3; --muted: #b1adc0; --primary: #c9b8ff; --primary-soft: #342859;
-  --on-primary-soft: #ece6ff; --warn: #ffb95c; --warn-soft: #4a3214; --err: #ffb4ab;
-  --err-soft: #5a1d19; --ok: #7fdcb2; --ok-soft: #173c2d; --code-bg: #292636;
+  --bg: #141218; --surface: #1d1b22; --surface-2: #26232d; --line: #38343f;
+  --text: #e8e3ee; --muted: #b0a9bb; --primary: #cfbcff; --primary-soft: #3b2f5c;
+  --on-primary-soft: #e9ddff; --warn: #ffb95c; --warn-soft: #4a3214; --err: #f2b8b5;
+  --err-soft: #5a1d19; --ok: #8fd9a6; --ok-soft: #1b3d26; --code-bg: #2a2632;
   color-scheme: dark;
 }
 
-/* ---------- Text size ---------- */
+/* ---------- Text size: every text size is in rem, so one root value scales the page ---------- */
 html { font-size: calc(100% * var(--scale)); -webkit-text-size-adjust: 100%; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.5 var(--font); font-synthesis: none; overflow-wrap: anywhere; }
@@ -65,6 +65,7 @@ h2:hover .h-anchor, .h-anchor:focus-visible { opacity: 1; }
 @media (hover: none) { .h-anchor { opacity: .5; } }
 .h-anchor.is-copied { opacity: 1; color: var(--ok); font-size: 0.875rem; font-weight: 700; }
 .small { font-size: 0.875rem; line-height: 1.43; }
+:lang(zh) body, body:lang(zh) { line-height: 1.75; }
 
 /* ---------- Page bar and contents ---------- */
 .doc-bar { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 88%, transparent);
@@ -82,7 +83,8 @@ h2:hover .h-anchor, .h-anchor:focus-visible { opacity: 1; }
 .doc-bar button:focus-visible, .toc a:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .doc-bar button:disabled { opacity: .4; cursor: not-allowed; }
 .ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.bar-where { flex: 1; min-width: 0; margin: 0; display: flex; align-items: baseline; gap: 8px; font: 14px/20px var(--font); white-space: nowrap; }
+.bar-where { flex: 1; min-width: 0; margin: 0; display: flex; align-items: baseline; gap: 8px; font: 14px/20px var(--font);
+  white-space: nowrap; }
 .bar-title, .bar-section { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bar-title { flex: 0 1 auto; font-weight: 700; color: var(--text); opacity: 0; transition: opacity .2s cubic-bezier(0,0,.2,1); }
 .bar-where.is-past-title .bar-title { opacity: 1; }
@@ -97,10 +99,14 @@ h2:hover .h-anchor, .h-anchor:focus-visible { opacity: 1; }
 @keyframes pop-in { from { opacity: 0; transform: translateY(-4px); } }
 .pop-contents { left: 16px; width: min(360px, calc(100vw - 32px)); padding: 8px; }
 .pop-settings { right: 16px; width: min(296px, calc(100vw - 32px)); padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.pop-settings, .pop-settings fieldset { margin: 0; min-width: 0; }
+.pop-settings fieldset { padding: 0; border: 0; }
+.pop-settings legend { padding: 0; }
 .pop-label { font: 700 12px/16px var(--font); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 8px; }
 .seg { display: flex; align-items: center; padding: 4px; gap: 4px; border-radius: 12px; background: var(--surface-2); }
 .seg button { flex: 1; }
-.doc-bar .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 700; box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.doc-bar .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 700;
+  box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
 .size-value { flex: 1; text-align: center; font: 700 14px/20px var(--font); font-variant-numeric: tabular-nums; }
 .toc { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .toc a { display: flex; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: 8px;
@@ -114,7 +120,8 @@ h2:hover .h-anchor, .h-anchor:focus-visible { opacity: 1; }
 @media (min-width: 1200px) {
   .layout { display: grid; grid-template-columns: 224px minmax(0, 57.5rem); justify-content: center; gap: 48px; padding: 0 16px; }
   .layout > main { margin: 0; padding-left: 0; padding-right: 0; }
-  .toc-side { display: block; position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 64px); overflow-y: auto; padding: 24px 0; }
+  .toc-side { display: block; position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 64px);
+    overflow-y: auto; padding: 24px 0; }
   .toc-side .pop-label { padding-left: 16px; }
   .toc-side .toc { gap: 0; border-left: 1px solid var(--line); }
   .toc-side .toc a { min-height: 36px; padding: 8px 12px 8px 16px; margin-left: -1px; border-radius: 0 8px 8px 0;
@@ -175,6 +182,7 @@ th { color: var(--muted); font-weight: 700; }
 th, td, td code { overflow-wrap: break-word; }
 .callout { border-radius: 0.75rem; padding: 1rem; background: var(--primary-soft); color: var(--on-primary-soft); display: flex; flex-direction: column; gap: 0.5rem; }
 .callout.warn { background: var(--warn-soft); color: var(--warn); }
+.callout.neutral { background: var(--surface-2); color: var(--text); }
 .callout .label { font-size: 0.75rem; line-height: 1rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
 .based-on { margin-top: 0.25rem; padding-left: 1rem; border-left: 2px solid var(--line); display: flex; flex-direction: column;
   gap: 0.25rem; color: var(--muted); font-size: 0.875rem; line-height: 1.25rem; }
@@ -182,57 +190,116 @@ th, td, td code { overflow-wrap: break-word; }
 .based-on ul { gap: 0.25rem; }
 button { font: 700 0.875rem/1.25rem var(--font); min-height: 2.75rem; padding: 0 1rem; border-radius: 0.5rem; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
 @media (hover: hover) { button:hover { background: var(--surface-2); } }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+button.primary { background: var(--primary); color: var(--surface); border-color: var(--primary); }
 button[aria-pressed="true"] { background: var(--primary-soft); color: var(--on-primary-soft); border-color: var(--primary); }
-.toggle-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-.search-input { flex: 1 1 12rem; min-height: 2.75rem; padding: 0.5rem 0.75rem; border-radius: 0.5rem; border: 1px solid var(--line);
-  background: var(--surface); color: var(--text); font: 0.875rem/1.25rem var(--font); }
+.controls { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+fieldset.ctrl-group { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+fieldset.ctrl-group legend { font-size: 0.875rem; font-weight: 700; color: var(--muted); padding: 0; margin-bottom: 0.5rem; }
+.field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.875rem; }
+.field > span { font-weight: 700; }
+select, input[type="text"], input[type="search"] { font: 0.875rem/1.25rem var(--font); min-height: 2.75rem; padding: 0.5rem 0.75rem; border-radius: 0.5rem; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+.search-input { flex: 1 1 12rem; }
 .table-group { display: flex; flex-direction: column; gap: 1rem; }
 .table-card { background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.75rem; }
 .table-card[hidden], .table-group[hidden] { display: none; }
 .table-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
 @media (max-width: 40rem) { .card, .table-card { padding: 1rem; } }
 
-/* Diagram */
+/* Numbered flow diagram & ER diagram */
 svg text { font-family: var(--font); fill: var(--text); }
 .dg .node rect { fill: var(--surface-2); stroke: var(--line); stroke-width: 1.5; }
 .dg .node.store rect { fill: var(--surface); }
-.dg .node.warn rect { stroke: var(--warn); stroke-dasharray: 6 4; }
-.dg .node .t { font-size: 13px; font-weight: 700; }
+.dg .node.opt rect { stroke-dasharray: 6 4; stroke: var(--warn); }
+.dg .node .t { font-size: 14px; font-weight: 700; }
 .dg .node .s { font-size: 11px; fill: var(--muted); }
-.dg .wlabel { font-size: 11px; fill: var(--muted); font-weight: 600; }
-.dg .edge path { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.dg .wlabel { font-size: 11px; fill: var(--muted); }
+.dg .node, .dg .edge { transition: opacity .2s cubic-bezier(0,0,.2,1); }
+.dg .edge path { stroke: var(--muted); stroke-width: 1.5; fill: none; transition: stroke .15s; }
+.dg .edge.opt path { stroke-dasharray: 6 4; }
 .dg .edge.restrict path { stroke: var(--err); stroke-dasharray: 5 3; }
 .dg .edge.setnull path { stroke: var(--warn); stroke-dasharray: 5 3; }
+.dg .edge.cascade path { stroke: var(--primary); }
+.dg .edge.logic path { stroke: var(--muted); stroke-dasharray: 3 3; }
+.dg .edge .badge circle { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+.dg .edge .badge text { font-size: 11px; font-weight: 700; fill: var(--text); }
 .dg .edge.cur path { stroke: var(--primary); stroke-width: 2.5; }
-.dg .edge.cur.restrict path { stroke: var(--err); stroke-width: 2.5; }
-.dg .edge.cur.setnull path { stroke: var(--warn); stroke-width: 2.5; }
+.dg .edge.cur.opt path { stroke: var(--warn); }
+.dg .edge.cur .badge circle { fill: var(--primary); stroke: var(--primary); }
+.dg .edge.cur.opt .badge circle { fill: var(--warn); stroke: var(--warn); }
+.dg .edge.cur .badge text { fill: var(--surface); }
+.dg .edge.cur .wlabel { fill: var(--text); font-weight: 700; }
 .dg .node.on rect { fill: var(--primary-soft); stroke: var(--primary); }
 .dg .dim { opacity: .25; }
+.dg .dot { fill: var(--primary); }
+.dg .dot.opt { fill: var(--warn); }
+.dg .group-box { fill: var(--surface-2); stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.dg .group-title { font-size: 12px; font-weight: 700; fill: var(--primary); }
+.dg .er-t { font-size: 12px; font-weight: 700; }
+.dg .er-s { font-size: 10.5px; fill: var(--muted); font-family: var(--mono); }
+.dg .er-lbl { font-size: 10.5px; font-weight: 700; fill: var(--muted); }
+.dg .er-lbl.cascade { fill: var(--primary); }
+.dg .er-lbl.restrict { fill: var(--err); }
+.dg .er-lbl.setnull { fill: var(--warn); }
+.order { list-style: none; padding: 0; }
+.order li { position: relative; padding-left: 2.25rem; }
+.order .num { position: absolute; left: 0; top: -1px; width: 1.625rem; height: 1.375rem; border-radius: 9999px; background: var(--primary-soft); color: var(--on-primary-soft); font-size: 0.75rem; line-height: 1.375rem; font-weight: 700; text-align: center; }
+.order .num.opt { background: var(--warn-soft); color: var(--warn); }
 
-/* Interactive delete-cascade demo */
-.result { border-radius: 0.75rem; padding: 1rem; display: flex; gap: 0.75rem; align-items: flex-start; }
-.result .icon { width: 2rem; height: 2rem; border-radius: 9999px; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--surface); }
-.result.ok { background: var(--ok-soft); color: var(--ok); } .result.ok .icon { background: var(--ok); }
-.result.warn { background: var(--warn-soft); color: var(--warn); } .result.warn .icon { background: var(--warn); }
-.result.err { background: var(--err-soft); color: var(--err); } .result.err .icon { background: var(--err); }
+/* Stepper */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; list-style: none; margin: 0; padding: 0; }
+.steps > li { display: flex; min-width: 0; }
+.steps > li > .step { flex: 1; }
+.step { border-radius: 0.75rem; padding: 0.75rem; background: var(--surface-2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 0.25rem; transition: background-color .2s, border-color .2s; min-width: 0; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.step .n { font-size: 0.75rem; line-height: 1rem; color: var(--muted); font-weight: 700; }
+.step .h { font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; }
+.step .d { font-size: 0.75rem; line-height: 1rem; color: var(--muted); font-weight: 400; }
+.step[aria-current="step"] { background: var(--primary-soft); border-color: var(--primary); }
+.step[aria-current="step"] .n, .step[aria-current="step"] .d { color: var(--on-primary-soft); }
+.bar { height: 0.25rem; border-radius: 9999px; background: var(--line); overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 100%; background: var(--primary); transform-origin: left; transform: scaleX(0); transition: transform .3s cubic-bezier(.4,0,.2,1); }
+@media (max-width: 40rem) { .steps { grid-template-columns: repeat(2, 1fr); } }
 
+/* Interactive exclusion cascade demo */
+.layer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 0.75rem; }
+.layer-box { border: 1px solid var(--line); border-radius: 0.75rem; padding: 1rem; background: var(--surface-2); display: flex; flex-direction: column; gap: 0.625rem; }
+.layer-box legend { font-weight: 700; font-size: 0.875rem; padding: 0 0.25rem; color: var(--on-primary-soft); }
+.check-row { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; font-size: 0.875rem; cursor: pointer; }
+.check-row input[type="checkbox"] { width: 1.125rem; height: 1.125rem; accent-color: var(--primary); }
+.chain-trace { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.result { border-radius: 0.75rem; padding: 1rem; display: flex; gap: 0.75rem; align-items: flex-start; background: var(--surface-2); }
+.result.ok { background: var(--ok-soft); color: var(--ok); }
+.result.warn { background: var(--warn-soft); color: var(--warn); }
+
+/* ---------- Scrolling & Print ---------- */
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+.stage-print { flex-direction: column; gap: 1.5rem; }
+.stage-print-item { display: flex; flex-direction: column; gap: 0.5rem; }
+.stage-print-item + .stage-print-item { padding-top: 1.5rem; border-top: 1px solid var(--line); }
 .print-only { display: none; }
 @media print {
-  :root:root:root { --bg: #ffffff; --surface: #ffffff; --surface-2: #f2f3ff; --line: #e4e2f2;
-    --text: #191c21; --muted: #5e5f6a; --primary: #4d15c9; --primary-soft: #dfe0ff;
-    --on-primary-soft: #380d99; --warn: #8a5300; --warn-soft: #ffe2bd; --err: #93000a;
-    --err-soft: #ffdad6; --ok: #0e6746; --ok-soft: #d6f5e6; --code-bg: #f1effb;
+  :root:root:root { --bg: #ffffff; --surface: #ffffff; --surface-2: #f3eefc; --line: #e4ddf2;
+    --text: #1c1a22; --muted: #5d5868; --primary: #6750a4; --primary-soft: #e9ddff;
+    --on-primary-soft: #4f378b; --warn: #8a5300; --warn-soft: #ffe2bd; --err: #b3261e;
+    --err-soft: #f9dedc; --ok: #1f6b3a; --ok-soft: #d4f1dc; --code-bg: #f1ecf9;
     color-scheme: light; }
   @page { margin: 16mm 14mm; }
   html { font-size: 87.5% !important; }
   body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .doc-bar, .toc-side, .scroll-hint, .h-anchor, .no-print { display: none !important; }
   .print-only { display: block; }
+  .stepper .steps, .stepper .bar, .stepper .scroll, .stepper .stage-text, .controls { display: none !important; }
+  .stepper .stage-print { display: flex; }
+  .card.stepper { border: 0; padding: 0; background: none; }
+  .stage-print-item { break-inside: avoid; }
+  .dg .dot { display: none; }
+  .dg:not(.stage-dg) .edge.cur path, .dg:not(.stage-dg) .edge.cur.opt path { stroke: var(--muted); stroke-width: 1.5; }
+  .dg:not(.stage-dg) .edge.cur .badge circle, .dg:not(.stage-dg) .edge.cur.opt .badge circle { fill: var(--surface); stroke: var(--muted); }
+  .dg:not(.stage-dg) .edge.cur .badge text { fill: var(--text); }
+  .dg:not(.stage-dg) .edge.cur .wlabel { fill: var(--muted); font-weight: 400; }
   .layout { display: block; padding: 0; }
   main { max-width: none; margin: 0; padding: 0; gap: 2rem; }
   .scroll { overflow: visible; }
@@ -256,20 +323,20 @@ svg text { font-family: var(--font); fill: var(--text); }
     <button type="button" class="set-btn" aria-expanded="false" aria-controls="docSettings" aria-label="Display settings" title="Display settings">
       <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19 7.5 5h1L14 19M4.2 14h7.6M15 19l3.5-9h.5l3.5 9M16 16.5h5.5"/></svg></button>
     <nav class="pop pop-contents" id="docNav" aria-label="Contents" hidden><ol class="toc"></ol></nav>
-    <div class="pop pop-settings" id="docSettings" role="group" aria-label="Display settings" hidden>
-      <div><p class="pop-label" id="themeLabel">Theme</p>
-        <div class="seg" role="group" aria-labelledby="themeLabel">
+    <fieldset class="pop pop-settings" id="docSettings" aria-label="Display settings" hidden>
+      <fieldset><legend class="pop-label">Theme</legend>
+        <div class="seg">
           <button type="button" data-theme-btn="auto" aria-pressed="true" title="Follow the system">Auto</button>
           <button type="button" data-theme-btn="light" aria-pressed="false">Light</button>
           <button type="button" data-theme-btn="dark" aria-pressed="false">Dark</button>
-        </div></div>
-      <div><p class="pop-label" id="sizeLabel">Text size</p>
-        <div class="seg" role="group" aria-labelledby="sizeLabel">
+        </div></fieldset>
+      <fieldset><legend class="pop-label">Text size</legend>
+        <div class="seg">
           <button type="button" data-scale-btn="-1" aria-label="Smaller text">A−</button>
           <span class="size-value" aria-live="polite">100 %</span>
           <button type="button" data-scale-btn="1" aria-label="Larger text">A+</button>
-        </div></div>
-    </div>
+        </div></fieldset>
+    </fieldset>
   </div>
   <div class="bar-progress" aria-hidden="true"></div>
 </header>
@@ -294,13 +361,13 @@ svg text { font-family: var(--font); fill: var(--text); }
 <header>
   <span class="pill">Backend · Database</span>
   <h1>Backend Database Schema</h1>
-  <p class="lead">This page documents all nine relational tables shared by SQLite and PostgreSQL in the Developer Activity Dashboard backend. It also explains table relationships, delete-cascade rules, and portable Alembic conventions.</p>
+  <p class="lead">This handbook documents all twelve relational tables shared by SQLite (<code>aiosqlite</code>) and PostgreSQL (<code>asyncpg</code>). It explains entity relationships, portability rules, foreign key delete actions, and the exclusion cascade.</p>
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li>Schema reference <code>backend/docs/database.md</code>, ORM models in <code>backend/app/domains/*/models.py</code>, and Alembic migrations <code>0001_initial_schema.py</code> and <code>0002_gitlab_groups_and_metadata.py</code> (9 December 2026).</li>
-      <li>This page covers stored database structure only. Read <code>backend/docs/endpoints.md</code> for REST endpoints and <code>backend/docs/how-sync-worker-works.md</code> for worker polling.</li>
-      <li>Verified against the SQLite test suite (<code>25</code> tests passing via <code>pytest</code>).</li>
+      <li>Schema reference <code>backend/docs/database.md</code> (Last Updated: <code>2026-12-12 16:07:00</code>), central model registry <code>backend/app/db/models.py</code>, and Alembic migrations <code>0001_initial_schema.py</code> through <code>0006_group_file_exclusions.py</code>.</li>
+      <li>This page does not cover HTTP request payloads (<code>backend/docs/endpoints.md</code>) or sync worker polling loops (<code>backend/docs/how-sync-worker-works.md</code>).</li>
+      <li>Facts were checked directly against <code>backend/app/db/base.py</code>, <code>backend/app/db/session.py</code>, <code>backend/app/domains/*/models.py</code>, <code>backend/app/domains/commits/file_exclusions.py</code>, <code>backend/app/domains/commits/exclusion_service.py</code>, and <code>backend/app/domains/sync/repository.py</code> without running live database commands.</li>
     </ul>
   </div>
 </header>
@@ -308,11 +375,11 @@ svg text { font-family: var(--font); fill: var(--text); }
 <section id="key-points">
   <h2>1. Key points</h2>
   <ul>
-    <li>One SQLAlchemy 2.0 schema and portable Alembic revisions (<code>0001_initial_schema</code> and <code>0002_gitlab_groups_and_metadata</code>) power both SQLite (<code>aiosqlite</code>) and PostgreSQL (<code>asyncpg</code>).</li>
-    <li>The database holds ten tables across five domain groups: users, integrations and projects (including <code>gitlab_groups</code>), developers and identities, commits and branches, and sync state and runs.</li>
-    <li>Every timestamp column uses <code>UTCDateTime</code> so naive SQLite datetimes normalize to timezone-aware UTC on read and write.</li>
-    <li>The <code>commits</code> table deduplicates repository history by <code>UNIQUE (project_id, sha)</code> and records <code>stats_complete</code> so failed diff fetches never count as zero lines.</li>
-    <li>Foreign keys enforce <code>RESTRICT</code> on <code>integration_connections</code>, <code>SET NULL</code> on <code>developers -&gt; commits</code>, and <code>CASCADE</code> on project and commit children.</li>
+    <li>One SQLAlchemy 2.0 schema and six Alembic migrations (<code>0001</code>–<code>0006</code>) serve both SQLite (<code>aiosqlite</code>) and PostgreSQL (<code>asyncpg</code>).</li>
+    <li>Twelve tables store users, integrations and projects, developers and identities, commits and exclusion rules, and sync state and queue runs.</li>
+    <li>Explicit naming rules in <code>app/db/base.py</code> enable portable batch table alterations on SQLite.</li>
+    <li>The <code>commits</code> table keeps raw line counts alongside effective stats, while <code>commit_files</code> supports instant local recalculation.</li>
+    <li>The exclusion cascade resolves Global, Group, Subgroup, and Project rules top-down via <code>resolve_effective_matcher_chain</code>.</li>
   </ul>
 </section>
 
@@ -323,13 +390,13 @@ svg text { font-family: var(--font); fill: var(--text); }
     <table>
       <thead><tr><th>Term</th><th>Meaning</th><th>In the code</th></tr></thead>
       <tbody>
-        <tr><td><b>Primary key</b></td><td>The unique identifier for each row in a table (UUIDv4, composite key, or 1:1 foreign key).</td><td><code>pk_&lt;table&gt;</code></td></tr>
-        <tr><td><b>Foreign key</b></td><td>A column that references a parent table row and enforces an <code>ON DELETE</code> rule.</td><td><code>fk_&lt;table&gt;_&lt;col&gt;_&lt;ref&gt;</code></td></tr>
-        <tr><td><b>UTCDateTime</b></td><td>The portable SQLAlchemy column type that enforces timezone-aware UTC timestamps.</td><td><code>app/db/base.py</code></td></tr>
-        <tr><td><b>Watermark</b></td><td>The latest synced commit timestamp stored per project for incremental lookback syncs.</td><td><code>project_sync_state.watermark_at</code></td></tr>
-        <tr><td><b>Deduplication key</b></td><td>The unique pair that prevents duplicate commit rows when sync runs overlap.</td><td><code>uq_commits_project_sha</code></td></tr>
-        <tr><td><b>Unmapped commit</b></td><td>A commit whose <code>author_email</code> matches no row in <code>developer_identities</code> (<code>developer_id IS NULL</code>).</td><td><code>commits.developer_id</code></td></tr>
-        <tr><td><b>Delete cascade</b></td><td>The database rule (<code>RESTRICT</code>, <code>CASCADE</code>, or <code>SET NULL</code>) that runs when a parent row is deleted.</td><td><code>ondelete=...</code></td></tr>
+        <tr><td><b>Migration</b></td><td>A versioned Alembic script that creates or alters database tables across SQLite and PostgreSQL.</td><td><code>backend/alembic/versions/0001..0006</code></td></tr>
+        <tr><td><b>UTCDateTime</b></td><td>The SQLAlchemy column type that normalizes naive SQLite timestamps to timezone-aware UTC on read and write.</td><td><code>app/db/base.py</code></td></tr>
+        <tr><td><b>Upsert</b></td><td>An idempotent insert statement that updates the existing row on unique key conflict.</td><td><code>dialect_upsert</code></td></tr>
+        <tr><td><b>Watermark</b></td><td>The monotonic high-water mark timestamp stored per project for incremental sync windows.</td><td><code>project_sync_state.watermark_at</code></td></tr>
+        <tr><td><b>Effective stats</b></td><td>Commit additions and deletions computed after file exclusions are applied to <code>commit_files</code>.</td><td><code>commits.additions</code>, <code>commits.deletions</code></td></tr>
+        <tr><td><b>Exclusion cascade</b></td><td>The top-down Global, Group, Subgroup, and Project rule evaluation that resolves effective glob patterns.</td><td><code>resolve_effective_matcher_chain</code></td></tr>
+        <tr><td><b>Foreign key action</b></td><td>The <code>ON DELETE</code> rule (<code>CASCADE</code>, <code>RESTRICT</code>, or <code>SET NULL</code>) that runs when a parent row is deleted.</td><td><code>ForeignKey(..., ondelete=...)</code></td></tr>
       </tbody>
     </table>
   </div>
@@ -337,120 +404,359 @@ svg text { font-family: var(--font); fill: var(--text); }
 </section>
 
 <section id="relationships">
-  <h2>3. Table relationships</h2>
-  <p>The diagram below shows all ten tables and the foreign-key delete rule on every link.</p>
+  <h2>3. Entity-relationship overview</h2>
+  <p>The backend groups all twelve tables into five domains and links them with explicit foreign key actions.</p>
   <div class="card">
     <div class="scroll">
-      <svg class="dg" id="erSvg" viewBox="0 0 920 440" width="100%" style="min-width:44rem" role="img"
-        aria-label="Entity relationship diagram for all ten database tables. integration_connections links to projects with RESTRICT and to gitlab_groups with CASCADE. projects links to commits, project_sync_state, and sync_runs with CASCADE. commits links to commit_branches with CASCADE. developers links to developer_identities with CASCADE and to commits with SET NULL. users is a standalone authentication table."></svg>
+      <svg class="dg" id="erSvg" viewBox="0 0 960 645" width="100%" style="min-width:46rem" role="img"
+        aria-label="Entity-relationship diagram of all twelve tables grouped into Users, Integrations and Projects/Groups, Developers and Identities, Commits and Files and Exclusions, and Sync State and Queue."></svg>
     </div>
     <p class="scroll-hint">Swipe sideways to see all of it.</p>
-    <div class="toggle-row small">
+    <div class="controls small">
       <span class="pill">Solid purple: ON DELETE CASCADE</span>
       <span class="pill err">Dashed red: ON DELETE RESTRICT</span>
       <span class="pill warn">Dashed amber: ON DELETE SET NULL</span>
+      <span class="pill neutral">Dotted grey: logical lookup / rule link</span>
     </div>
   </div>
 </section>
 
-<section id="delete-rules">
-  <h2>4. Delete-cascade rules</h2>
-  <p>Deleting a parent record triggers a deterministic database rule across child tables.</p>
-  <div class="callout">
-    <span class="label">Rule</span>
-    <ul>
-      <li>Deleting an <code>integration_connections</code> row fails with HTTP <code>409 connection_in_use</code> when any <code>projects</code> row references it (<code>RESTRICT</code>); when allowed, child <code>gitlab_groups</code> rows delete via <code>CASCADE</code>.</li>
-      <li>Deleting a <code>projects</code> row deletes all child rows in <code>commits</code>, <code>commit_branches</code>, <code>project_sync_state</code>, and <code>sync_runs</code> (<code>CASCADE</code>).</li>
-      <li>Deleting a <code>developers</code> row deletes all child <code>developer_identities</code> (<code>CASCADE</code>) and sets <code>commits.developer_id</code> to <code>NULL</code> (<code>SET NULL</code>); the API requires <code>?force=true</code> if commits exist.</li>
-      <li>Deleting a <code>users</code> row has no child tables, but <code>UserAdminService</code> blocks self-deletion and deleting the last active admin (<code>409</code>).</li>
-    </ul>
-  </div>
-  <div class="card no-print">
-    <h3>Try it: inspect the impact of deleting a parent row</h3>
-    <div class="toggle-row" role="group" aria-label="Select parent table to delete">
-      <button type="button" data-del="integration_connections" aria-pressed="true">integration_connections</button>
-      <button type="button" data-del="projects" aria-pressed="false">projects</button>
-      <button type="button" data-del="developers" aria-pressed="false">developers</button>
-      <button type="button" data-del="commits" aria-pressed="false">commits</button>
-      <button type="button" data-del="users" aria-pressed="false">users</button>
+<section id="lifecycle">
+  <h2>4. Sync and recalculation lifecycle</h2>
+  <p>The sync worker populates <code>commits</code> and <code>commit_files</code> using the exclusion cascade, and local recalculation reuses stored file rows.</p>
+  <div class="card">
+    <div class="scroll">
+      <svg class="dg" id="flowSvg" viewBox="0 0 920 405" width="100%" style="min-width:42rem" role="img"
+        aria-label="Numbered flow diagram of sync ingestion and local exclusion recalculation across sync_runs, project_sync_state, file_exclusion_config, gitlab_groups, projects, commit_files, and commits."></svg>
     </div>
-    <div class="result err" id="delResult" aria-live="polite">
-      <span class="icon" id="delIcon">!</span>
-      <div>
-        <div style="font-weight:700" id="delHead"></div>
-        <div class="small" id="delBody" style="margin-top:0.25rem"></div>
+    <p class="scroll-hint">Swipe sideways to see all of it.</p>
+    <div class="grid2 small">
+      <div><span class="pill">Sync ingestion order</span>
+        <ol class="order" style="margin-top:0.5rem">
+          <li><span class="num">1</span>The worker claims a queued row in <code>sync_runs</code> and reads <code>project_sync_state.watermark_at</code>.</li>
+          <li><span class="num">2a</span><code>FileExclusionService</code> reads global rules from <code>file_exclusion_config</code>.</li>
+          <li><span class="num">2b</span><code>resolve_effective_matcher_chain</code> applies ancestor <code>gitlab_groups</code> layers.</li>
+          <li><span class="num">2c</span><code>resolve_effective_matcher_chain</code> applies the target <code>projects</code> layer.</li>
+          <li><span class="num">3</span>The worker sends parsed unified diff counts to the resolved matcher.</li>
+          <li><span class="num">4</span><code>SyncRepository.replace_commit_files</code> writes per-file flags to <code>commit_files</code>.</li>
+          <li><span class="num">5</span><code>SyncRepository.upsert_commit</code> saves raw counts, effective stats, and <code>commit_branches</code>.</li>
+          <li><span class="num">6</span><code>SyncRepository</code> advances <code>watermark_at</code> and marks <code>sync_runs</code> as <code>"succeeded"</code>.</li>
+        </ol>
+      </div>
+      <div><span class="pill warn">Local recalculation only (dashed)</span>
+        <ol class="order" style="margin-top:0.5rem">
+          <li><span class="num opt">7a</span><code>FileExclusionService</code> rebuilds the exclusion cascade after a rule change.</li>
+          <li><span class="num opt">7b</span><code>recalculate_commits</code> updates <code>commit_files.is_excluded</code> and effective stats in <code>commits</code>.</li>
+        </ol>
       </div>
     </div>
   </div>
+
+  <div class="card stepper">
+    <h3>Step-by-step walkthrough</h3>
+    <ol class="steps"></ol>
+    <div class="bar"><i></i></div>
+    <div class="scroll">
+      <svg class="dg" id="stepSvg" viewBox="0 0 920 405" width="100%" style="min-width:42rem" role="img"
+        aria-label="Interactive lifecycle diagram highlighting active tables and arrows for the selected stage."></svg>
+    </div>
+    <p class="scroll-hint">Swipe sideways to see all of it.</p>
+    <ul class="small stage-text" aria-live="polite"></ul>
+    <div class="controls">
+      <button type="button" data-act="back">Back</button>
+      <button type="button" class="primary" data-act="next">Next</button>
+      <button type="button" data-act="play">Play</button>
+    </div>
+  </div>
+</section>
+
+<section id="cascade-rule">
+  <h2>5. Exclusion cascade rule</h2>
+  <p>The backend evaluates file exclusions top-down from Global to Root Group, Subgroup, and Project.</p>
+  <div class="callout">
+    <span class="label">Rule</span>
+    <ul>
+      <li>The backend starts with <code>file_exclusion_config</code> patterns and <code>exclude_gitlab_generated</code> (or built-in defaults if the row is absent).</li>
+      <li>Each layer in <code>gitlab_groups</code> and <code>projects</code> runs in order with <code>file_exclusion_mode</code> set to <code>"inherit"</code>, <code>"extend"</code>, or <code>"override"</code>.</li>
+      <li><code>"inherit"</code> keeps parent patterns, <code>"extend"</code> appends unique normalized patterns, and <code>"override"</code> replaces all inherited patterns.</li>
+      <li>A non-null <code>exclude_gitlab_generated_override</code> overrides the inherited generated-file setting for that layer and its descendants.</li>
+    </ul>
+  </div>
+
+  <div class="card no-print">
+    <h3>Try it: simulate the exclusion cascade</h3>
+    <fieldset class="ctrl-group">
+      <legend>Load a preset scenario</legend>
+      <button type="button" data-preset="default" aria-pressed="true">Default Cascade</button>
+      <button type="button" data-preset="extendOverride" aria-pressed="false">Group Extend + Project Override</button>
+      <button type="button" data-preset="subgroupGen" aria-pressed="false">Subgroup Disables Generated</button>
+    </fieldset>
+
+    <div class="layer-grid">
+      <fieldset class="layer-box">
+        <legend>1. Global (<code>file_exclusion_config</code>)</legend>
+        <label class="field"><span>Global patterns (comma-separated)</span>
+          <input type="text" id="cfgGlobalPat" value="**/package-lock.json, **/*.min.js, dist/">
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="cfgGlobalGen" checked>
+          <span><code>exclude_gitlab_generated</code></span>
+        </label>
+      </fieldset>
+
+      <fieldset class="layer-box">
+        <legend>2. Root Group (<code>gsftech</code>)</legend>
+        <label class="field"><span><code>file_exclusion_mode</code></span>
+          <select id="cfgGroupMode">
+            <option value="inherit" selected>inherit</option>
+            <option value="extend">extend</option>
+            <option value="override">override</option>
+          </select>
+        </label>
+        <label class="field"><span>Group patterns</span>
+          <input type="text" id="cfgGroupPat" value="vendor/">
+        </label>
+        <label class="field"><span><code>exclude_gitlab_generated_override</code></span>
+          <select id="cfgGroupGen">
+            <option value="null" selected>NULL (inherit)</option>
+            <option value="true">true</option>
+            <option value="false">false</option>
+          </select>
+        </label>
+      </fieldset>
+
+      <fieldset class="layer-box">
+        <legend>3. Subgroup (<code>gsftech/cloud</code>)</legend>
+        <label class="field"><span><code>file_exclusion_mode</code></span>
+          <select id="cfgSubMode">
+            <option value="inherit" selected>inherit</option>
+            <option value="extend">extend</option>
+            <option value="override">override</option>
+          </select>
+        </label>
+        <label class="field"><span>Subgroup patterns</span>
+          <input type="text" id="cfgSubPat" value="**/*.generated.ts">
+        </label>
+        <label class="field"><span><code>exclude_gitlab_generated_override</code></span>
+          <select id="cfgSubGen">
+            <option value="null" selected>NULL (inherit)</option>
+            <option value="true">true</option>
+            <option value="false">false</option>
+          </select>
+        </label>
+      </fieldset>
+
+      <fieldset class="layer-box">
+        <legend>4. Project (<code>core-api</code>)</legend>
+        <label class="field"><span><code>file_exclusion_mode</code></span>
+          <select id="cfgProjMode">
+            <option value="inherit" selected>inherit</option>
+            <option value="extend">extend</option>
+            <option value="override">override</option>
+          </select>
+        </label>
+        <label class="field"><span>Project patterns</span>
+          <input type="text" id="cfgProjPat" value="docs/show-me-html/*.html">
+        </label>
+        <label class="field"><span><code>exclude_gitlab_generated_override</code></span>
+          <select id="cfgProjGen">
+            <option value="null" selected>NULL (inherit)</option>
+            <option value="true">true</option>
+            <option value="false">false</option>
+          </select>
+        </label>
+      </fieldset>
+    </div>
+
+    <div class="chain-trace small" id="cascadeTrace" aria-live="polite"></div>
+    <div class="result" id="cascadeSummary" aria-live="polite"></div>
+
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th><code>commit_files.file_path</code></th>
+            <th><code>additions</code> / <code>deletions</code></th>
+            <th>Flags</th>
+            <th><code>is_excluded</code></th>
+          </tr>
+        </thead>
+        <tbody id="cascadeFiles"></tbody>
+      </table>
+    </div>
+    <p class="scroll-hint">Swipe sideways to see all of it.</p>
+  </div>
+</section>
+
+<section id="portability">
+  <h2>6. SQLite and PostgreSQL portability</h2>
+  <p>Shared database helpers in <code>app/db/</code> keep SQLAlchemy queries and Alembic migrations identical across SQLite and PostgreSQL.</p>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Mechanism</th><th>SQLite (<code>aiosqlite</code>)</th><th>PostgreSQL (<code>asyncpg</code>)</th><th>Code source</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>Primary keys</b></td>
+          <td><code>Uuid(as_uuid=True)</code> stores 32-char hex strings in <code>CHAR(32)</code> unless composite or text.</td>
+          <td><code>Uuid(as_uuid=True)</code> maps to native <code>UUID</code>.</td>
+          <td><code>app/domains/*/models.py</code></td>
+        </tr>
+        <tr>
+          <td><b><code>UTCDateTime</code></b></td>
+          <td>Normalizes naive returned datetimes to timezone-aware UTC.</td>
+          <td>Stores and reads native <code>TIMESTAMPTZ</code> in UTC.</td>
+          <td><code>app/db/base.py</code></td>
+        </tr>
+        <tr>
+          <td><b>Constraint names</b></td>
+          <td>Uses <code>NAMING_CONVENTION</code> (<code>pk_</code>, <code>fk_</code>, <code>uq_</code>, <code>ck_</code>, <code>ix_</code>) with <code>batch_alter_table</code>.</td>
+          <td>Uses identical constraint names for deterministic downgrades.</td>
+          <td><code>app/db/base.py</code></td>
+        </tr>
+        <tr>
+          <td><b><code>Upsert</code></b></td>
+          <td><code>dialect_upsert</code> returns <code>sqlite.insert</code> with <code>on_conflict_do_update</code>.</td>
+          <td><code>dialect_upsert</code> returns <code>postgresql.insert</code> with <code>on_conflict_do_update</code>.</td>
+          <td><code>app/db/base.py</code></td>
+        </tr>
+        <tr>
+          <td><b>Run claiming</b></td>
+          <td>Uses portable conditional <code>UPDATE ... WHERE status = 'queued'</code>.</td>
+          <td>Avoids PostgreSQL-only <code>SELECT ... FOR UPDATE</code> locks.</td>
+          <td><code>app/domains/sync/repository.py</code></td>
+        </tr>
+        <tr>
+          <td><b>Connection pragmas</b></td>
+          <td>Sets <code>PRAGMA foreign_keys=ON</code>, <code>busy_timeout=5000</code>, and <code>journal_mode=WAL</code> for files.</td>
+          <td>Enables <code>pool_pre_ping=True</code> on async engine.</td>
+          <td><code>app/db/session.py</code></td>
+        </tr>
+        <tr>
+          <td><b>Binary avatars</b></td>
+          <td><code>LargeBinary()</code> stores <code>BLOB</code> (loaded lazily with <code>deferred=True</code>).</td>
+          <td><code>LargeBinary()</code> stores <code>BYTEA</code> (loaded lazily with <code>deferred=True</code>).</td>
+          <td><code>app/domains/developers/models.py</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+
+  <div class="scroll card">
+    <h3>Alembic migration chain (<code>0001</code>–<code>0006</code>)</h3>
+    <table>
+      <thead><tr><th>Revision</th><th>Create Date</th><th>Schema changes</th></tr></thead>
+      <tbody>
+        <tr><td><code>0001_initial_schema</code></td><td class="tabular">2026-12-02</td><td>Creates <code>users</code>, <code>developers</code>, <code>developer_identities</code>, <code>integration_connections</code>, <code>projects</code>, <code>commits</code>, <code>commit_branches</code>, <code>project_sync_state</code>, and <code>sync_runs</code>.</td></tr>
+        <tr><td><code>0002_gitlab_groups_and_metadata</code></td><td class="tabular">2026-12-09</td><td>Creates <code>gitlab_groups</code> and adds <code>gitlab_group_id</code>, <code>archived</code>, and <code>marked_for_deletion</code> to <code>projects</code>.</td></tr>
+        <tr><td><code>0003_developer_avatar_images</code></td><td class="tabular">2026-12-09</td><td>Adds nullable <code>avatar_data</code>, <code>avatar_content_type</code>, and <code>avatar_updated_at</code> to <code>developers</code>.</td></tr>
+        <tr><td><code>0004_user_last_login_at</code></td><td class="tabular">2026-12-09</td><td>Adds nullable <code>last_login_at</code> to <code>users</code>.</td></tr>
+        <tr><td><code>0005_commit_files_and_ignore_rules</code></td><td class="tabular">2026-12-10</td><td>Creates <code>commit_files</code> and <code>file_exclusion_config</code>; adds raw counts, <code>files_indexed</code>, and project exclusion columns.</td></tr>
+        <tr><td><code>0006_group_file_exclusions</code></td><td class="tabular">2026-12-12</td><td>Adds <code>file_exclusion_mode</code>, <code>file_exclusion_patterns_json</code>, and <code>exclude_gitlab_generated_override</code> to <code>gitlab_groups</code>.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+<section id="foreign-keys">
+  <h2>7. Foreign key delete actions</h2>
+  <p>Every foreign key declares an explicit <code>ON DELETE</code> rule enforced by PostgreSQL and by SQLite with <code>PRAGMA foreign_keys=ON</code>.</p>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Parent table</th><th>Child table</th><th><code>ON DELETE</code> rule</th><th>Effect</th></tr></thead>
+      <tbody>
+        <tr><td><code>integration_connections</code></td><td><code>projects</code></td><td><span class="pill err">RESTRICT</span></td><td>Prevents deleting a connection while tracked projects reference it (<code>409 connection_in_use</code>).</td></tr>
+        <tr><td><code>integration_connections</code></td><td><code>gitlab_groups</code></td><td><span class="pill">CASCADE</span></td><td>Deleting a connection removes all cached GitLab groups under that connection.</td></tr>
+        <tr><td><code>projects</code></td><td><code>commits</code></td><td><span class="pill">CASCADE</span></td><td>Deleting a project removes all of its ingested commits.</td></tr>
+        <tr><td><code>projects</code></td><td><code>project_sync_state</code></td><td><span class="pill">CASCADE</span></td><td>Deleting a project removes its sync watermark row.</td></tr>
+        <tr><td><code>projects</code></td><td><code>sync_runs</code></td><td><span class="pill">CASCADE</span></td><td>Deleting a project removes its sync run history.</td></tr>
+        <tr><td><code>commits</code></td><td><code>commit_branches</code></td><td><span class="pill">CASCADE</span></td><td>Deleting a commit removes its observed branch rows.</td></tr>
+        <tr><td><code>commits</code></td><td><code>commit_files</code></td><td><span class="pill">CASCADE</span></td><td>Deleting a commit removes its per-file diff statistics.</td></tr>
+        <tr><td><code>developers</code></td><td><code>developer_identities</code></td><td><span class="pill">CASCADE</span></td><td>Deleting a developer removes all of their email aliases.</td></tr>
+        <tr><td><code>developers</code></td><td><code>commits</code></td><td><span class="pill warn">SET NULL</span></td><td>Deleting a developer (<code>?force=true</code>) keeps commit rows and sets <code>developer_id = NULL</code>.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
 </section>
 
 <section id="tables">
-  <h2>5. Table reference</h2>
-  <p>Filter by domain group or search by table name, column name, or constraint.</p>
+  <h2>8. Table and column reference</h2>
+  <p>Filter by domain group or search by table name, column name, or constraint across all twelve tables.</p>
   <div class="card no-print" style="gap:0.75rem">
-    <div class="toggle-row" role="group" aria-label="Filter tables by domain group">
-      <button type="button" data-group-filter="all" aria-pressed="true">All (10)</button>
-      <button type="button" data-group-filter="auth" aria-pressed="false">Auth (1)</button>
-      <button type="button" data-group-filter="integrations" aria-pressed="false">Integrations &amp; Projects (3)</button>
+    <fieldset class="ctrl-group">
+      <legend>Filter tables by domain group</legend>
+      <button type="button" data-group-filter="all" aria-pressed="true">All (12)</button>
+      <button type="button" data-group-filter="users" aria-pressed="false">Users (1)</button>
+      <button type="button" data-group-filter="integrations" aria-pressed="false">Integrations &amp; Projects/Groups (3)</button>
       <button type="button" data-group-filter="developers" aria-pressed="false">Developers (2)</button>
-      <button type="button" data-group-filter="commits" aria-pressed="false">Commits (2)</button>
+      <button type="button" data-group-filter="commits" aria-pressed="false">Commits &amp; Exclusions (4)</button>
       <button type="button" data-group-filter="sync" aria-pressed="false">Sync (2)</button>
-      <input type="search" id="tableSearch" class="search-input" placeholder="Search tables, columns, indexes…" aria-label="Search tables and columns">
-    </div>
-    <p class="small muted tabular" id="tableCount" aria-live="polite">Showing 10 of 10 tables.</p>
+      <input type="search" id="tableSearch" class="search-input" placeholder="Search tables, columns, indexes…" aria-label="Search tables, columns, and constraints">
+    </fieldset>
+    <p class="small muted tabular" id="tableCount" aria-live="polite">Showing 12 of 12 tables.</p>
   </div>
 
-  <div class="table-group" data-group="auth">
-    <h3>Authentication &amp; Users</h3>
+  <!-- Group 1: Users -->
+  <div class="table-group" data-group="users">
+    <h3>Users</h3>
     <div class="table-card" data-table="users">
       <div class="table-head">
         <strong><code>users</code></strong>
         <span class="pill neutral">app/domains/auth/models.py</span>
       </div>
-      <p class="small muted">Dashboard accounts authenticated via JWT login, CLI commands (<code>app.cli</code>), and admin <code>/api/v1/users</code>.</p>
+      <p class="small muted">Dashboard application accounts used for JWT login (<code>POST /api/v1/auth/login</code>), CLI user management (<code>app.cli</code>), and admin user management (<code>/api/v1/users</code>).</p>
       <div class="scroll">
         <table>
-          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Default / Constraint</th><th>Description</th></tr></thead>
           <tbody>
-            <tr><td><code>id</code></td><td><code>UUID</code></td><td>PK (<code>pk_users</code>), UUIDv4</td><td>Unique user identifier.</td></tr>
-            <tr><td><code>email</code></td><td><code>TEXT</code></td><td>NOT NULL, UNIQUE (<code>uq_users_email</code>)</td><td>Normalized lowercase email address.</td></tr>
-            <tr><td><code>username</code></td><td><code>TEXT</code></td><td>NOT NULL, UNIQUE (<code>uq_users_username</code>)</td><td>Normalized lowercase login username.</td></tr>
-            <tr><td><code>display_name</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Human-readable full name.</td></tr>
-            <tr><td><code>role</code></td><td><code>TEXT</code></td><td>NOT NULL, default <code>"viewer"</code></td><td>Access role (<code>"admin"</code> or <code>"viewer"</code>).</td></tr>
-            <tr><td><code>password_hash</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Argon2 password hash (<code>pwdlib</code>).</td></tr>
-            <tr><td><code>is_active</code></td><td><code>BOOLEAN</code></td><td>NOT NULL, default <code>true</code></td><td>Disabled accounts cannot sign in.</td></tr>
-            <tr><td><code>created_at</code>, <code>updated_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL, default <code>utc_now</code></td><td>Audit timestamps in UTC.</td></tr>
+            <tr><td><code>id</code></td><td><code>UUID</code></td><td>No</td><td>PK (<code>pk_users</code>), UUIDv4</td><td>Unique user identifier.</td></tr>
+            <tr><td><code>email</code></td><td><code>TEXT</code></td><td>No</td><td>Unique (<code>uq_users_email</code>)</td><td>Normalized lowercase email address.</td></tr>
+            <tr><td><code>username</code></td><td><code>TEXT</code></td><td>No</td><td>Unique (<code>uq_users_username</code>)</td><td>Normalized lowercase login username.</td></tr>
+            <tr><td><code>display_name</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Human-readable full name.</td></tr>
+            <tr><td><code>role</code></td><td><code>TEXT</code></td><td>No</td><td><code>"viewer"</code></td><td>Access role (<code>"admin"</code> or <code>"viewer"</code>).</td></tr>
+            <tr><td><code>password_hash</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Argon2 password hash (<code>pwdlib</code>).</td></tr>
+            <tr><td><code>is_active</code></td><td><code>BOOLEAN</code></td><td>No</td><td><code>true</code></td><td>Disabled accounts cannot authenticate.</td></tr>
+            <tr><td><code>last_login_at</code></td><td><code>UTCDateTime</code></td><td>Yes</td><td><code>NULL</code></td><td>Most recent successful sign-in timestamp (UTC).</td></tr>
+            <tr><td><code>created_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code></td><td>Account creation timestamp (UTC).</td></tr>
+            <tr><td><code>updated_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code> (on update)</td><td>Last modification timestamp (UTC).</td></tr>
           </tbody>
         </table>
       </div>
+      <p class="scroll-hint">Swipe sideways to see all of it.</p>
     </div>
   </div>
 
+  <!-- Group 2: Integrations & Projects/Groups -->
   <div class="table-group" data-group="integrations">
-    <h3>Integrations &amp; Tracked Projects</h3>
+    <h3>Integrations &amp; Projects/Groups</h3>
+
     <div class="table-card" data-table="integration_connections">
       <div class="table-head">
         <strong><code>integration_connections</code></strong>
         <span class="pill neutral">app/domains/integrations/models.py</span>
       </div>
-      <p class="small muted">External source-control instances with Fernet-encrypted credentials. Unique on <code>(provider, base_url)</code>.</p>
+      <p class="small muted">External source-control connections (such as GitLab instances) with Fernet-encrypted credentials. Constraint: <code>UNIQUE (provider, base_url)</code> (<code>uq_integration_connections_provider_url</code>).</p>
       <div class="scroll">
         <table>
-          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Default / Constraint</th><th>Description</th></tr></thead>
           <tbody>
-            <tr><td><code>id</code></td><td><code>UUID</code></td><td>PK (<code>pk_integration_connections</code>)</td><td>Connection identifier.</td></tr>
-            <tr><td><code>provider</code></td><td><code>TEXT</code></td><td>NOT NULL, default <code>"gitlab"</code></td><td>Provider key (part of <code>uq_integration_connections_provider_url</code>).</td></tr>
-            <tr><td><code>name</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Display label in System → Integrations.</td></tr>
-            <tr><td><code>base_url</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Normalized provider base URL.</td></tr>
-            <tr><td><code>encrypted_credential</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Fernet-encrypted token (write-only; never returned by API).</td></tr>
-            <tr><td><code>status</code></td><td><code>TEXT</code></td><td>NOT NULL, default <code>"pending"</code></td><td>Verification state (<code>"pending"</code>, <code>"connected"</code>, <code>"error"</code>).</td></tr>
-            <tr><td><code>is_active</code></td><td><code>BOOLEAN</code></td><td>NOT NULL, default <code>true</code></td><td>Active connection toggle.</td></tr>
-            <tr><td><code>last_verified_at</code></td><td><code>UTCDateTime</code></td><td>Nullable</td><td>Timestamp of latest live connection test.</td></tr>
-            <tr><td><code>last_error</code></td><td><code>TEXT</code></td><td>Nullable</td><td>Sanitized error from latest failed test.</td></tr>
-            <tr><td><code>created_at</code>, <code>updated_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL, default <code>utc_now</code></td><td>Audit timestamps in UTC.</td></tr>
+            <tr><td><code>id</code></td><td><code>UUID</code></td><td>No</td><td>PK (<code>pk_integration_connections</code>), UUIDv4</td><td>Connection identifier.</td></tr>
+            <tr><td><code>provider</code></td><td><code>TEXT</code></td><td>No</td><td><code>"gitlab"</code></td><td>Provider key (part of <code>uq_integration_connections_provider_url</code>).</td></tr>
+            <tr><td><code>name</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Display label shown in System -&gt; Integrations.</td></tr>
+            <tr><td><code>base_url</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Normalized instance base URL (unique per <code>provider</code>).</td></tr>
+            <tr><td><code>encrypted_credential</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Fernet-encrypted personal access token (never exposed by API).</td></tr>
+            <tr><td><code>status</code></td><td><code>TEXT</code></td><td>No</td><td><code>"pending"</code></td><td>Verification state (<code>"pending"</code>, <code>"connected"</code>, <code>"error"</code>).</td></tr>
+            <tr><td><code>is_active</code></td><td><code>BOOLEAN</code></td><td>No</td><td><code>true</code></td><td>Active connection toggle.</td></tr>
+            <tr><td><code>last_verified_at</code></td><td><code>UTCDateTime</code></td><td>Yes</td><td><code>NULL</code></td><td>Timestamp of the latest successful live test.</td></tr>
+            <tr><td><code>last_error</code></td><td><code>TEXT</code></td><td>Yes</td><td><code>NULL</code></td><td>Sanitized error from the latest failed test.</td></tr>
+            <tr><td><code>created_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code></td><td>Creation timestamp (UTC).</td></tr>
+            <tr><td><code>updated_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code> (on update)</td><td>Last modification timestamp (UTC).</td></tr>
           </tbody>
         </table>
       </div>
+      <p class="scroll-hint">Swipe sideways to see all of it.</p>
     </div>
 
     <div class="table-card" data-table="gitlab_groups">
@@ -458,23 +764,29 @@ svg text { font-family: var(--font); fill: var(--text); }
         <strong><code>gitlab_groups</code></strong>
         <span class="pill neutral">app/domains/projects/models.py</span>
       </div>
-      <p class="small muted">Cached GitLab groups and nested subgroups synced per connection. Unique on <code>(connection_id, gitlab_group_id)</code>; indexed on <code>connection_id</code>, <code>parent_gitlab_group_id</code>, and <code>full_path</code>.</p>
+      <p class="small muted">Cached GitLab groups and nested subgroups synced from each integration connection. Constraints &amp; indexes: <code>uq_gitlab_groups_connection_gitlab_group</code>, <code>ix_gitlab_groups_connection_id</code>, <code>ix_gitlab_groups_parent_gitlab_group_id</code>, <code>ix_gitlab_groups_full_path</code>.</p>
       <div class="scroll">
         <table>
-          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Default / Constraint</th><th>Description</th></tr></thead>
           <tbody>
-            <tr><td><code>id</code></td><td><code>UUID</code></td><td>PK (<code>pk_gitlab_groups</code>)</td><td>Internal group identifier.</td></tr>
-            <tr><td><code>connection_id</code></td><td><code>UUID</code></td><td>FK → <code>integration_connections.id</code> (<code>CASCADE</code>), Indexed</td><td>Owning integration connection.</td></tr>
-            <tr><td><code>gitlab_group_id</code></td><td><code>BIGINT</code></td><td>NOT NULL</td><td>Numeric GitLab group ID (unique per connection).</td></tr>
-            <tr><td><code>parent_gitlab_group_id</code></td><td><code>BIGINT</code></td><td>Nullable, Indexed</td><td>Parent GitLab group ID for nested subgroups.</td></tr>
-            <tr><td><code>name</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Official GitLab display name.</td></tr>
-            <tr><td><code>path</code>, <code>full_path</code></td><td><code>TEXT</code></td><td>NOT NULL (<code>full_path</code> indexed)</td><td>Group slug and full slash-delimited namespace path.</td></tr>
-            <tr><td><code>description</code></td><td><code>TEXT</code></td><td>Nullable</td><td>Optional GitLab group description.</td></tr>
-            <tr><td><code>web_url</code></td><td><code>TEXT</code></td><td>NOT NULL, default <code>""</code></td><td>GitLab group browser URL.</td></tr>
-            <tr><td><code>created_at</code>, <code>updated_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL, default <code>utc_now</code></td><td>Audit and metadata sync timestamps in UTC.</td></tr>
+            <tr><td><code>id</code></td><td><code>UUID</code></td><td>No</td><td>PK (<code>pk_gitlab_groups</code>), UUIDv4</td><td>Internal group identifier.</td></tr>
+            <tr><td><code>connection_id</code></td><td><code>UUID</code></td><td>No</td><td>FK -&gt; <code>integration_connections.id</code> (<code>ON DELETE CASCADE</code>), Indexed</td><td>Owning integration connection.</td></tr>
+            <tr><td><code>gitlab_group_id</code></td><td><code>BIGINT</code></td><td>No</td><td>—</td><td>Numeric GitLab group ID (unique per <code>connection_id</code>).</td></tr>
+            <tr><td><code>parent_gitlab_group_id</code></td><td><code>BIGINT</code></td><td>Yes</td><td><code>NULL</code>, Indexed</td><td>Numeric GitLab parent group ID for nested subgroups.</td></tr>
+            <tr><td><code>name</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Official GitLab display name (for example, <code>ecaCentral</code>).</td></tr>
+            <tr><td><code>path</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>URL slug segment (for example, <code>ecacentral</code>).</td></tr>
+            <tr><td><code>full_path</code></td><td><code>TEXT</code></td><td>No</td><td>Indexed</td><td>Full slash-delimited namespace path (for example, <code>gsftech/cloud/ecacentral</code>).</td></tr>
+            <tr><td><code>description</code></td><td><code>TEXT</code></td><td>Yes</td><td><code>NULL</code></td><td>Optional GitLab group description.</td></tr>
+            <tr><td><code>web_url</code></td><td><code>TEXT</code></td><td>No</td><td><code>""</code></td><td>Browser URL to the group on GitLab.</td></tr>
+            <tr><td><code>file_exclusion_mode</code></td><td><code>TEXT</code></td><td>No</td><td><code>"inherit"</code></td><td>Per-group cascade mode (<code>"inherit"</code>, <code>"extend"</code>, or <code>"override"</code>).</td></tr>
+            <tr><td><code>file_exclusion_patterns_json</code></td><td><code>TEXT</code></td><td>Yes</td><td><code>NULL</code></td><td>JSON array of group-specific glob patterns used in <code>"extend"</code> or <code>"override"</code> mode.</td></tr>
+            <tr><td><code>exclude_gitlab_generated_override</code></td><td><code>BOOLEAN</code></td><td>Yes</td><td><code>NULL</code></td><td>Optional per-group override for GitLab <code>generated_file</code> exclusion (<code>NULL</code> inherits parent policy).</td></tr>
+            <tr><td><code>created_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code></td><td>Creation timestamp (UTC).</td></tr>
+            <tr><td><code>updated_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code> (on update)</td><td>Last metadata sync timestamp (UTC).</td></tr>
           </tbody>
         </table>
       </div>
+      <p class="scroll-hint">Swipe sideways to see all of it.</p>
     </div>
 
     <div class="table-card" data-table="projects">
@@ -482,53 +794,65 @@ svg text { font-family: var(--font); fill: var(--text); }
         <strong><code>projects</code></strong>
         <span class="pill neutral">app/domains/projects/models.py</span>
       </div>
-      <p class="small muted">Tracked dashboard projects linked 1:1 to GitLab repositories. Unique on <code>(connection_id, gitlab_project_id)</code>; indexed on <code>connection_id</code> and <code>gitlab_group_id</code>.</p>
+      <p class="small muted">Tracked dashboard projects mapped 1:1 to external GitLab repositories. Constraints &amp; indexes: <code>uq_projects_connection_gitlab_project</code>, <code>ix_projects_connection_id</code>, <code>ix_projects_gitlab_group_id</code>.</p>
       <div class="scroll">
         <table>
-          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Default / Constraint</th><th>Description</th></tr></thead>
           <tbody>
-            <tr><td><code>id</code></td><td><code>UUID</code></td><td>PK (<code>pk_projects</code>)</td><td>Internal project identifier.</td></tr>
-            <tr><td><code>connection_id</code></td><td><code>UUID</code></td><td>FK → <code>integration_connections.id</code> (<code>RESTRICT</code>), Indexed</td><td>Owning integration connection.</td></tr>
-            <tr><td><code>gitlab_project_id</code></td><td><code>BIGINT</code></td><td>NOT NULL</td><td>Numeric GitLab repository ID.</td></tr>
-            <tr><td><code>gitlab_group_id</code></td><td><code>BIGINT</code></td><td>Nullable, Indexed</td><td>Numeric GitLab group ID when in a group namespace.</td></tr>
-            <tr><td><code>name</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Display name in reports and charts.</td></tr>
-            <tr><td><code>repository_path</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Full namespace/path (auto-refreshed on sync when moved).</td></tr>
-            <tr><td><code>description</code></td><td><code>TEXT</code></td><td>Nullable</td><td>Optional repository description.</td></tr>
-            <tr><td><code>web_url</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>GitLab repository browser URL.</td></tr>
-            <tr><td><code>default_branch</code></td><td><code>TEXT</code></td><td>NOT NULL, default <code>"main"</code></td><td>Default Git branch name.</td></tr>
-            <tr><td><code>color</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Fixed hex colour for stacked charts.</td></tr>
-            <tr><td><code>is_active</code></td><td><code>BOOLEAN</code></td><td>NOT NULL, default <code>true</code></td><td>Controls inclusion in default report filters.</td></tr>
-            <tr><td><code>archived</code></td><td><code>BOOLEAN</code></td><td>NOT NULL, default <code>false</code></td><td>Flags repositories archived on GitLab.</td></tr>
-            <tr><td><code>marked_for_deletion</code></td><td><code>BOOLEAN</code></td><td>NOT NULL, default <code>false</code></td><td>Flags repositories scheduled for deletion on GitLab.</td></tr>
-            <tr><td><code>created_at</code>, <code>updated_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL, default <code>utc_now</code></td><td>Audit timestamps in UTC.</td></tr>
+            <tr><td><code>id</code></td><td><code>UUID</code></td><td>No</td><td>PK (<code>pk_projects</code>), UUIDv4</td><td>Internal project identifier.</td></tr>
+            <tr><td><code>connection_id</code></td><td><code>UUID</code></td><td>No</td><td>FK -&gt; <code>integration_connections.id</code> (<code>ON DELETE RESTRICT</code>), Indexed</td><td>Owning integration connection.</td></tr>
+            <tr><td><code>gitlab_project_id</code></td><td><code>BIGINT</code></td><td>No</td><td>—</td><td>Numeric GitLab project ID (unique per <code>connection_id</code>).</td></tr>
+            <tr><td><code>gitlab_group_id</code></td><td><code>BIGINT</code></td><td>Yes</td><td><code>NULL</code>, Indexed</td><td>Numeric GitLab group ID when the repository belongs to a group namespace.</td></tr>
+            <tr><td><code>name</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Display project name on reports and charts.</td></tr>
+            <tr><td><code>repository_path</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Full GitLab namespace/path (for example, <code>acme/core-api</code>); auto-refreshed on sync when moved.</td></tr>
+            <tr><td><code>description</code></td><td><code>TEXT</code></td><td>Yes</td><td><code>NULL</code></td><td>Optional repository description.</td></tr>
+            <tr><td><code>web_url</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Browser URL to the repository on GitLab.</td></tr>
+            <tr><td><code>default_branch</code></td><td><code>TEXT</code></td><td>No</td><td><code>"main"</code></td><td>Default Git branch name.</td></tr>
+            <tr><td><code>color</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Fixed hex colour used in stacked charts and badges.</td></tr>
+            <tr><td><code>is_active</code></td><td><code>BOOLEAN</code></td><td>No</td><td><code>true</code></td><td>Inactive projects are excluded from default reporting filters.</td></tr>
+            <tr><td><code>archived</code></td><td><code>BOOLEAN</code></td><td>No</td><td><code>false</code></td><td>Whether the repository is archived on GitLab.</td></tr>
+            <tr><td><code>marked_for_deletion</code></td><td><code>BOOLEAN</code></td><td>No</td><td><code>false</code></td><td>Whether the repository is scheduled for deletion on GitLab.</td></tr>
+            <tr><td><code>file_exclusion_mode</code></td><td><code>TEXT</code></td><td>No</td><td><code>"inherit"</code></td><td>Per-project exclusion strategy: <code>"inherit"</code>, <code>"extend"</code>, or <code>"override"</code>.</td></tr>
+            <tr><td><code>file_exclusion_patterns_json</code></td><td><code>TEXT</code></td><td>Yes</td><td><code>NULL</code></td><td>JSON array of project-specific glob patterns used in <code>"extend"</code> or <code>"override"</code> mode.</td></tr>
+            <tr><td><code>exclude_gitlab_generated_override</code></td><td><code>BOOLEAN</code></td><td>Yes</td><td><code>NULL</code></td><td>Optional per-project override for GitLab <code>generated_file</code> exclusion (<code>NULL</code> inherits parent policy).</td></tr>
+            <tr><td><code>created_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code></td><td>Creation timestamp (UTC).</td></tr>
+            <tr><td><code>updated_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code> (on update)</td><td>Last modification timestamp (UTC).</td></tr>
           </tbody>
         </table>
       </div>
+      <p class="scroll-hint">Swipe sideways to see all of it.</p>
     </div>
   </div>
 
+  <!-- Group 3: Developers & Identities -->
   <div class="table-group" data-group="developers">
     <h3>Developers &amp; Identities</h3>
+
     <div class="table-card" data-table="developers">
       <div class="table-head">
         <strong><code>developers</code></strong>
         <span class="pill neutral">app/domains/developers/models.py</span>
       </div>
-      <p class="small muted">Internal engineering team members plotted on charts, cards, and comparison tables.</p>
+      <p class="small muted">Internal engineering team members displayed across KPIs, charts, and tables.</p>
       <div class="scroll">
         <table>
-          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Default / Constraint</th><th>Description</th></tr></thead>
           <tbody>
-            <tr><td><code>id</code></td><td><code>UUID</code></td><td>PK (<code>pk_developers</code>)</td><td>Developer identifier.</td></tr>
-            <tr><td><code>display_name</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Display name shown in UI and CSV exports.</td></tr>
-            <tr><td><code>role</code></td><td><code>TEXT</code></td><td>NOT NULL, default <code>"Software Developer"</code></td><td>Role or job title.</td></tr>
-            <tr><td><code>color</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Fixed hex chart colour.</td></tr>
-            <tr><td><code>avatar_color</code></td><td><code>TEXT</code></td><td>Nullable</td><td>Optional custom avatar tint colour.</td></tr>
-            <tr><td><code>is_active</code></td><td><code>BOOLEAN</code></td><td>NOT NULL, default <code>true</code></td><td>Controls inclusion in default report filters.</td></tr>
-            <tr><td><code>created_at</code>, <code>updated_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL, default <code>utc_now</code></td><td>Audit timestamps in UTC.</td></tr>
+            <tr><td><code>id</code></td><td><code>UUID</code></td><td>No</td><td>PK (<code>pk_developers</code>), UUIDv4</td><td>Developer identifier.</td></tr>
+            <tr><td><code>display_name</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Full name displayed in UI and CSV exports.</td></tr>
+            <tr><td><code>role</code></td><td><code>TEXT</code></td><td>No</td><td><code>"Software Developer"</code></td><td>Engineering role or title.</td></tr>
+            <tr><td><code>color</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Fixed hex chart colour for this developer.</td></tr>
+            <tr><td><code>avatar_color</code></td><td><code>TEXT</code></td><td>Yes</td><td><code>NULL</code></td><td>Optional custom avatar tint colour.</td></tr>
+            <tr><td><code>avatar_data</code></td><td><code>BLOB</code> / <code>BYTEA</code></td><td>Yes</td><td><code>NULL</code></td><td>Deferred binary raster avatar image (PNG, JPEG, WebP, or GIF; max 200 KB).</td></tr>
+            <tr><td><code>avatar_content_type</code></td><td><code>TEXT</code></td><td>Yes</td><td><code>NULL</code></td><td>Validated MIME type of <code>avatar_data</code> (<code>image/png</code>, <code>image/jpeg</code>, <code>image/webp</code>, <code>image/gif</code>).</td></tr>
+            <tr><td><code>avatar_updated_at</code></td><td><code>UTCDateTime</code></td><td>Yes</td><td><code>NULL</code></td><td>Timestamp of last avatar upload used to cache-bust <code>avatar_url</code>.</td></tr>
+            <tr><td><code>is_active</code></td><td><code>BOOLEAN</code></td><td>No</td><td><code>true</code></td><td>Inactive developers are excluded from default reporting filters.</td></tr>
+            <tr><td><code>created_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code></td><td>Creation timestamp (UTC).</td></tr>
+            <tr><td><code>updated_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code> (on update)</td><td>Last modification timestamp (UTC).</td></tr>
           </tbody>
         </table>
       </div>
+      <p class="scroll-hint">Swipe sideways to see all of it.</p>
     </div>
 
     <div class="table-card" data-table="developer_identities">
@@ -536,50 +860,63 @@ svg text { font-family: var(--font); fill: var(--text); }
         <strong><code>developer_identities</code></strong>
         <span class="pill neutral">app/domains/developers/models.py</span>
       </div>
-      <p class="small muted">Normalized Git author email aliases mapping commits to a developer. Indexed on <code>developer_id</code>.</p>
+      <p class="small muted">Normalized Git commit author email aliases (and optional GitLab user IDs) mapping commits to a <code>developers</code> record. Index: <code>ix_developer_identities_developer_id</code>.</p>
       <div class="scroll">
         <table>
-          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Default / Constraint</th><th>Description</th></tr></thead>
           <tbody>
-            <tr><td><code>id</code></td><td><code>UUID</code></td><td>PK (<code>pk_developer_identities</code>)</td><td>Identity mapping identifier.</td></tr>
-            <tr><td><code>developer_id</code></td><td><code>UUID</code></td><td>FK → <code>developers.id</code> (<code>CASCADE</code>), Indexed</td><td>Owning developer record.</td></tr>
-            <tr><td><code>email_normalized</code></td><td><code>TEXT</code></td><td>NOT NULL, UNIQUE (<code>uq_developer_identities_email_normalized</code>)</td><td>Trimmed lowercase Git author email.</td></tr>
-            <tr><td><code>gitlab_user_id</code></td><td><code>BIGINT</code></td><td>Nullable</td><td>Optional numeric GitLab user ID.</td></tr>
-            <tr><td><code>created_at</code>, <code>updated_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL, default <code>utc_now</code></td><td>Audit timestamps in UTC.</td></tr>
+            <tr><td><code>id</code></td><td><code>UUID</code></td><td>No</td><td>PK (<code>pk_developer_identities</code>), UUIDv4</td><td>Identity mapping identifier.</td></tr>
+            <tr><td><code>developer_id</code></td><td><code>UUID</code></td><td>No</td><td>FK -&gt; <code>developers.id</code> (<code>ON DELETE CASCADE</code>), Indexed</td><td>Owning developer record.</td></tr>
+            <tr><td><code>email_normalized</code></td><td><code>TEXT</code></td><td>No</td><td>Unique (<code>uq_developer_identities_email_normalized</code>)</td><td>Trimmed lowercase Git author email address.</td></tr>
+            <tr><td><code>gitlab_user_id</code></td><td><code>BIGINT</code></td><td>Yes</td><td><code>NULL</code></td><td>Optional GitLab numeric user ID.</td></tr>
+            <tr><td><code>created_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code></td><td>Creation timestamp (UTC).</td></tr>
+            <tr><td><code>updated_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code> (on update)</td><td>Last modification timestamp (UTC).</td></tr>
           </tbody>
         </table>
       </div>
+      <p class="scroll-hint">Swipe sideways to see all of it.</p>
     </div>
   </div>
 
+  <!-- Group 4: Commits & Files & Exclusions -->
   <div class="table-group" data-group="commits">
-    <h3>Commit History &amp; Branches</h3>
+    <h3>Commits &amp; Files &amp; Exclusions</h3>
+
     <div class="table-card" data-table="commits">
       <div class="table-head">
         <strong><code>commits</code></strong>
         <span class="pill neutral">app/domains/commits/models.py</span>
       </div>
-      <p class="small muted">Deduplicated Git commits backing all SQL analytics, commit logs, and CSV exports. Unique on <code>(project_id, sha)</code>; indexed on <code>committed_at</code>, <code>(project_id, committed_at)</code>, <code>(developer_id, committed_at)</code>, and <code>report_date</code>.</p>
+      <p class="small muted">Ingested Git commits deduplicated by <code>(project_id, sha)</code> (<code>uq_commits_project_sha</code>). Indexes: <code>ix_commits_committed_at_desc</code>, <code>ix_commits_project_committed_at</code>, <code>ix_commits_developer_committed_at</code>, <code>ix_commits_report_date</code>.</p>
       <div class="scroll">
         <table>
-          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Default / Constraint</th><th>Description</th></tr></thead>
           <tbody>
-            <tr><td><code>id</code></td><td><code>UUID</code></td><td>PK (<code>pk_commits</code>)</td><td>Internal commit row identifier.</td></tr>
-            <tr><td><code>project_id</code></td><td><code>UUID</code></td><td>FK → <code>projects.id</code> (<code>CASCADE</code>)</td><td>Tracked project containing this commit.</td></tr>
-            <tr><td><code>sha</code></td><td><code>TEXT</code></td><td>NOT NULL, unique per <code>project_id</code></td><td>Full 40-character Git SHA.</td></tr>
-            <tr><td><code>author_name</code>, <code>author_email</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Raw Git author name and normalized email.</td></tr>
-            <tr><td><code>developer_id</code></td><td><code>UUID</code></td><td>Nullable, FK → <code>developers.id</code> (<code>SET NULL</code>)</td><td>Attributed developer (<code>NULL</code> when unmapped).</td></tr>
-            <tr><td><code>authored_at</code>, <code>committed_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL</td><td>Author and committer timestamps (UTC).</td></tr>
-            <tr><td><code>report_date</code></td><td><code>DATE</code></td><td>NOT NULL, Indexed</td><td>Local date of <code>committed_at</code> in <code>REPORTING_TIMEZONE</code>.</td></tr>
-            <tr><td><code>title</code>, <code>message</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Subject line and full commit message.</td></tr>
-            <tr><td><code>parent_count</code></td><td><code>INTEGER</code></td><td>NOT NULL, default <code>1</code>, <code>&gt;= 0</code></td><td>Parent count (<code>&gt; 1</code> identifies merge commits).</td></tr>
-            <tr><td><code>additions</code>, <code>deletions</code></td><td><code>BIGINT</code></td><td>NOT NULL, default <code>0</code>, <code>&gt;= 0</code></td><td>Added and removed line counts.</td></tr>
-            <tr><td><code>stats_complete</code></td><td><code>BOOLEAN</code></td><td>NOT NULL, default <code>true</code></td><td>Flags failed diff stat fetches so they are retried.</td></tr>
-            <tr><td><code>web_url</code></td><td><code>TEXT</code></td><td>NOT NULL</td><td>Direct GitLab URL for the commit.</td></tr>
-            <tr><td><code>created_at</code>, <code>updated_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL, default <code>utc_now</code></td><td>Ingestion and reattribution timestamps (UTC).</td></tr>
+            <tr><td><code>id</code></td><td><code>UUID</code></td><td>No</td><td>PK (<code>pk_commits</code>), UUIDv4</td><td>Internal commit row identifier.</td></tr>
+            <tr><td><code>project_id</code></td><td><code>UUID</code></td><td>No</td><td>FK -&gt; <code>projects.id</code> (<code>ON DELETE CASCADE</code>)</td><td>Tracked project containing this commit.</td></tr>
+            <tr><td><code>sha</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Full 40-character Git commit SHA (unique per <code>project_id</code>).</td></tr>
+            <tr><td><code>author_name</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Raw Git author name from GitLab.</td></tr>
+            <tr><td><code>author_email</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Normalized Git author email from GitLab.</td></tr>
+            <tr><td><code>developer_id</code></td><td><code>UUID</code></td><td>Yes</td><td>FK -&gt; <code>developers.id</code> (<code>ON DELETE SET NULL</code>)</td><td>Resolved internal developer (<code>NULL</code> when author email is unmapped).</td></tr>
+            <tr><td><code>authored_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td>—</td><td>Original Git author timestamp (UTC).</td></tr>
+            <tr><td><code>committed_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td>—</td><td>Git committer timestamp (UTC); used for ordering and filtering.</td></tr>
+            <tr><td><code>report_date</code></td><td><code>DATE</code></td><td>No</td><td>—</td><td>Local calendar date of <code>committed_at</code> in <code>REPORTING_TIMEZONE</code>.</td></tr>
+            <tr><td><code>title</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>First line of the commit message.</td></tr>
+            <tr><td><code>message</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Full commit message body.</td></tr>
+            <tr><td><code>parent_count</code></td><td><code>INTEGER</code></td><td>No</td><td><code>1</code>, <code>CHECK (parent_count &gt;= 0)</code></td><td>Number of Git parent commits (<code>&gt; 1</code> identifies merge commits).</td></tr>
+            <tr><td><code>additions</code></td><td><code>BIGINT</code></td><td>No</td><td><code>0</code>, <code>CHECK (additions &gt;= 0)</code></td><td>Effective (non-excluded) lines added used by reports, charts, and CSV exports.</td></tr>
+            <tr><td><code>deletions</code></td><td><code>BIGINT</code></td><td>No</td><td><code>0</code>, <code>CHECK (deletions &gt;= 0)</code></td><td>Effective (non-excluded) lines removed used by reports, charts, and CSV exports.</td></tr>
+            <tr><td><code>raw_additions</code></td><td><code>BIGINT</code></td><td>No</td><td><code>0</code>, <code>CHECK (raw_additions &gt;= 0)</code></td><td>Full unfiltered additions reported by GitLab before file exclusion rules.</td></tr>
+            <tr><td><code>raw_deletions</code></td><td><code>BIGINT</code></td><td>No</td><td><code>0</code>, <code>CHECK (raw_deletions &gt;= 0)</code></td><td>Full unfiltered deletions reported by GitLab before file exclusion rules.</td></tr>
+            <tr><td><code>files_indexed</code></td><td><code>BOOLEAN</code></td><td>No</td><td><code>false</code></td><td><code>true</code> once per-file diff statistics have been persisted into <code>commit_files</code>.</td></tr>
+            <tr><td><code>stats_complete</code></td><td><code>BOOLEAN</code></td><td>No</td><td><code>true</code></td><td><code>false</code> if GitLab diff stats failed to load (prevents counting as zero).</td></tr>
+            <tr><td><code>web_url</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Direct GitLab URL for the commit.</td></tr>
+            <tr><td><code>created_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code></td><td>Ingestion timestamp (UTC).</td></tr>
+            <tr><td><code>updated_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code> (on update)</td><td>Last update or reattribution timestamp (UTC).</td></tr>
           </tbody>
         </table>
       </div>
+      <p class="scroll-hint">Swipe sideways to see all of it.</p>
     </div>
 
     <div class="table-card" data-table="commit_branches">
@@ -587,39 +924,87 @@ svg text { font-family: var(--font); fill: var(--text); }
         <strong><code>commit_branches</code></strong>
         <span class="pill neutral">app/domains/commits/models.py</span>
       </div>
-      <p class="small muted">Observed branch memberships for each commit. Composite PK <code>(commit_id, branch_name)</code>; indexed on <code>branch_name</code>.</p>
+      <p class="small muted">Observed Git branch memberships associated with each ingested commit. Index: <code>ix_commit_branches_branch_name</code>.</p>
       <div class="scroll">
         <table>
-          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Default / Constraint</th><th>Description</th></tr></thead>
           <tbody>
-            <tr><td><code>commit_id</code></td><td><code>UUID</code></td><td>Composite PK, FK → <code>commits.id</code> (<code>CASCADE</code>)</td><td>Target commit row.</td></tr>
-            <tr><td><code>branch_name</code></td><td><code>TEXT</code></td><td>Composite PK, Indexed</td><td>Branch name where the commit appeared.</td></tr>
-            <tr><td><code>observed_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL</td><td>Timestamp when the worker observed the branch link.</td></tr>
+            <tr><td><code>commit_id</code></td><td><code>UUID</code></td><td>No</td><td>Composite PK, FK -&gt; <code>commits.id</code> (<code>ON DELETE CASCADE</code>)</td><td>Target commit row.</td></tr>
+            <tr><td><code>branch_name</code></td><td><code>TEXT</code></td><td>No</td><td>Composite PK</td><td>Branch name where the commit was observed.</td></tr>
+            <tr><td><code>observed_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td>—</td><td>Timestamp when the sync worker observed this branch link (UTC).</td></tr>
           </tbody>
         </table>
       </div>
+      <p class="scroll-hint">Swipe sideways to see all of it.</p>
+    </div>
+
+    <div class="table-card" data-table="commit_files">
+      <div class="table-head">
+        <strong><code>commit_files</code></strong>
+        <span class="pill neutral">app/domains/commits/models.py</span>
+      </div>
+      <p class="small muted">Per-file line counts parsed once from GitLab commit diffs without storing raw patch text. Constraints: <code>ck_commit_files_additions_non_negative</code>, <code>ck_commit_files_deletions_non_negative</code>.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Default / Constraint</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>commit_id</code></td><td><code>UUID</code></td><td>No</td><td>Composite PK, FK -&gt; <code>commits.id</code> (<code>ON DELETE CASCADE</code>)</td><td>Target commit row.</td></tr>
+            <tr><td><code>file_path</code></td><td><code>TEXT</code></td><td>No</td><td>Composite PK</td><td>Normalized POSIX repository-relative path (<code>new_path</code> or <code>old_path</code>).</td></tr>
+            <tr><td><code>old_path</code></td><td><code>TEXT</code></td><td>Yes</td><td><code>NULL</code></td><td>Previous path when the file was renamed.</td></tr>
+            <tr><td><code>additions</code></td><td><code>BIGINT</code></td><td>No</td><td><code>0</code>, <code>CHECK (additions &gt;= 0)</code></td><td>Added lines counted from unified diff hunks for this file.</td></tr>
+            <tr><td><code>deletions</code></td><td><code>BIGINT</code></td><td>No</td><td><code>0</code>, <code>CHECK (deletions &gt;= 0)</code></td><td>Removed lines counted from unified diff hunks for this file.</td></tr>
+            <tr><td><code>is_generated</code></td><td><code>BOOLEAN</code></td><td>No</td><td><code>false</code></td><td><code>true</code> when GitLab reported <code>generated_file: true</code>.</td></tr>
+            <tr><td><code>is_excluded</code></td><td><code>BOOLEAN</code></td><td>No</td><td><code>false</code></td><td>Cached result of evaluating the active exclusion cascade rules.</td></tr>
+            <tr><td><code>too_large</code></td><td><code>BOOLEAN</code></td><td>No</td><td><code>false</code></td><td><code>true</code> when GitLab omitted or collapsed the patch text due to diff size limits.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="scroll-hint">Swipe sideways to see all of it.</p>
+    </div>
+
+    <div class="table-card" data-table="file_exclusion_config">
+      <div class="table-head">
+        <strong><code>file_exclusion_config</code></strong>
+        <span class="pill neutral">app/domains/commits/models.py</span>
+      </div>
+      <p class="small muted">Singleton global configuration storing editable file-exclusion glob patterns.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Default / Constraint</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td><code>TEXT</code></td><td>No</td><td>PK (<code>pk_file_exclusion_config</code>), <code>"global"</code></td><td>Singleton configuration row key.</td></tr>
+            <tr><td><code>patterns_json</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>JSON array of normalized glob patterns (falls back to built-in defaults if row is absent).</td></tr>
+            <tr><td><code>exclude_gitlab_generated</code></td><td><code>BOOLEAN</code></td><td>No</td><td><code>true</code></td><td>Whether files flagged <code>generated_file: true</code> by GitLab are excluded globally.</td></tr>
+            <tr><td><code>updated_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td>—</td><td>Last modification timestamp (UTC).</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="scroll-hint">Swipe sideways to see all of it.</p>
     </div>
   </div>
 
+  <!-- Group 5: Sync State & Queue -->
   <div class="table-group" data-group="sync">
-    <h3>Synchronization State &amp; Run Queue</h3>
+    <h3>Sync State &amp; Queue</h3>
+
     <div class="table-card" data-table="project_sync_state">
       <div class="table-head">
         <strong><code>project_sync_state</code></strong>
         <span class="pill neutral">app/domains/sync/models.py</span>
       </div>
-      <p class="small muted">1:1 incremental sync watermark per tracked project.</p>
+      <p class="small muted">One-to-one incremental sync watermark record per tracked project.</p>
       <div class="scroll">
         <table>
-          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Default / Constraint</th><th>Description</th></tr></thead>
           <tbody>
-            <tr><td><code>project_id</code></td><td><code>UUID</code></td><td>PK, FK → <code>projects.id</code> (<code>CASCADE</code>)</td><td>Tracked project identifier.</td></tr>
-            <tr><td><code>last_success_at</code></td><td><code>UTCDateTime</code></td><td>Nullable</td><td>Latest successful sync completion time (UTC).</td></tr>
-            <tr><td><code>watermark_at</code></td><td><code>UTCDateTime</code></td><td>Nullable</td><td>High-water mark used for incremental lookback syncs.</td></tr>
-            <tr><td><code>updated_at</code></td><td><code>UTCDateTime</code></td><td>NOT NULL, default <code>utc_now</code></td><td>Last state modification timestamp (UTC).</td></tr>
+            <tr><td><code>project_id</code></td><td><code>UUID</code></td><td>No</td><td>PK, FK -&gt; <code>projects.id</code> (<code>ON DELETE CASCADE</code>)</td><td>Tracked project identifier.</td></tr>
+            <tr><td><code>last_success_at</code></td><td><code>UTCDateTime</code></td><td>Yes</td><td><code>NULL</code></td><td>Completion time of the latest successful sync run (UTC).</td></tr>
+            <tr><td><code>watermark_at</code></td><td><code>UTCDateTime</code></td><td>Yes</td><td><code>NULL</code></td><td>High-water mark timestamp used for incremental lookback windows.</td></tr>
+            <tr><td><code>updated_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code> (on update)</td><td>Last state update timestamp (UTC).</td></tr>
           </tbody>
         </table>
       </div>
+      <p class="scroll-hint">Swipe sideways to see all of it.</p>
     </div>
 
     <div class="table-card" data-table="sync_runs">
@@ -627,78 +1012,50 @@ svg text { font-family: var(--font); fill: var(--text); }
         <strong><code>sync_runs</code></strong>
         <span class="pill neutral">app/domains/sync/models.py</span>
       </div>
-      <p class="small muted">Database-backed job queue and audit log for sync worker executions. Indexed on <code>(project_id, requested_at)</code> and <code>(status, requested_at)</code>.</p>
+      <p class="small muted">Database-backed job queue and audit log for scheduled, manual, and backfill repository sync runs. Indexes: <code>ix_sync_runs_project_requested_at</code>, <code>ix_sync_runs_status_requested_at</code>.</p>
       <div class="scroll">
         <table>
-          <thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Purpose</th></tr></thead>
+          <thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Default / Constraint</th><th>Description</th></tr></thead>
           <tbody>
-            <tr><td><code>id</code></td><td><code>UUID</code></td><td>PK (<code>pk_sync_runs</code>)</td><td>Sync run identifier.</td></tr>
-            <tr><td><code>project_id</code></td><td><code>UUID</code></td><td>FK → <code>projects.id</code> (<code>CASCADE</code>)</td><td>Target tracked project.</td></tr>
-            <tr><td><code>status</code></td><td><code>TEXT</code></td><td>NOT NULL, default <code>"queued"</code></td><td>Lifecycle state (<code>queued</code>, <code>running</code>, <code>succeeded</code>, <code>failed</code>).</td></tr>
-            <tr><td><code>trigger</code></td><td><code>TEXT</code></td><td>NOT NULL, default <code>"manual"</code></td><td>Run origin (<code>scheduled</code>, <code>manual</code>, <code>backfill</code>).</td></tr>
-            <tr><td><code>claimed_by</code></td><td><code>TEXT</code></td><td>Nullable</td><td>Worker process identifier that claimed the run.</td></tr>
-            <tr><td><code>requested_at</code>, <code>started_at</code>, <code>finished_at</code></td><td><code>UTCDateTime</code></td><td><code>requested_at</code> NOT NULL</td><td>Queue, start, and completion timestamps (UTC).</td></tr>
-            <tr><td><code>window_from</code>, <code>window_to</code></td><td><code>UTCDateTime</code></td><td>Nullable</td><td>Optional backfill window bounds (UTC).</td></tr>
-            <tr><td><code>commits_imported</code>, <code>commits_updated</code>, <code>commits_unmapped</code></td><td><code>INTEGER</code></td><td>NOT NULL, default <code>0</code></td><td>Per-run ingestion counters.</td></tr>
-            <tr><td><code>error_message</code></td><td><code>TEXT</code></td><td>Nullable</td><td>Sanitized error message if the run failed.</td></tr>
-            <tr><td><code>attempt</code>, <code>max_attempts</code></td><td><code>INTEGER</code></td><td>NOT NULL, default <code>0</code> / <code>3</code></td><td>Retry counter and terminal retry limit.</td></tr>
+            <tr><td><code>id</code></td><td><code>UUID</code></td><td>No</td><td>PK (<code>pk_sync_runs</code>), UUIDv4</td><td>Sync run identifier.</td></tr>
+            <tr><td><code>project_id</code></td><td><code>UUID</code></td><td>No</td><td>FK -&gt; <code>projects.id</code> (<code>ON DELETE CASCADE</code>)</td><td>Tracked project being synchronized.</td></tr>
+            <tr><td><code>status</code></td><td><code>TEXT</code></td><td>No</td><td><code>"queued"</code></td><td>Run lifecycle state (<code>"queued"</code>, <code>"running"</code>, <code>"succeeded"</code>, <code>"failed"</code>).</td></tr>
+            <tr><td><code>trigger</code></td><td><code>TEXT</code></td><td>No</td><td><code>"manual"</code></td><td>Run origin (<code>"scheduled"</code>, <code>"manual"</code>, <code>"backfill"</code>).</td></tr>
+            <tr><td><code>claimed_by</code></td><td><code>TEXT</code></td><td>Yes</td><td><code>NULL</code></td><td>Identifier of the worker process that claimed the run.</td></tr>
+            <tr><td><code>requested_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code></td><td>Queue insertion timestamp (UTC).</td></tr>
+            <tr><td><code>started_at</code></td><td><code>UTCDateTime</code></td><td>Yes</td><td><code>NULL</code></td><td>Execution start timestamp (UTC).</td></tr>
+            <tr><td><code>finished_at</code></td><td><code>UTCDateTime</code></td><td>Yes</td><td><code>NULL</code></td><td>Execution completion or failure timestamp (UTC).</td></tr>
+            <tr><td><code>window_from</code></td><td><code>UTCDateTime</code></td><td>Yes</td><td><code>NULL</code></td><td>Optional backfill start bound (UTC).</td></tr>
+            <tr><td><code>window_to</code></td><td><code>UTCDateTime</code></td><td>Yes</td><td><code>NULL</code></td><td>Optional backfill end bound (UTC).</td></tr>
+            <tr><td><code>commits_imported</code></td><td><code>INTEGER</code></td><td>No</td><td><code>0</code></td><td>New commits inserted during this run.</td></tr>
+            <tr><td><code>commits_updated</code></td><td><code>INTEGER</code></td><td>No</td><td><code>0</code></td><td>Existing commits updated during this run.</td></tr>
+            <tr><td><code>commits_unmapped</code></td><td><code>INTEGER</code></td><td>No</td><td><code>0</code></td><td>Commits whose author email did not match any <code>developer_identities</code> row.</td></tr>
+            <tr><td><code>error_message</code></td><td><code>TEXT</code></td><td>Yes</td><td><code>NULL</code></td><td>Sanitized failure summary if <code>status = "failed"</code>.</td></tr>
+            <tr><td><code>attempt</code></td><td><code>INTEGER</code></td><td>No</td><td><code>0</code></td><td>Current execution attempt counter.</td></tr>
+            <tr><td><code>max_attempts</code></td><td><code>INTEGER</code></td><td>No</td><td><code>3</code></td><td>Maximum retry attempts before terminal failure.</td></tr>
           </tbody>
         </table>
       </div>
+      <p class="scroll-hint">Swipe sideways to see all of it.</p>
     </div>
-  </div>
-  <p class="scroll-hint">Swipe sideways to see all of it.</p>
-</section>
-
-<section id="procedures">
-  <h2>6. Migration and verification procedures</h2>
-  <div class="callout">
-    <span class="label">Before you start</span>
-    <ul class="small">
-      <li>Install Python 3.14 and <code>uv</code>.</li>
-      <li>Set <code>DATABASE_URL</code> in <code>backend/.env</code> (defaults to local SQLite at <code>backend/data/app.db</code>).</li>
-    </ul>
-  </div>
-  <div class="grid2">
-    <div class="card">
-      <h3>To apply database migrations</h3>
-      <ol class="small">
-        <li>Open a terminal in <code>backend/</code>.</li>
-        <li>Run <code>uv run alembic upgrade head</code>.</li>
-        <li>Run <code>uv run python -m app.db.seed --admin-only</code> for a fresh production database.</li>
-      </ol>
-      <p class="small muted">Alembic creates all ten tables, indexes, and constraints cleanly on SQLite or PostgreSQL.</p>
-    </div>
-    <div class="card">
-      <h3>To test schema changes across both engines</h3>
-      <ol class="small">
-        <li>Update the ORM model and generate a portable Alembic revision.</li>
-        <li>Update <code>backend/docs/database.md</code> to match.</li>
-        <li>Run <code>uv run pytest</code> against SQLite.</li>
-        <li>Set <code>TEST_POSTGRES_URL</code> and re-run <code>uv run pytest</code> for PostgreSQL parity.</li>
-      </ol>
-      <p class="small muted">Keep explicit constraint names so SQLite batch alterations never fail.</p>
-    </div>
-  </div>
-  <div class="callout warn">
-    <span class="label">Cautions</span>
-    <ul class="small">
-      <li>Deleting a tracked project immediately cascades to all of its ingested commits, branches, and sync history.</li>
-      <li>Never edit an applied Alembic migration that has already run in another environment; create a new revision instead.</li>
-    </ul>
   </div>
 </section>
 
 <section id="sources">
-  <h2>7. Sources</h2>
+  <h2>9. Sources</h2>
   <div class="scroll card">
     <table>
       <thead><tr><th>Content</th><th>Source</th></tr></thead>
       <tbody>
-        <tr><td>Markdown source of truth</td><td><code>backend/docs/database.md</code></td></tr>
-        <tr><td>Base metadata, naming convention, UTCDateTime, upserts</td><td><code>backend/app/db/base.py</code>, <code>backend/app/db/models.py</code></td></tr>
-        <tr><td>Alembic migration history</td><td><code>backend/alembic/versions/0001_initial_schema.py</code>, <code>0002_gitlab_groups_and_metadata.py</code></td></tr>
-        <tr><td>ORM model definitions</td><td><code>backend/app/domains/{auth,integrations,developers,projects,commits,sync}/models.py</code></td></tr>
+        <tr><td>Schema reference and column descriptions (Last Updated: <code>2026-12-12 16:07:00</code>)</td><td><code>backend/docs/database.md</code></td></tr>
+        <tr><td>Central ORM metadata registry</td><td><code>backend/app/db/models.py</code></td></tr>
+        <tr><td>Constraint naming, <code>UTCDateTime</code>, and <code>dialect_upsert</code></td><td><code>backend/app/db/base.py</code></td></tr>
+        <tr><td>SQLite pragmas and PostgreSQL pool settings</td><td><code>backend/app/db/session.py</code></td></tr>
+        <tr><td>Domain ORM table definitions</td><td><code>backend/app/domains/auth/models.py</code>, <code>integrations/models.py</code>, <code>projects/models.py</code>, <code>developers/models.py</code>, <code>commits/models.py</code>, <code>sync/models.py</code></td></tr>
+        <tr><td>Glob compilation and <code>resolve_effective_matcher_chain</code></td><td><code>backend/app/domains/commits/file_exclusions.py</code></td></tr>
+        <tr><td>Local commit recalculation and cascade resolution</td><td><code>backend/app/domains/commits/exclusion_service.py</code></td></tr>
+        <tr><td>Portable atomic run claim and commit/file upserts</td><td><code>backend/app/domains/sync/repository.py</code></td></tr>
+        <tr><td>Alembic migration revisions <code>0001</code>–<code>0006</code></td><td><code>backend/alembic/versions/0001_initial_schema.py</code> through <code>0006_group_file_exclusions.py</code></td></tr>
       </tbody>
     </table>
   </div>
@@ -709,171 +1066,733 @@ svg text { font-family: var(--font); fill: var(--text); }
 </div>
 
 <script>
-(() => {
-  // ---------- ER relationship diagram ----------
-  const NS = 'http://www.w3.org/2000/svg';
-  const NODES = {
-    users:    { x: 20,  y: 16,  w: 175, h: 62, t: 'users',                   s: 'PK id · UK email, username' },
-    conn:     { x: 20,  y: 112, w: 175, h: 68, t: 'integration_connections', s: 'PK id · encrypted token' },
-    groups:   { x: 20,  y: 224, w: 175, h: 64, t: 'gitlab_groups',           s: 'PK id · FK connection_id' },
-    projects: { x: 280, y: 112, w: 175, h: 68, t: 'projects',                s: 'PK id · FK connection_id' },
-    syncst:   { x: 560, y: 16,  w: 185, h: 64, t: 'project_sync_state',      s: 'PK/FK project_id · watermark' },
-    syncrun:  { x: 560, y: 106, w: 185, h: 64, t: 'sync_runs',               s: 'PK id · queue + counters' },
-    commits:  { x: 560, y: 208, w: 185, h: 72, t: 'commits',                 s: 'PK id · UK (project_id, sha)' },
-    branches: { x: 785, y: 212, w: 120, h: 64, t: 'commit_branches',         s: 'PK commit_id, branch' },
-    devs:     { x: 280, y: 332, w: 175, h: 70, t: 'developers',              s: 'PK id · colour + role' },
-    idents:   { x: 20,  y: 332, w: 175, h: 70, t: 'developer_identities',    s: 'PK id · UK email_normalized' },
+// ---------- Outer-scope SVG and exclusion-cascade helpers ----------
+var SVG_NS = 'http://www.w3.org/2000/svg';
+
+function svgEl(tag, attrs, parent) {
+  var node = document.createElementNS(SVG_NS, tag);
+  var keys = Object.keys(attrs);
+  for (var i = 0; i < keys.length; i++) {
+    node.setAttribute(keys[i], attrs[keys[i]]);
+  }
+  if (parent) parent.append(node);
+  return node;
+}
+
+function svgTxt(parent, cls, x, y, str, anchor) {
+  var t = svgEl('text', { class: cls, x: x, y: y, 'text-anchor': anchor || 'middle' }, parent);
+  t.textContent = str;
+  return t;
+}
+
+function markerKey(opt, on) {
+  if (!on) return 'm';
+  if (opt) return 'w';
+  return 'p';
+}
+
+function normalizeRepoPath(path) {
+  if (!path) return '';
+  var cleaned = String(path).trim().replace(/\\/g, '/');
+  while (cleaned.indexOf('./') === 0) cleaned = cleaned.slice(2);
+  return cleaned.replace(/^\/+/, '');
+}
+
+function normalizePatterns(patterns) {
+  var seen = {};
+  var out = [];
+  for (var i = 0; i < patterns.length; i++) {
+    var cleaned = String(patterns[i]).trim().replace(/\\/g, '/');
+    if (!cleaned || cleaned.charAt(0) === '#') continue;
+    while (cleaned.indexOf('./') === 0) cleaned = cleaned.slice(2);
+    if (cleaned && !seen[cleaned]) {
+      seen[cleaned] = true;
+      out.push(cleaned);
+    }
+  }
+  return out;
+}
+
+function escapeRegexChar(ch) {
+  return ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function globBodyToRegex(pattern) {
+  var parts = [];
+  var i = 0;
+  while (i < pattern.length) {
+    if (pattern.slice(i, i + 3) === '**/') {
+      parts.push('(?:.*/)?');
+      i += 3;
+    } else if (pattern.slice(i, i + 3) === '/**') {
+      parts.push('(?:/.*)?');
+      i += 3;
+    } else if (pattern.slice(i, i + 2) === '**') {
+      parts.push('.*');
+      i += 2;
+    } else if (pattern.charAt(i) === '*') {
+      parts.push('[^/]*');
+      i += 1;
+    } else if (pattern.charAt(i) === '?') {
+      parts.push('[^/]');
+      i += 1;
+    } else {
+      parts.push(escapeRegexChar(pattern.charAt(i)));
+      i += 1;
+    }
+  }
+  return parts.join('');
+}
+
+function compileGlobPattern(pattern) {
+  var cleaned = String(pattern).trim().replace(/\\/g, '/');
+  var anchoredRoot = cleaned.charAt(0) === '/';
+  if (anchoredRoot) cleaned = cleaned.replace(/^\/+/, '');
+  while (cleaned.indexOf('./') === 0) cleaned = cleaned.slice(2);
+
+  var dirOnly = cleaned.charAt(cleaned.length - 1) === '/';
+  if (dirOnly) {
+    cleaned = cleaned.replace(/\/+$/, '');
+    if (!cleaned) return new RegExp('(?!)');
+    var dirBody = globBodyToRegex(cleaned);
+    if (!anchoredRoot && cleaned.indexOf('/') === -1) {
+      return new RegExp('^(?:.*/)?' + dirBody + '/.*$');
+    }
+    return new RegExp('^' + dirBody + '/.*$');
+  }
+
+  var body = globBodyToRegex(cleaned);
+  if (!anchoredRoot && cleaned.indexOf('/') === -1) {
+    return new RegExp('^(?:.*/)?' + body + '$');
+  }
+  return new RegExp('^' + body + '$');
+}
+
+function parseCommaPatterns(raw) {
+  return normalizePatterns(String(raw || '').split(','));
+}
+
+function parseBoolOverride(val) {
+  if (val === 'true') return true;
+  if (val === 'false') return false;
+  return null;
+}
+
+// Mirrors FileExclusionMatcher + resolve_effective_matcher_chain in backend/app/domains/commits/file_exclusions.py
+function resolveEffectiveMatcherChain(globalPatterns, globalExcludeGenerated, layers) {
+  var effectivePatterns = normalizePatterns(globalPatterns);
+  var excludeGenerated = Boolean(globalExcludeGenerated);
+  var trace = [{ name: 'Global', mode: 'base', count: effectivePatterns.length, gen: excludeGenerated }];
+
+  for (var i = 0; i < layers.length; i++) {
+    var layer = layers[i];
+    var mode = layer.mode;
+    if (mode !== 'inherit' && mode !== 'extend' && mode !== 'override') mode = 'inherit';
+
+    if (mode === 'override') {
+      effectivePatterns = normalizePatterns(layer.patterns);
+    } else if (mode === 'extend') {
+      effectivePatterns = normalizePatterns(effectivePatterns.concat(layer.patterns));
+    }
+
+    if (layer.excludeGeneratedOverride !== null) {
+      excludeGenerated = layer.excludeGeneratedOverride;
+    }
+    trace.push({ name: layer.name, mode: mode, count: effectivePatterns.length, gen: excludeGenerated });
+  }
+
+  var regexes = effectivePatterns.map(compileGlobPattern);
+  return {
+    patterns: effectivePatterns,
+    excludeGenerated: excludeGenerated,
+    regexes: regexes,
+    trace: trace,
   };
-  const EDGES = [
-    { id: 'c-p',   from: 'conn',     to: 'projects', kind: 'restrict', d: 'M195 146 H277',        l: ['RESTRICT', 236, 136, 'middle'] },
-    { id: 'c-g',   from: 'conn',     to: 'groups',   kind: 'cascade',  d: 'M107 180 V221',        l: ['CASCADE', 142, 204, 'middle'] },
-    { id: 'p-st',  from: 'projects', to: 'syncst',   kind: 'cascade',  d: 'M455 130 L557 48',     l: ['CASCADE', 494, 78, 'middle'] },
-    { id: 'p-sr',  from: 'projects', to: 'syncrun',  kind: 'cascade',  d: 'M455 146 L557 138',    l: ['CASCADE', 506, 134, 'middle'] },
-    { id: 'p-cm',  from: 'projects', to: 'commits',  kind: 'cascade',  d: 'M455 166 L557 236',    l: ['CASCADE', 506, 224, 'middle'] },
-    { id: 'cm-br', from: 'commits',  to: 'branches', kind: 'cascade',  d: 'M745 244 H782',        l: ['CASCADE', 764, 232, 'middle'] },
-    { id: 'd-id',  from: 'devs',     to: 'idents',   kind: 'cascade',  d: 'M280 367 H198',        l: ['CASCADE', 238, 355, 'middle'] },
-    { id: 'd-cm',  from: 'devs',     to: 'commits',  kind: 'setnull',  d: 'M455 358 L557 264',    l: ['SET NULL', 515, 330, 'middle'] },
+}
+
+function isFileExcluded(matcher, file) {
+  if (matcher.excludeGenerated && file.isGenerated) return true;
+  var primary = normalizeRepoPath(file.filePath);
+  var previous = normalizeRepoPath(file.oldPath);
+  var candidates = [];
+  if (primary) candidates.push(primary);
+  if (previous) candidates.push(previous);
+  for (var c = 0; c < candidates.length; c++) {
+    for (var r = 0; r < matcher.regexes.length; r++) {
+      if (matcher.regexes[r].test(candidates[c])) return true;
+    }
+  }
+  return false;
+}
+
+// Mirrors compute_effective_commit_stats in backend/app/domains/commits/file_exclusions.py
+function computeEffectiveCommitStats(files, rawAdd, rawDel, matcher) {
+  var flags = files.map(function (f) { return isFileExcluded(matcher, f); });
+  var anyExcluded = flags.some(Boolean);
+  var anyIncludedTooLarge = files.some(function (f, i) { return f.tooLarge && !flags[i]; });
+  if (!anyExcluded && anyIncludedTooLarge) {
+    return { add: rawAdd, del: rawDel, flags: flags };
+  }
+  var effAdd = 0;
+  var effDel = 0;
+  for (var i = 0; i < files.length; i++) {
+    if (!flags[i]) {
+      effAdd += files[i].additions;
+      effDel += files[i].deletions;
+    }
+  }
+  return { add: effAdd, del: effDel, flags: flags };
+}
+</script>
+
+<script>
+// ---------- ER Diagram (Section 3: all 12 tables in 5 domain groups) ----------
+(function () {
+  var svg = document.getElementById('erSvg');
+  if (!svg) return;
+
+  var defs = svgEl('defs', {}, svg);
+  var erMarkers = [
+    ['er-c', 'var(--primary)'],
+    ['er-r', 'var(--err)'],
+    ['er-s', 'var(--warn)'],
+    ['er-l', 'var(--muted)'],
+  ];
+  erMarkers.forEach(function (pair) {
+    var mk = svgEl('marker', {
+      id: pair[0], viewBox: '0 0 8 8', refX: 8, refY: 4,
+      markerWidth: 7, markerHeight: 7, markerUnits: 'userSpaceOnUse', orient: 'auto',
+    }, defs);
+    svgEl('path', { d: 'M0 0 L8 4 L0 8 z', style: 'fill:' + pair[1] }, mk);
+  });
+
+  var groups = [
+    { x: 16, y: 16, w: 204, h: 124, title: '1. Users' },
+    { x: 244, y: 16, w: 700, h: 198, title: '2. Integrations & Projects/Groups' },
+    { x: 16, y: 166, w: 204, h: 228, title: '3. Developers & Identities' },
+    { x: 244, y: 244, w: 462, h: 386, title: '4. Commits, Files & Exclusions' },
+    { x: 730, y: 244, w: 214, h: 386, title: '5. Sync State & Queue' },
+  ];
+  groups.forEach(function (g) {
+    svgEl('rect', { class: 'group-box', x: g.x, y: g.y, width: g.w, height: g.h, rx: 10 }, svg);
+    svgTxt(svg, 'group-title', g.x + 12, g.y + 20, g.title, 'start');
+  });
+
+  var tables = [
+    { x: 30, y: 46, w: 176, h: 78, name: 'users', lines: ['PK id · UK email, username', 'role, is_active, last_login_at'] },
+    { x: 260, y: 56, w: 196, h: 80, name: 'integration_connections', lines: ['PK id · UK (provider, base_url)', 'encrypted_credential, status'] },
+    { x: 498, y: 46, w: 198, h: 92, name: 'gitlab_groups', lines: ['PK id · FK connection_id', 'parent_gitlab_group_id', 'file_exclusion_mode'] },
+    { x: 738, y: 46, w: 192, h: 152, name: 'projects', lines: ['PK id · FK connection_id', 'gitlab_group_id, archived', 'marked_for_deletion', 'file_exclusion_mode'] },
+    { x: 30, y: 198, w: 176, h: 82, name: 'developers', lines: ['PK id · display_name', 'avatar_data (BLOB/BYTEA)'] },
+    { x: 30, y: 308, w: 176, h: 70, name: 'developer_identities', lines: ['PK id · FK developer_id', 'UK email_normalized'] },
+    { x: 260, y: 278, w: 212, h: 140, name: 'commits', lines: ['PK id · FK project_id, developer_id', 'UK (project_id, sha)', 'additions, raw_additions', 'files_indexed, stats_complete'] },
+    { x: 504, y: 278, w: 186, h: 74, name: 'commit_branches', lines: ['PK (commit_id, branch_name)', 'observed_at'] },
+    { x: 504, y: 378, w: 186, h: 96, name: 'commit_files', lines: ['PK (commit_id, file_path)', 'is_generated, is_excluded', 'too_large'] },
+    { x: 260, y: 514, w: 212, h: 86, name: 'file_exclusion_config', lines: ['PK id = "global"', 'patterns_json', 'exclude_gitlab_generated'] },
+    { x: 744, y: 308, w: 186, h: 88, name: 'project_sync_state', lines: ['PK/FK project_id (1:1)', 'last_success_at, watermark_at'] },
+    { x: 744, y: 446, w: 186, h: 112, name: 'sync_runs', lines: ['PK id · FK project_id', 'status, trigger, claimed_by', 'attempt, max_attempts'] },
+  ];
+  tables.forEach(function (t) {
+    var g = svgEl('g', { class: 'node store' }, svg);
+    svgEl('rect', { x: t.x, y: t.y, width: t.w, height: t.h, rx: 8 }, g);
+    svgTxt(g, 'er-t', t.x + 10, t.y + 20, t.name, 'start');
+    t.lines.forEach(function (ln, idx) {
+      svgTxt(g, 'er-s', t.x + 10, t.y + 39 + idx * 16, ln, 'start');
+    });
+  });
+
+  var links = [
+    { cls: 'cascade', mk: 'er-c', d: 'M456 92 H495', lbl: 'CASCADE', lx: 476, ly: 84 },
+    { cls: 'restrict', mk: 'er-r', d: 'M358 136 V174 H735', lbl: 'RESTRICT', lx: 580, ly: 168 },
+    { cls: 'logic', mk: 'er-l', d: 'M696 92 H735', lbl: 'group_id', lx: 716, ly: 84 },
+    { cls: 'cascade', mk: 'er-c', d: 'M118 280 V305', lbl: 'CASCADE', lx: 152, ly: 296 },
+    { cls: 'setnull', mk: 'er-s', d: 'M206 239 H232 V336 H257', lbl: 'SET NULL', lx: 232, ly: 229 },
+    { cls: 'cascade', mk: 'er-c', d: 'M764 198 V229 H366 V275', lbl: 'CASCADE', lx: 540, ly: 223 },
+    { cls: 'cascade', mk: 'er-c', d: 'M472 315 H501', lbl: 'CASCADE', lx: 486, ly: 306 },
+    { cls: 'cascade', mk: 'er-c', d: 'M472 396 H501', lbl: 'CASCADE', lx: 486, ly: 387 },
+    { cls: 'logic', mk: 'er-l', d: 'M472 556 H597 V477', lbl: 'evaluates', lx: 550, ly: 548 },
+    { cls: 'cascade', mk: 'er-c', d: 'M837 198 V305', lbl: 'CASCADE 1:1', lx: 844, ly: 266, anchor: 'start' },
+    { cls: 'cascade', mk: 'er-c', d: 'M790 198 V229 H718 V502 H741', lbl: 'CASCADE', lx: 718, ly: 416 },
+  ];
+  links.forEach(function (lk) {
+    var g = svgEl('g', { class: 'edge ' + lk.cls }, svg);
+    svgEl('path', { d: lk.d, 'marker-end': 'url(#' + lk.mk + ')' }, g);
+    svgTxt(g, 'er-lbl ' + lk.cls, lk.lx, lk.ly, lk.lbl, lk.anchor || 'middle');
+  });
+})();
+</script>
+
+<script>
+// ---------- Flow Diagram + Lifecycle Stepper (Section 4) ----------
+(function () {
+  var NODES = {
+    excfg:     { x: 30,  y: 24,  w: 194, h: 52, t: 'file_exclusion_config', store: true },
+    groups:    { x: 264, y: 24,  w: 174, h: 52, t: 'gitlab_groups', store: true },
+    proj:      { x: 478, y: 24,  w: 162, h: 52, t: 'projects', store: true },
+    admin:     { x: 696, y: 20,  w: 194, h: 60, t: 'FileExclusionService', s: 'local rule update', opt: true },
+    worker:    { x: 30,  y: 160, w: 186, h: 86, t: 'SyncWorker', s: 'polls sync_runs' },
+    matcher:   { x: 300, y: 160, w: 226, h: 86, t: 'Exclusion Matcher', s: 'resolve_effective_matcher_chain' },
+    cfiles:    { x: 650, y: 160, w: 230, h: 86, t: 'commit_files', s: 'is_generated / is_excluded', store: true },
+    syncstate: { x: 30,  y: 312, w: 230, h: 72, t: 'sync_runs & sync_state', s: 'claim + watermark_at', store: true },
+    commits:   { x: 576, y: 312, w: 304, h: 72, t: 'commits & commit_branches', s: 'raw + effective stats', store: true },
+  };
+  var EDGES = [
+    { id: '1',  d: 'M123 246 V309',               b: [123, 278], l: ['claim + watermark', 135, 282, 'start'] },
+    { id: '2a', d: 'M127 76 V118 H345 V157',      b: [224, 118], l: ['global rules', 178, 108, 'middle'] },
+    { id: '2b', d: 'M351 76 V118 H413 V157',      b: [382, 118], l: ['group chain', 351, 96, 'middle'] },
+    { id: '2c', d: 'M559 76 V118 H480 V157',      b: [520, 118], l: ['project mode', 562, 108, 'middle'] },
+    { id: '3',  d: 'M216 203 H297',               b: [256, 203], l: ['diff hunks', 256, 188, 'middle'] },
+    { id: '4',  d: 'M526 203 H647',               b: [586, 203], l: ['upsert files', 586, 188, 'middle'] },
+    { id: '5',  d: 'M740 246 V309',               b: [740, 278], l: ['upsert commits', 728, 282, 'end'] },
+    { id: '6',  d: 'M576 348 H263',               b: [420, 348], l: ['advance watermark', 420, 333, 'middle'] },
+    { id: '7a', d: 'M696 58 L612 126 L510 158',   b: [612, 126], l: ['rule update', 654, 104, 'start'], opt: true },
+    { id: '7b', d: 'M815 246 V309',               b: [815, 278], l: ['recalculate', 827, 282, 'start'], opt: true },
+  ];
+  var STAGES = [
+    { t: 'Claim', n: ['worker', 'syncstate'], e: ['1'],
+      p: ['SyncWorker claims one queued row in sync_runs.', 'SyncWorker reads project_sync_state.watermark_at for the fetch window.'] },
+    { t: 'Resolve', n: ['excfg', 'groups', 'proj', 'matcher'], e: ['2a', '2b', '2c'],
+      p: ['FileExclusionService reads global rules from file_exclusion_config.', 'resolve_effective_matcher_chain applies gitlab_groups and projects overrides top-down.'] },
+    { t: 'Index', n: ['worker', 'matcher', 'cfiles'], e: ['3', '4'],
+      p: ['SyncWorker parses unified diff hunks and tests each path with FileExclusionMatcher.', 'SyncRepository writes per-file counts and flags into commit_files.'] },
+    { t: 'Commit', n: ['cfiles', 'commits'], e: ['5'],
+      p: ['SyncRepository upserts commits with raw_additions, raw_deletions, additions, and deletions.', 'SyncRepository sets files_indexed to true and records commit_branches.'] },
+    { t: 'Advance', n: ['commits', 'syncstate'], e: ['6'],
+      p: ['SyncRepository advances project_sync_state.watermark_at monotonically.', 'SyncWorker updates sync_runs.status to "succeeded".'] },
+    { t: 'Recalculate', n: ['admin', 'matcher', 'cfiles', 'commits'], e: ['7a', '7b'],
+      p: ['An admin updates global, group, or project exclusion rules.', 'FileExclusionService updates commit_files.is_excluded and commits locally without calling GitLab.'] },
   ];
 
-  const el = (tag, attrs, parent) => {
-    const n = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-    if (parent) parent.append(n);
-    return n;
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function drawFlow(svg, uid) {
+    var defs = svgEl('defs', {}, svg);
+    var markers = [['m', 'var(--muted)'], ['p', 'var(--primary)'], ['w', 'var(--warn)']];
+    markers.forEach(function (pair) {
+      var mk = svgEl('marker', {
+        id: uid + '-' + pair[0], viewBox: '0 0 8 8', refX: 8, refY: 4,
+        markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto',
+      }, defs);
+      svgEl('path', { d: 'M0 0 L8 4 L0 8 z', style: 'fill:' + pair[1] }, mk);
+    });
+
+    var model = { uid: uid, nodes: {}, edges: {}, raf: 0 };
+    Object.keys(NODES).forEach(function (id) {
+      var n = NODES[id];
+      var cls = 'node' + (n.store ? ' store' : '') + (n.opt ? ' opt' : '');
+      var g = svgEl('g', { class: cls }, svg);
+      svgEl('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: n.store ? 10 : 12 }, g);
+      var cx = n.x + n.w / 2;
+      if (n.store) {
+        if (n.s) {
+          svgTxt(g, 't', cx, n.y + n.h / 2 - 4, n.t);
+          svgTxt(g, 's', cx, n.y + n.h / 2 + 15, n.s);
+        } else {
+          svgTxt(g, 't', cx, n.y + n.h / 2 + 5, n.t);
+        }
+      } else {
+        svgTxt(g, 't', cx, n.y + n.h / 2 - 4, n.t);
+        svgTxt(g, 's', cx, n.y + n.h / 2 + 15, n.s);
+      }
+      model.nodes[id] = g;
+    });
+
+    model.dot = svgEl('circle', { class: 'dot', r: 6, cx: -20, cy: -20 }, svg);
+    EDGES.forEach(function (e) {
+      var g = svgEl('g', { class: 'edge' + (e.opt ? ' opt' : '') }, svg);
+      var path = svgEl('path', { d: e.d, 'marker-end': 'url(#' + uid + '-m)' }, g);
+      svgTxt(g, 'wlabel', e.l[1], e.l[2], e.l[0], e.l[3]);
+      var b = svgEl('g', { class: 'badge' }, g);
+      svgEl('circle', { cx: e.b[0], cy: e.b[1], r: 10 }, b);
+      svgTxt(b, '', e.b[0], e.b[1] + 4, e.id);
+      model.edges[e.id] = { g: g, path: path, opt: Boolean(e.opt) };
+    });
+    return model;
+  }
+
+  function setCur(m, id, on) {
+    var e = m.edges[id];
+    e.g.classList.toggle('cur', on);
+    e.path.setAttribute('marker-end', 'url(#' + m.uid + '-' + markerKey(e.opt, on) + ')');
+  }
+
+  function runFlow(m, ids, solo) {
+    cancelAnimationFrame(m.raf);
+    Object.keys(m.edges).forEach(function (id) { setCur(m, id, !solo && ids.indexOf(id) !== -1); });
+    m.dot.style.opacity = 0;
+    if (!ids.length) return;
+    if (reduceMotion) {
+      ids.forEach(function (id) { setCur(m, id, true); });
+      return;
+    }
+    var DUR = 900, GAP = 250, PAUSE = 900;
+    var i = 0, start = null;
+    function frame(ts) {
+      if (start === null) {
+        start = ts;
+        if (solo) {
+          Object.keys(m.edges).forEach(function (id) { setCur(m, id, id === ids[i]); });
+        }
+      }
+      var e = m.edges[ids[i]];
+      var t = (ts - start) / DUR;
+      if (t <= 1) {
+        var k = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        var p = e.path.getPointAtLength(e.path.getTotalLength() * k);
+        m.dot.setAttribute('cx', p.x);
+        m.dot.setAttribute('cy', p.y);
+        m.dot.classList.toggle('opt', e.opt);
+        m.dot.style.opacity = 1;
+      } else {
+        m.dot.style.opacity = 0;
+        var wait = i === ids.length - 1 ? PAUSE : GAP;
+        if (ts - start > DUR + wait) {
+          i = (i + 1) % ids.length;
+          start = null;
+        }
+      }
+      m.raf = requestAnimationFrame(frame);
+    }
+    m.raf = requestAnimationFrame(frame);
+  }
+
+  var flowSvg = document.getElementById('flowSvg');
+  if (flowSvg) {
+    runFlow(drawFlow(flowSvg, 'f'), EDGES.map(function (e) { return e.id; }), true);
+  }
+
+  var root = document.querySelector('.stepper');
+  if (!root) return;
+  var list = root.querySelector('.steps');
+  var bar = root.querySelector('.bar i');
+  var text = root.querySelector('.stage-text');
+  var stepSvg = document.getElementById('stepSvg');
+  var stepDg = drawFlow(stepSvg, 's');
+  var cur = 0, timer = null;
+  var playBtn = root.querySelector('[data-act=play]');
+
+  var cards = STAGES.map(function (s, i) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'step';
+    var plural = s.e.length > 1 ? 's' : '';
+    var arrows = s.e.length ? 'arrow' + plural + ' ' + s.e.join(' ') : 'no arrow';
+    b.innerHTML = '<span class="n"></span><span class="h"></span><span class="d"></span>';
+    b.querySelector('.n').textContent = (i + 1) + ' · ' + arrows;
+    b.querySelector('.h').textContent = s.t;
+    b.querySelector('.d').textContent = s.p[0];
+    b.onclick = function () { stop(); show(i); };
+    var li = document.createElement('li');
+    li.append(b);
+    list.append(li);
+    return b;
+  });
+
+  function stop() {
+    clearInterval(timer);
+    timer = null;
+    playBtn.textContent = 'Play';
+  }
+
+  function show(i) {
+    cur = (i + STAGES.length) % STAGES.length;
+    var st = STAGES[cur];
+    cards.forEach(function (c, k) {
+      if (k === cur) c.setAttribute('aria-current', 'step');
+      else c.removeAttribute('aria-current');
+    });
+    bar.style.transform = 'scaleX(' + ((cur + 1) / STAGES.length) + ')';
+    var items = st.p.map(function (txt) {
+      var li = document.createElement('li');
+      li.textContent = txt;
+      return li;
+    });
+    text.replaceChildren.apply(text, items);
+    Object.keys(stepDg.nodes).forEach(function (id) {
+      var active = st.n.indexOf(id) !== -1;
+      stepDg.nodes[id].classList.toggle('on', active);
+      stepDg.nodes[id].classList.toggle('dim', !active);
+    });
+    Object.keys(stepDg.edges).forEach(function (id) {
+      stepDg.edges[id].g.classList.toggle('dim', st.e.indexOf(id) === -1);
+    });
+    runFlow(stepDg, st.e, false);
+
+    var box = stepSvg.parentElement;
+    if (box.scrollWidth > box.clientWidth) {
+      var xs = [];
+      st.n.forEach(function (id) { xs.push(NODES[id].x, NODES[id].x + NODES[id].w); });
+      var mid = (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2 * (stepSvg.clientWidth / stepSvg.viewBox.baseVal.width);
+      box.scrollTo({ left: mid - box.clientWidth / 2, behavior: reduceMotion ? 'auto' : 'smooth' });
+    }
+  }
+
+  root.querySelector('[data-act=back]').onclick = function () { stop(); show(cur - 1); };
+  root.querySelector('[data-act=next]').onclick = function () { stop(); show(cur + 1); };
+  playBtn.onclick = function () {
+    if (timer) return stop();
+    playBtn.textContent = 'Pause';
+    timer = setInterval(function () { show(cur + 1); }, 3000);
   };
-  const txt = (parent, cls, x, y, s, anchor = 'middle') => {
-    const t = el('text', { class: cls, x, y, 'text-anchor': anchor }, parent);
-    t.textContent = s;
-    return t;
+  show(0);
+
+  // Print-only view: one diagram block per stage.
+  var paper = document.createElement('div');
+  paper.className = 'print-only stage-print';
+  STAGES.forEach(function (st, i) {
+    var item = document.createElement('div');
+    item.className = 'stage-print-item';
+    var h = document.createElement('h3');
+    h.textContent = (i + 1) + '. ' + st.t;
+    var n = document.createElement('p');
+    n.className = 'small muted';
+    var plural = st.e.length > 1 ? 's' : '';
+    n.textContent = st.e.length ? 'Arrow' + plural + ' ' + st.e.join(' ') : 'No arrow';
+    var svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'dg stage-dg');
+    svg.setAttribute('viewBox', stepSvg.getAttribute('viewBox'));
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Stage ' + (i + 1) + ', ' + st.t + ': active tables and arrows are highlighted.');
+    var m = drawFlow(svg, 'p' + i);
+    m.dot.remove();
+    Object.keys(m.nodes).forEach(function (id) {
+      var active = st.n.indexOf(id) !== -1;
+      m.nodes[id].classList.toggle('on', active);
+      m.nodes[id].classList.toggle('dim', !active);
+    });
+    Object.keys(m.edges).forEach(function (id) {
+      var active = st.e.indexOf(id) !== -1;
+      m.edges[id].g.classList.toggle('dim', !active);
+      setCur(m, id, active);
+    });
+    var ul = document.createElement('ul');
+    ul.className = 'small';
+    st.p.forEach(function (t) {
+      var li = document.createElement('li');
+      li.textContent = t;
+      ul.append(li);
+    });
+    item.append(h, n, svg, ul);
+    paper.append(item);
+  });
+  root.append(paper);
+})();
+</script>
+
+<script>
+// ---------- Interactive Exclusion Cascade Demo + Table Catalog Filter ----------
+(function () {
+  var SAMPLE_FILES = [
+    { filePath: 'src/api/routes.py', oldPath: null, additions: 42, deletions: 8, isGenerated: false, tooLarge: false },
+    { filePath: 'package-lock.json', oldPath: null, additions: 1200, deletions: 0, isGenerated: false, tooLarge: false },
+    { filePath: 'vendor/sdk/client.js', oldPath: null, additions: 310, deletions: 20, isGenerated: false, tooLarge: false },
+    { filePath: 'src/types/api.generated.ts', oldPath: null, additions: 180, deletions: 12, isGenerated: true, tooLarge: false },
+    { filePath: 'docs/show-me-html/api.html', oldPath: null, additions: 400, deletions: 0, isGenerated: false, tooLarge: false },
+  ];
+  var RAW_ADD = SAMPLE_FILES.reduce(function (s, f) { return s + f.additions; }, 0);
+  var RAW_DEL = SAMPLE_FILES.reduce(function (s, f) { return s + f.deletions; }, 0);
+
+  var PRESETS = {
+    default: {
+      globalPat: '**/package-lock.json, **/*.min.js, dist/', globalGen: true,
+      groupMode: 'inherit', groupPat: 'vendor/', groupGen: 'null',
+      subMode: 'inherit', subPat: '**/*.generated.ts', subGen: 'null',
+      projMode: 'inherit', projPat: 'docs/show-me-html/*.html', projGen: 'null',
+    },
+    extendOverride: {
+      globalPat: '**/package-lock.json, **/*.min.js, dist/', globalGen: true,
+      groupMode: 'extend', groupPat: 'vendor/', groupGen: 'null',
+      subMode: 'extend', subPat: '**/*.generated.ts', subGen: 'null',
+      projMode: 'override', projPat: 'docs/show-me-html/*.html', projGen: 'null',
+    },
+    subgroupGen: {
+      globalPat: '**/package-lock.json, **/*.min.js', globalGen: true,
+      groupMode: 'extend', groupPat: 'vendor/', groupGen: 'null',
+      subMode: 'inherit', subPat: '**/*.generated.ts', subGen: 'false',
+      projMode: 'extend', projPat: 'docs/show-me-html/*.html', projGen: 'null',
+    },
   };
 
-  const svg = document.getElementById('erSvg');
-  const defs = el('defs', {}, svg);
-  for (const [name, color] of [['p', 'var(--primary)'], ['e', 'var(--err)'], ['w', 'var(--warn)']]) {
-    const mk = el('marker', {
-      id: `er-${name}`, viewBox: '0 0 8 8', refX: 8, refY: 4,
-      markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto',
-    }, defs);
-    el('path', { d: 'M0 0 L8 4 L0 8 z', style: `fill:${color}` }, mk);
-  }
-  const nodeEls = {}, edgeEls = {};
-  for (const [id, n] of Object.entries(NODES)) {
-    const g = el('g', { class: 'node store' }, svg);
-    el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 10 }, g);
-    const cx = n.x + n.w / 2;
-    txt(g, 't', cx, n.y + n.h / 2 - 4, n.t);
-    txt(g, 's', cx, n.y + n.h / 2 + 14, n.s);
-    nodeEls[id] = g;
-  }
-  for (const e of EDGES) {
-    const marker = e.kind === 'restrict' ? 'er-e' : e.kind === 'setnull' ? 'er-w' : 'er-p';
-    const g = el('g', { class: `edge ${e.kind}` }, svg);
-    el('path', { d: e.d, 'marker-end': `url(#${marker})` }, g);
-    txt(g, 'wlabel', e.l[1], e.l[2], e.l[0], e.l[3]);
-    edgeEls[e.id] = { g, from: e.from, to: e.to };
+  var elGlobalPat = document.getElementById('cfgGlobalPat');
+  var elGlobalGen = document.getElementById('cfgGlobalGen');
+  var elGroupMode = document.getElementById('cfgGroupMode');
+  var elGroupPat = document.getElementById('cfgGroupPat');
+  var elGroupGen = document.getElementById('cfgGroupGen');
+  var elSubMode = document.getElementById('cfgSubMode');
+  var elSubPat = document.getElementById('cfgSubPat');
+  var elSubGen = document.getElementById('cfgSubGen');
+  var elProjMode = document.getElementById('cfgProjMode');
+  var elProjPat = document.getElementById('cfgProjPat');
+  var elProjGen = document.getElementById('cfgProjGen');
+  var presetBtns = document.querySelectorAll('[data-preset]');
+
+  function renderCascade() {
+    var layers = [
+      { name: 'gsftech', mode: elGroupMode.value, patterns: parseCommaPatterns(elGroupPat.value), excludeGeneratedOverride: parseBoolOverride(elGroupGen.value) },
+      { name: 'cloud', mode: elSubMode.value, patterns: parseCommaPatterns(elSubPat.value), excludeGeneratedOverride: parseBoolOverride(elSubGen.value) },
+      { name: 'core-api', mode: elProjMode.value, patterns: parseCommaPatterns(elProjPat.value), excludeGeneratedOverride: parseBoolOverride(elProjGen.value) },
+    ];
+    var matcher = resolveEffectiveMatcherChain(parseCommaPatterns(elGlobalPat.value), elGlobalGen.checked, layers);
+    var stats = computeEffectiveCommitStats(SAMPLE_FILES, RAW_ADD, RAW_DEL, matcher);
+
+    var traceBox = document.getElementById('cascadeTrace');
+    traceBox.replaceChildren();
+    matcher.trace.forEach(function (step, idx) {
+      if (idx > 0) {
+        var sep = document.createElement('span');
+        sep.className = 'muted';
+        sep.textContent = '→';
+        traceBox.append(sep);
+      }
+      var pill = document.createElement('span');
+      var cls = 'pill';
+      if (step.mode === 'override') cls = 'pill warn';
+      else if (step.mode === 'extend') cls = 'pill ok';
+      pill.className = cls;
+      pill.textContent = step.name + ' (' + step.mode + ': ' + step.count + ' patterns, generated=' + step.gen + ')';
+      traceBox.append(pill);
+    });
+
+    var summary = document.getElementById('cascadeSummary');
+    summary.className = 'result ' + (stats.add < RAW_ADD ? 'ok' : 'warn');
+    var patText = matcher.patterns.length ? matcher.patterns.join(', ') : '(none)';
+    summary.innerHTML = '';
+    var box = document.createElement('div');
+    var line1 = document.createElement('div');
+    line1.style.fontWeight = '700';
+    line1.textContent = 'Effective stats: +' + stats.add + ' / -' + stats.del + ' lines (raw_additions: ' + RAW_ADD + ', raw_deletions: ' + RAW_DEL + ')';
+    var line2 = document.createElement('div');
+    line2.className = 'small';
+    line2.textContent = 'Active patterns: ' + patText + ' · exclude_gitlab_generated = ' + String(matcher.excludeGenerated);
+    box.append(line1, line2);
+    summary.append(box);
+
+    var tbody = document.getElementById('cascadeFiles');
+    tbody.replaceChildren();
+    SAMPLE_FILES.forEach(function (f, i) {
+      var tr = document.createElement('tr');
+      var tdPath = document.createElement('td');
+      var codePath = document.createElement('code');
+      codePath.textContent = f.filePath;
+      tdPath.append(codePath);
+
+      var tdDiff = document.createElement('td');
+      tdDiff.className = 'tabular';
+      tdDiff.textContent = '+' + f.additions + ' / -' + f.deletions;
+
+      var tdFlags = document.createElement('td');
+      tdFlags.textContent = f.isGenerated ? 'is_generated = true' : 'normal';
+
+      var tdExcl = document.createElement('td');
+      var statusPill = document.createElement('span');
+      statusPill.className = stats.flags[i] ? 'pill warn' : 'pill ok';
+      statusPill.textContent = stats.flags[i] ? 'Excluded (true)' : 'Counted (false)';
+      tdExcl.append(statusPill);
+
+      tr.append(tdPath, tdDiff, tdFlags, tdExcl);
+      tbody.append(tr);
+    });
   }
 
-  // ---------- Interactive delete-cascade demo ----------
-  const DEL_CASES = {
-    integration_connections: {
-      cls: 'err', icon: '✕',
-      head: 'Blocked by RESTRICT when tracked projects exist (HTTP 409 connection_in_use)',
-      body: 'Remove all child rows in projects first. Once zero projects reference the connection, DELETE cascades to cached gitlab_groups rows and returns 204 No Content.',
-      nodes: ['conn', 'projects', 'groups'], edges: ['c-p', 'c-g'],
-    },
-    projects: {
-      cls: 'warn', icon: '!',
-      head: 'Cascades across 4 child tables (commits, commit_branches, project_sync_state, sync_runs)',
-      body: 'Deleting a project permanently deletes its entire ingested commit history, branch links, watermark row, and sync run audit records.',
-      nodes: ['projects', 'commits', 'branches', 'syncst', 'syncrun'], edges: ['p-st', 'p-sr', 'p-cm', 'cm-br'],
-    },
-    developers: {
-      cls: 'warn', icon: '!',
-      head: 'Deletes identities (CASCADE) and unmaps commits (SET NULL)',
-      body: 'All child developer_identities rows are deleted. Matching commits stay in the database with developer_id = NULL. The API requires ?force=true if commits exist.',
-      nodes: ['devs', 'idents', 'commits'], edges: ['d-id', 'd-cm'],
-    },
-    commits: {
-      cls: 'ok', icon: '✓',
-      head: 'Deletes observed branch links (CASCADE)',
-      body: 'Removing a commit row automatically deletes its child commit_branches rows without affecting parent projects or developers.',
-      nodes: ['commits', 'branches'], edges: ['cm-br'],
-    },
-    users: {
-      cls: 'ok', icon: '✓',
-      head: 'Standalone account row with service-level lockout guards',
-      body: 'No child tables reference users. UserAdminService rejects self-deletion (409 cannot_delete_self) and deleting the last active admin (409 last_active_admin).',
-      nodes: ['users'], edges: [],
-    },
-  };
-  const delBtns = document.querySelectorAll('[data-del]');
-  const showDel = (key) => {
-    const c = DEL_CASES[key];
-    delBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.del === key)));
-    document.getElementById('delResult').className = 'result ' + c.cls;
-    document.getElementById('delIcon').textContent = c.icon;
-    document.getElementById('delHead').textContent = c.head;
-    document.getElementById('delBody').textContent = c.body;
-    for (const [id, g] of Object.entries(nodeEls)) {
-      g.classList.toggle('on', c.nodes.includes(id));
-      g.classList.toggle('dim', !c.nodes.includes(id));
-    }
-    for (const [id, e] of Object.entries(edgeEls)) {
-      e.g.classList.toggle('cur', c.edges.includes(id));
-      e.g.classList.toggle('dim', !c.edges.includes(id));
-    }
-  };
-  delBtns.forEach((b) => b.addEventListener('click', () => showDel(b.dataset.del)));
-  showDel('integration_connections');
+  function applyPreset(name) {
+    var p = PRESETS[name];
+    if (!p) return;
+    elGlobalPat.value = p.globalPat;
+    elGlobalGen.checked = p.globalGen;
+    elGroupMode.value = p.groupMode;
+    elGroupPat.value = p.groupPat;
+    elGroupGen.value = p.groupGen;
+    elSubMode.value = p.subMode;
+    elSubPat.value = p.subPat;
+    elSubGen.value = p.subGen;
+    elProjMode.value = p.projMode;
+    elProjPat.value = p.projPat;
+    elProjGen.value = p.projGen;
+    presetBtns.forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.preset === name));
+    });
+    renderCascade();
+  }
+
+  function clearPresetHighlight() {
+    presetBtns.forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
+    renderCascade();
+  }
+
+  presetBtns.forEach(function (b) {
+    b.addEventListener('click', function () { applyPreset(b.dataset.preset); });
+  });
+  [elGlobalPat, elGroupPat, elSubPat, elProjPat].forEach(function (inp) {
+    inp.addEventListener('input', clearPresetHighlight);
+  });
+  [elGlobalGen, elGroupMode, elGroupGen, elSubMode, elSubGen, elProjMode, elProjGen].forEach(function (ctrl) {
+    ctrl.addEventListener('change', clearPresetHighlight);
+  });
+  applyPreset('default');
 
   // ---------- Table catalog filter & search ----------
-  let activeGroup = 'all';
-  const groupBtns = document.querySelectorAll('[data-group-filter]');
-  const searchInput = document.getElementById('tableSearch');
-  const groups = document.querySelectorAll('.table-group');
-  const allCards = document.querySelectorAll('.table-card');
-  const countEl = document.getElementById('tableCount');
-  const filterTables = () => {
-    const q = searchInput.value.trim().toLowerCase();
-    groupBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.groupFilter === activeGroup)));
-    let shown = 0;
-    groups.forEach((g) => {
-      const matchGroup = activeGroup === 'all' || g.dataset.group === activeGroup;
-      let groupShown = 0;
-      g.querySelectorAll('.table-card').forEach((card) => {
-        const visible = matchGroup && (!q || card.textContent.toLowerCase().includes(q));
+  var activeGroup = 'all';
+  var groupBtns = document.querySelectorAll('[data-group-filter]');
+  var searchInput = document.getElementById('tableSearch');
+  var groups = document.querySelectorAll('.table-group');
+  var allCards = document.querySelectorAll('.table-card');
+  var countEl = document.getElementById('tableCount');
+
+  function filterTables() {
+    var q = searchInput.value.trim().toLowerCase();
+    groupBtns.forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.groupFilter === activeGroup));
+    });
+    var shown = 0;
+    groups.forEach(function (g) {
+      var matchGroup = activeGroup === 'all' || g.dataset.group === activeGroup;
+      var groupShown = 0;
+      g.querySelectorAll('.table-card').forEach(function (card) {
+        var visible = matchGroup && (!q || card.textContent.toLowerCase().indexOf(q) !== -1);
         card.hidden = !visible;
-        if (visible) { groupShown++; shown++; }
+        if (visible) {
+          groupShown++;
+          shown++;
+        }
       });
       g.hidden = groupShown === 0;
     });
-    countEl.textContent = `Showing ${shown} of ${allCards.length} tables.`;
-  };
-  groupBtns.forEach((b) => b.addEventListener('click', () => { activeGroup = b.dataset.groupFilter; filterTables(); }));
+    countEl.textContent = 'Showing ' + shown + ' of ' + allCards.length + ' tables.';
+  }
+
+  groupBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      activeGroup = b.dataset.groupFilter;
+      filterTables();
+    });
+  });
   searchInput.addEventListener('input', filterTables);
   filterTables();
 })();
 </script>
+
 <script>
 (function () {
   var d = document.documentElement;
-  var save = function (k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+  var save = function (k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} };
 
+  // Theme: Auto follows the system; Light and Dark override it.
   var themeBtns = document.querySelectorAll('[data-theme-btn]');
   var showTheme = function () {
-    var cur = d.getAttribute('data-theme') || 'auto';
+    var cur = d.dataset.theme || 'auto';
     themeBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeBtn === cur)); });
   };
   themeBtns.forEach(function (b) {
     b.addEventListener('click', function () {
       var t = b.dataset.themeBtn;
-      if (t === 'auto') d.removeAttribute('data-theme'); else d.setAttribute('data-theme', t);
+      if (t === 'auto') delete d.dataset.theme; else d.dataset.theme = t;
       save('doc-theme', t === 'auto' ? null : t);
       showTheme();
     });
   });
   showTheme();
 
+  // Text size: five steps from 87.5 % to 150 %.
   var STEPS = [0.875, 1, 1.125, 1.25, 1.5];
   var sizeBtns = document.querySelectorAll('[data-scale-btn]'), sizeOut = document.querySelector('.size-value');
   var scale = function () { return Number(getComputedStyle(d).getPropertyValue('--scale')) || 1; };
@@ -896,6 +1815,7 @@ svg text { font-family: var(--font); fill: var(--text); }
   });
   showSize();
 
+  // Page bar and TOC generation.
   var bar = document.querySelector('.doc-bar'), side = document.querySelector('.toc-side');
   var navBtn = bar.querySelector('.nav-btn'), setBtn = bar.querySelector('.set-btn');
   var navPop = document.getElementById('docNav'), setPop = document.getElementById('docSettings');
@@ -928,12 +1848,13 @@ svg text { font-family: var(--font); fill: var(--text); }
     s.querySelector('h2').append(a);
   });
 
+  var pad2 = function (n) { return String(n).padStart(2, '0'); };
   var meta = document.createElement('p');
   meta.className = 'print-only print-meta';
   document.querySelector('main').prepend(meta);
   window.addEventListener('beforeprint', function () {
-    var t = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
-    meta.textContent = 'Exported on ' + t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()) +
+    var t = new Date();
+    meta.textContent = 'Exported on ' + t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()) +
       (/^https?:/.test(location.protocol) ? ' from ' + location.href.split('#')[0] : '') + '.';
   });
   if (!sections.length) { navBtn.hidden = true; side.hidden = true; }
@@ -951,6 +1872,7 @@ svg text { font-family: var(--font); fill: var(--text); }
   var anyOpen = function () { return pops.some(function (p) { return !p[1].hidden; }); };
   pops.forEach(function (p) { p[0].addEventListener('click', function () { setOpen(p[0], p[1], p[1].hidden); }); });
   navPop.addEventListener('click', function (e) { if (e.target.closest('a')) setOpen(navBtn, navPop, false); });
+
   var pdfDlg = document.querySelector('.pdf-dialog'), pdfSkip = pdfDlg.querySelector('.pdf-skip');
   var printNow = function () { setTimeout(function () { window.print(); }, 50); };
   bar.querySelector('.pdf-btn').addEventListener('click', function () {
