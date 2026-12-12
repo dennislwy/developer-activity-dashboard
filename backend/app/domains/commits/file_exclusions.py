@@ -23,6 +23,7 @@ DEFAULT_FILE_EXCLUSION_PATTERNS: tuple[str, ...] = (
     "**/Cargo.lock",
     "**/composer.lock",
     "**/Gemfile.lock",
+    "**/pubspec.lock",
     "**/go.sum",
     # Database migrations & generated C# designer/source files
     "**/*Migrations/*.cs",
@@ -41,6 +42,9 @@ DEFAULT_FILE_EXCLUSION_PATTERNS: tuple[str, ...] = (
     "**/*.min.js",
     "**/*.min.css",
     "**/*.map",
+    ".gitignore",
+    ".gitattributes",
+    ".dockerignore",
     ".venv/",
     "venv/",
     "__pycache__/",

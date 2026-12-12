@@ -413,8 +413,8 @@ input[type=date] { font: 0.875rem/1.25rem var(--font); min-height: 2.75rem; padd
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li>Architecture document <code>frontend/docs/how-frontend-works.md</code> (Last Updated: <code>2026-12-12 16:07:00</code>) and source files in <code>frontend/src/*</code>.</li>
-      <li>Verified against <code>frontend/src/hooks/useIntegrations.ts</code> (sync, GitLab discovery, and file-exclusion hooks) and the 12 Vitest suites plus <code>setup.ts</code> under <code>frontend/tests/</code>.</li>
+      <li>Architecture document <code>frontend/docs/how-frontend-works.md</code> (Last Updated: <code>2026-12-12 16:22:00</code>) and source files in <code>frontend/src/*</code>.</li>
+      <li>Verified against <code>frontend/src/hooks/useIntegrations.ts</code> (sync, GitLab discovery, and file-exclusion hooks), <code>frontend/src/components/charts/InteractiveChartLegend.tsx</code>, and the 13 Vitest suites plus <code>setup.ts</code> under <code>frontend/tests/</code>.</li>
       <li>This page does not cover FastAPI route handlers or sync worker execution; read <code>backend/docs/how-backend-works.md</code> for those parts.</li>
       <li>Facts were checked by reading the TypeScript modules directly; no live dev server or Vitest command was run while writing this HTML file.</li>
     </ul>
@@ -429,6 +429,7 @@ input[type=date] { font: 0.875rem/1.25rem var(--font); min-height: 2.75rem; padd
     <li><code>FilterProvider</code> detects the Browser timezone once and sends <code>?tz=</code> on analytics, commit, and CSV export requests.</li>
     <li><code>FilterProvider</code> omits all-selected filters and sends explicit empty strings (<code>developer_ids=</code>) when zero items are selected.</li>
     <li><code>DailyActivityChart</code> switches automatically to <b>Code activity (Monthly)</b> when the date range spans more than 2 calendar months.</li>
+    <li><code>InteractiveChartLegend</code> and <code>useChartSeriesVisibility</code> let users click any chart legend item to toggle a series on or off (or click <b>Show all</b>) while recalculating bar heights, totals, and tooltips.</li>
     <li>Admin mutations across exclusions, developers, integrations, sync, and users invalidate affected Query cache namespaces immediately.</li>
   </ul>
 </section>
@@ -650,21 +651,21 @@ sequenceDiagram
       icons/        # GitLabLogo
       layout/       # AppShell, AccountMenu, NotificationMenu
       filters/      # DateRangePicker, MultiSelectFilter, FilterBar
-      charts/       # StackedCategoryChart, DailyActivityChart, BucketedActivityChart, timeBuckets
+      charts/       # StackedCategoryChart, DailyActivityChart, BucketedActivityChart, InteractiveChartLegend, timeBuckets
       projects/     # ProjectLifecycleDialogs, ProjectGroupExclusionDialog
       sync/         # FileExclusionRulesCard
       reports/      # KpiGrid, ContributionList, DeveloperAvatar, DeveloperAvatarStack,
                     # DeveloperManagementModals, SortableTableHead, CommitTable,
                     # CommitDetailModal, ExportCsvButton
     context/        # AuthContext.tsx, FilterContext.tsx, ThemeContext.tsx
-    hooks/          # useCatalog, useAnalytics, useChartStackBy, useCommits,
-                    # useDevelopersAdmin, useIntegrations (includes sync &amp; exclusions), useUsers
+    hooks/          # useCatalog, useAnalytics, useChartStackBy, useChartSeriesVisibility,
+                    # useCommits, useDevelopersAdmin, useIntegrations (includes sync &amp; exclusions), useUsers
     lib/            # api.ts, contributors.ts, dates.ts, projectGroups.ts, utils.ts
     pages/          # LoginPage + 10 authenticated pages
     types/          # api.ts DTOs matching backend/docs/endpoints.md
     App.tsx         # QueryClient, ThemeProvider, AuthProvider, FilterProvider, routes
     main.tsx        # React DOM mount
-  tests/            # setup.ts + 12 Vitest suites (*.test.ts / *.test.tsx)</code></pre>
+  tests/            # setup.ts + 13 Vitest suites (*.test.ts / *.test.tsx)</code></pre>
   </div>
   <div class="scroll card">
     <table>
@@ -674,15 +675,15 @@ sequenceDiagram
         <tr><td><code>components/icons/</code></td><td><code>GitLabLogo</code></td><td>Render the inline brand SVG mark on login and integration views.</td></tr>
         <tr><td><code>components/layout/</code></td><td><code>AppShell</code>, <code>AccountMenu</code>, <code>NotificationMenu</code></td><td>Render the collapsible sidebar, topbar, role-filtered navigation, and sync activity alerts.</td></tr>
         <tr><td><code>components/filters/</code></td><td><code>FilterBar</code>, <code>DateRangePicker</code>, <code>MultiSelectFilter</code></td><td>Control Monday-start calendars (11 presets) and developer/project multi-select popovers.</td></tr>
-        <tr><td><code>components/charts/</code></td><td><code>StackedCategoryChart</code>, <code>DailyActivityChart</code>, <code>BucketedActivityChart</code>, <code>timeBuckets</code></td><td>Plot entity-stacked bars, zero-height total labels, collapsible legends, and Daily/Monthly rollups.</td></tr>
+        <tr><td><code>components/charts/</code></td><td><code>StackedCategoryChart</code>, <code>DailyActivityChart</code>, <code>BucketedActivityChart</code>, <code>InteractiveChartLegend</code>, <code>timeBuckets</code></td><td>Plot entity-stacked bars, zero-height total labels, clickable series-toggle legends (<b>Show all</b>), collapsible legends, and Daily/Monthly rollups.</td></tr>
         <tr><td><code>components/projects/</code></td><td><code>ProjectLifecycleDialogs</code>, <code>ProjectGroupExclusionDialog</code></td><td>Edit/pause/delete projects and configure group <b>Inherit</b> / <b>Extend</b> / <b>Override</b> exclusion rules.</td></tr>
         <tr><td><code>components/sync/</code></td><td><code>FileExclusionRulesCard</code></td><td>Edit global glob rules, toggle GitLab <code>generated_file</code> exclusion, and trigger local recalculation.</td></tr>
         <tr><td><code>components/reports/</code></td><td><code>KpiGrid</code>, <code>ContributionList</code>, <code>DeveloperAvatar</code>, <code>DeveloperAvatarStack</code>, <code>DeveloperManagementModals</code>, <code>SortableTableHead</code>, <code>CommitTable</code>, <code>CommitDetailModal</code>, <code>ExportCsvButton</code></td><td>Display KPI cards, ranked shares, developer CRUD, sortable commit tables, file-level diff stats, inline author mapping, and CSV downloads.</td></tr>
         <tr><td><code>context/</code></td><td><code>AuthProvider</code>, <code>FilterProvider</code>, <code>ThemeProvider</code></td><td>Manage JWT persistence, global report filters with <code>?tz=</code>, and <code>dad_theme</code> dark mode.</td></tr>
-        <tr><td><code>hooks/</code></td><td><code>useCatalog</code>, <code>useAnalytics</code>, <code>useChartStackBy</code>, <code>useCommits</code>, <code>useDevelopersAdmin</code>, <code>useIntegrations</code>, <code>useUsers</code></td><td>Run TanStack Query requests with <code>AbortSignal</code>, persist <b>Stack dimension</b>, and invalidate caches after mutations.</td></tr>
+        <tr><td><code>hooks/</code></td><td><code>useCatalog</code>, <code>useAnalytics</code>, <code>useChartStackBy</code>, <code>useChartSeriesVisibility</code>, <code>useCommits</code>, <code>useDevelopersAdmin</code>, <code>useIntegrations</code>, <code>useUsers</code></td><td>Run TanStack Query requests with <code>AbortSignal</code>, persist <b>Stack dimension</b>, manage chart legend toggles, and invalidate caches after mutations.</td></tr>
         <tr><td><code>lib/</code></td><td><code>api</code>, <code>contributors</code>, <code>dates</code>, <code>projectGroups</code>, <code>utils</code></td><td>Build query strings, group contributors, compute UTC calendar dates, build group trees, and detect Browser timezone.</td></tr>
         <tr><td><code>pages/</code></td><td><code>LoginPage</code>, <code>DashboardPage</code>, <code>ProjectsPage</code>, <code>ProjectGroupDetailPage</code>, <code>ProjectDetailPage</code>, <code>DevelopersPage</code>, <code>DeveloperDetailPage</code>, <code>CommitsPage</code>, <code>IntegrationsPage</code>, <code>SyncPage</code>, <code>UsersPage</code></td><td>Compose report screens and admin workflows; <code>AdminRoute</code> guards the last three routes.</td></tr>
-        <tr><td><code>tests/</code></td><td><code>setup.ts</code>, <code>chart-labels.test.ts</code>, <code>commits.test.tsx</code>, <code>dashboard.test.tsx</code>, <code>dates.test.ts</code>, <code>developers.test.tsx</code>, <code>filter-params.test.ts</code>, <code>integrations.test.tsx</code>, <code>project-groups.test.ts</code>, <code>projects.test.tsx</code>, <code>sync.test.tsx</code>, <code>theme.test.tsx</code>, <code>users.test.tsx</code></td><td>Verify date math, filter serialization, chart labels, group trees, theming, and page flows under jsdom.</td></tr>
+        <tr><td><code>tests/</code></td><td><code>setup.ts</code>, <code>chart-labels.test.ts</code>, <code>chart-legend.test.tsx</code>, <code>commits.test.tsx</code>, <code>dashboard.test.tsx</code>, <code>dates.test.ts</code>, <code>developers.test.tsx</code>, <code>filter-params.test.ts</code>, <code>integrations.test.tsx</code>, <code>project-groups.test.ts</code>, <code>projects.test.tsx</code>, <code>sync.test.tsx</code>, <code>theme.test.tsx</code>, <code>users.test.tsx</code></td><td>Verify date math, filter serialization, chart labels, clickable legends, group trees, theming, and page flows under jsdom.</td></tr>
       </tbody>
     </table>
   </div>
@@ -854,7 +855,7 @@ sequenceDiagram
         <li>Run <code>pnpm --dir frontend build</code>.</li>
         <li>Check that every command exits with status <code>0</code>.</li>
       </ol>
-      <p class="small muted">All 12 Vitest suites run in jsdom using polyfills from <code>frontend/tests/setup.ts</code>.</p>
+      <p class="small muted">All 13 Vitest suites run in jsdom using polyfills from <code>frontend/tests/setup.ts</code>.</p>
     </div>
   </div>
   <div class="callout warn">
@@ -873,13 +874,13 @@ sequenceDiagram
     <table>
       <thead><tr><th>Area</th><th>Source files</th></tr></thead>
       <tbody>
-        <tr><td>Primary architecture spec</td><td><code>frontend/docs/how-frontend-works.md</code> (Last Updated: <code>2026-12-12 16:07:00</code>)</td></tr>
+        <tr><td>Primary architecture spec</td><td><code>frontend/docs/how-frontend-works.md</code> (Last Updated: <code>2026-12-12 16:22:00</code>)</td></tr>
         <tr><td>Workspace and scripts</td><td><code>frontend/package.json</code>, <code>frontend/pnpm-workspace.yaml</code>, <code>frontend/vite.config.ts</code></td></tr>
         <tr><td>Routing and QueryClient</td><td><code>frontend/src/App.tsx</code>, <code>frontend/src/main.tsx</code></td></tr>
         <tr><td>Auth, Filter, and Theme contexts</td><td><code>frontend/src/context/AuthContext.tsx</code>, <code>frontend/src/context/FilterContext.tsx</code>, <code>frontend/src/context/ThemeContext.tsx</code></td></tr>
         <tr><td>HTTP client, dates, and helpers</td><td><code>frontend/src/lib/api.ts</code>, <code>frontend/src/lib/dates.ts</code>, <code>frontend/src/lib/utils.ts</code>, <code>frontend/src/lib/contributors.ts</code>, <code>frontend/src/lib/projectGroups.ts</code></td></tr>
-        <tr><td>TanStack Query hooks</td><td><code>frontend/src/hooks/useCatalog.ts</code>, <code>useAnalytics.ts</code>, <code>useChartStackBy.ts</code>, <code>useCommits.ts</code>, <code>useDevelopersAdmin.ts</code>, <code>useIntegrations.ts</code>, <code>useUsers.ts</code></td></tr>
-        <tr><td>Charts and exclusion components</td><td><code>frontend/src/components/charts/DailyActivityChart.tsx</code>, <code>StackedCategoryChart.tsx</code>, <code>BucketedActivityChart.tsx</code>, <code>timeBuckets.ts</code>, <code>src/components/sync/FileExclusionRulesCard.tsx</code>, <code>src/components/projects/ProjectGroupExclusionDialog.tsx</code></td></tr>
+        <tr><td>TanStack Query hooks</td><td><code>frontend/src/hooks/useCatalog.ts</code>, <code>useAnalytics.ts</code>, <code>useChartStackBy.ts</code>, <code>useChartSeriesVisibility.ts</code>, <code>useCommits.ts</code>, <code>useDevelopersAdmin.ts</code>, <code>useIntegrations.ts</code>, <code>useUsers.ts</code></td></tr>
+        <tr><td>Charts and exclusion components</td><td><code>frontend/src/components/charts/DailyActivityChart.tsx</code>, <code>StackedCategoryChart.tsx</code>, <code>BucketedActivityChart.tsx</code>, <code>InteractiveChartLegend.tsx</code>, <code>timeBuckets.ts</code>, <code>src/components/sync/FileExclusionRulesCard.tsx</code>, <code>src/components/projects/ProjectGroupExclusionDialog.tsx</code></td></tr>
         <tr><td>Reports, UI, icons, and tests</td><td><code>frontend/src/components/reports/CommitDetailModal.tsx</code>, <code>ContributionList.tsx</code>, <code>src/components/ui/select.tsx</code>, <code>src/components/icons/GitLabLogo.tsx</code>, <code>frontend/tests/*</code></td></tr>
       </tbody>
     </table>
