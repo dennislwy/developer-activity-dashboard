@@ -601,10 +601,10 @@ export function SyncPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-[13px]">
+            <table className="w-full min-w-[920px] table-fixed border-collapse text-left text-[13px]">
               <thead>
                 <tr className="border-b border-[#eceef7] bg-[#f8f8fd] text-[11px] font-semibold tracking-[0.06em] text-[#777886] uppercase">
-                  <th className="w-10 py-3 pr-2 pl-5">
+                  <th className="w-11 py-3 pr-1.5 pl-5">
                     <Checkbox
                       aria-label="Select all visible repositories"
                       checked={
@@ -620,7 +620,7 @@ export function SyncPage() {
                     direction={sortDirection}
                     onSort={handleSortColumn}
                     align="left"
-                    className="px-3 py-3"
+                    className="px-2.5 py-3"
                   />
                   <SortableTableHead
                     column="latestRun"
@@ -629,7 +629,7 @@ export function SyncPage() {
                     direction={sortDirection}
                     onSort={handleSortColumn}
                     align="left"
-                    className="px-3 py-3"
+                    className="w-[112px] px-2.5 py-3 whitespace-nowrap"
                   />
                   <SortableTableHead
                     column="lastSynced"
@@ -638,7 +638,7 @@ export function SyncPage() {
                     direction={sortDirection}
                     onSort={handleSortColumn}
                     align="left"
-                    className="px-3 py-3"
+                    className="w-[132px] px-2.5 py-3 whitespace-nowrap"
                   />
                   <SortableTableHead
                     column="watermark"
@@ -647,7 +647,7 @@ export function SyncPage() {
                     direction={sortDirection}
                     onSort={handleSortColumn}
                     align="left"
-                    className="px-3 py-3"
+                    className="w-[132px] px-2.5 py-3 whitespace-nowrap"
                   />
                   <SortableTableHead
                     column="latestError"
@@ -656,9 +656,11 @@ export function SyncPage() {
                     direction={sortDirection}
                     onSort={handleSortColumn}
                     align="left"
-                    className="px-3 py-3"
+                    className="w-[128px] px-2.5 py-3 whitespace-nowrap xl:w-[170px]"
                   />
-                  <th className="py-3 pr-5 pl-3 text-right">Actions</th>
+                  <th className="w-[216px] py-3 pr-5 pl-2.5 text-right whitespace-nowrap">
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#f0f1f8]">
@@ -669,45 +671,52 @@ export function SyncPage() {
 
                   return (
                     <tr key={item.project_id} className="hover:bg-[#f8f8fd]">
-                      <td className="py-3.5 pr-2 pl-5">
+                      <td className="py-3.5 pr-1.5 pl-5">
                         <Checkbox
                           aria-label={`Select ${item.project_name}`}
                           checked={isSelected}
                           onCheckedChange={() => toggleProject(item.project_id)}
                         />
                       </td>
-                      <td className="px-3 py-3.5">
+                      <td className="min-w-0 px-2.5 py-3.5">
                         <Link
                           to={`/projects/${item.project_id}`}
-                          className="font-semibold text-[#191c21] hover:text-[#4d15c9] hover:underline"
+                          title={item.project_name}
+                          className="block truncate font-semibold text-[#191c21] hover:text-[#4d15c9] hover:underline"
                         >
                           {item.project_name}
                         </Link>
-                        <div className="font-mono text-[11px] text-[#777886]">
+                        <div
+                          title={item.repository_path}
+                          className="truncate font-mono text-[11px] text-[#777886]"
+                        >
                           {item.repository_path}
                         </div>
                       </td>
-                      <td className="px-3 py-3.5 whitespace-nowrap">
+                      <td className="px-2.5 py-3.5 whitespace-nowrap">
                         {renderRunStatusBadge(item.latest_run_status, Boolean(item.latest_error))}
                       </td>
-                      <td className="px-3 py-3.5 text-xs whitespace-nowrap text-[#5e5f6a] tabular-nums">
+                      <td className="px-2.5 py-3.5 text-xs whitespace-nowrap text-[#5e5f6a] tabular-nums">
                         {item.last_success_at ? `${lastTs.date} · ${lastTs.time}` : "Never"}
                       </td>
-                      <td className="px-3 py-3.5 text-xs whitespace-nowrap text-[#5e5f6a] tabular-nums">
+                      <td className="px-2.5 py-3.5 text-xs whitespace-nowrap text-[#5e5f6a] tabular-nums">
                         {item.watermark_at ? `${watermarkTs.date} · ${watermarkTs.time}` : "—"}
                       </td>
-                      <td className="max-w-[240px] truncate px-3 py-3.5 text-xs text-[#93000a]">
+                      <td
+                        title={item.latest_error ?? undefined}
+                        className="truncate px-2.5 py-3.5 text-xs text-[#93000a]"
+                      >
                         {item.latest_error ?? "—"}
                       </td>
-                      <td className="py-3.5 pr-5 pl-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
+                      <td className="py-3.5 pr-5 pl-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
                           {item.latest_run_id && (
                             <Button
                               type="button"
                               variant="ghost"
                               size="sm"
                               onClick={() => setInspectedRunId(item.latest_run_id)}
-                              className="h-8 px-2.5 text-xs"
+                              className="h-8 px-2 text-xs"
                             >
                               Inspect run
                             </Button>
@@ -723,7 +732,7 @@ export function SyncPage() {
                                 trigger: "manual",
                               })
                             }
-                            className="h-8 gap-1.5 text-xs"
+                            className="h-8 gap-1.5 px-2.5 text-xs"
                           >
                             <RefreshCw className="h-3 w-3" aria-hidden="true" />
                             Sync now
