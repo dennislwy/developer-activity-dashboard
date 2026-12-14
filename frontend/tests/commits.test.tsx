@@ -439,7 +439,7 @@ describe("CommitsPage sortable Commit log", () => {
             },
           ],
           page: 1,
-          page_size: 4,
+          page_size: Number(parsed.searchParams.get("page_size") ?? 5),
           total: 1,
         });
       }
@@ -516,6 +516,125 @@ describe("CommitsPage sortable Commit log", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
     expect(await screen.findByRole("heading", { name: "Core API" })).toBeInTheDocument();
+  });
+
+  it("loads 5 recent commits initially in Sync & Activity and expands by 5 with View more up to 20", async () => {
+    const user = userEvent.setup();
+    storeToken("viewer-jwt", true);
+
+    const requestedPageSizes: number[] = [];
+    const allCommits = Array.from({ length: 25 }, (_, index) => {
+      const n = index + 1;
+      const sha = n.toString(16).padStart(40, "0");
+      return {
+        project_id: "proj-1",
+        developer_id: "dev-1",
+        sha,
+        short_sha: sha.slice(0, 7),
+        title: `Commit #${n}`,
+        committed_at: "2026-12-09T06:54:00Z",
+        added: 10,
+        removed: 2,
+        total_lines: 12,
+        branches: ["develop"],
+        web_url: `https://gitlab.com/acme/core-api/-/commit/${sha}`,
+      };
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const rawUrl =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const parsed = new URL(rawUrl, "http://127.0.0.1:5173");
+
+      if (parsed.pathname.endsWith("/me")) {
+        return mockJson({
+          id: "viewer-1",
+          email: "viewer@acme.com",
+          username: "viewer",
+          display_name: "Viewer User",
+          role: "viewer",
+          is_active: true,
+        });
+      }
+      if (parsed.pathname.endsWith("/sync/status")) {
+        return mockJson({ items: [] });
+      }
+      if (parsed.pathname.endsWith("/developers")) {
+        return mockJson({
+          items: [
+            {
+              id: "dev-1",
+              display_name: "Alice Tan",
+              initials: "AT",
+              role: "Engineer",
+              color: "#4d15c9",
+              avatar_color: null,
+              is_active: true,
+              identities: [],
+            },
+          ],
+        });
+      }
+      if (parsed.pathname.endsWith("/projects/groups")) {
+        return mockJson({ items: [] });
+      }
+      if (parsed.pathname.endsWith("/projects")) {
+        return mockJson({
+          items: [
+            {
+              id: "proj-1",
+              connection_id: "conn-1",
+              gitlab_project_id: 101,
+              name: "Core API",
+              repository_path: "acme/core-api",
+              description: null,
+              web_url: "https://gitlab.com/acme/core-api",
+              default_branch: "main",
+              color: "#4d15c9",
+              is_active: true,
+              created_at: "2026-11-01T00:00:00Z",
+              updated_at: "2026-12-01T00:00:00Z",
+            },
+          ],
+        });
+      }
+      if (parsed.pathname.endsWith("/commits")) {
+        const size = Number(parsed.searchParams.get("page_size") ?? 12);
+        requestedPageSizes.push(size);
+        return mockJson({
+          items: allCommits.slice(0, size),
+          page: 1,
+          page_size: size,
+          total: allCommits.length,
+        });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/projects");
+
+    const bellButton = await screen.findByRole("button", {
+      name: /Open sync status and activity notifications/i,
+    });
+    await user.click(bellButton);
+
+    expect(await screen.findByText("Commit #5")).toBeInTheDocument();
+    expect(screen.queryByText("Commit #6")).not.toBeInTheDocument();
+
+    const viewMore = screen.getByRole("button", { name: /^View more$/i });
+    await user.click(viewMore);
+    expect(await screen.findByText("Commit #10")).toBeInTheDocument();
+    expect(screen.queryByText("Commit #11")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^View more$/i }));
+    expect(await screen.findByText("Commit #15")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^View more$/i }));
+    expect(await screen.findByText("Commit #20")).toBeInTheDocument();
+    expect(screen.queryByText("Commit #21")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^View more$/i })).not.toBeInTheDocument();
+
+    expect(requestedPageSizes).toEqual([5, 10, 15, 20]);
   });
 
   it("allows admins to map an unmapped commit author directly from CommitDetailModal", async () => {

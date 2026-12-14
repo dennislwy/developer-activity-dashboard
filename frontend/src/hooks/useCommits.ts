@@ -1,4 +1,4 @@
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/api";
 import type { ReportFilterParams } from "@/context/FilterContext";
 import type { SortDirection } from "@/components/reports/SortableTableHead";
@@ -37,11 +37,13 @@ export interface CommitQueryParams extends ReportFilterParams {
  *
  * @param params - Active filter, search, and pagination parameters.
  * @param enabled - Whether the query should execute (defaults to `true`).
+ * @param keepPrevious - Retain previous page items while fetching an expanded page size.
  * @returns TanStack Query result with the paginated commit list.
  */
 export function useCommits(
   params: CommitQueryParams,
   enabled = true,
+  keepPrevious = false,
 ): UseQueryResult<CommitListResponse> {
   return useQuery({
     queryKey: ["commits", params],
@@ -62,6 +64,7 @@ export function useCommits(
         signal,
       }),
     enabled,
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
   });
 }
 

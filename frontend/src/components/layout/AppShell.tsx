@@ -3,7 +3,6 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   Blocks,
   ChevronLeft,
-  ChevronRight,
   Code2,
   FolderGit2,
   GitCommitHorizontal,
@@ -72,13 +71,19 @@ export function AppShell() {
       return false;
     }
   });
+  const [hoverExpanded, setHoverExpanded] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
     setMobileOpen(false);
-  }, [location.pathname]);
+    // Reset viewport scroll to top when switching views or clicking side-nav items.
+    if (typeof window.scrollTo === "function") {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    }
+  }, [location.key, location.pathname]);
 
   function toggleCollapsed() {
+    setHoverExpanded(false);
     setCollapsed((prev) => {
       const next = !prev;
       try {
@@ -90,137 +95,116 @@ export function AppShell() {
     });
   }
 
+  const effectiveCollapsed = collapsed && !hoverExpanded;
   const pageHeading = getPageHeading(location.pathname);
 
-  const navLinkClass = (isActive: boolean, isCollapsed: boolean) =>
+  const navLinkClass = (isActive: boolean) =>
     cn(
-      "group relative flex items-center rounded-xl text-[14px] font-medium transition-colors",
-      isCollapsed ? "mx-auto h-11 w-11 justify-center" : "h-10 gap-3 px-3",
+      "group relative flex h-10 w-full items-center gap-3 overflow-hidden rounded-xl px-[15px] text-[14px] font-medium transition-colors duration-150 ease-out",
       isActive
         ? "bg-[#dfe0ff] font-semibold text-[#4d15c9]"
         : "text-[#5e5f6a] hover:bg-[#f2f3ff] hover:text-[#191c21]",
     );
 
-  const renderSidebarNav = (isCollapsed: boolean) => (
-    <div className="flex h-full flex-col bg-white">
-      <div
-        className={cn(
-          "flex h-16 shrink-0 items-center border-b border-[#e6e7f2]",
-          isCollapsed ? "justify-center px-2" : "gap-3 px-5",
-        )}
+  const renderSectionHeading = (label: string, isCollapsed: boolean) => (
+    <div
+      className={cn(
+        "grid transition-[grid-template-rows,opacity] duration-200 ease-in-out",
+        isCollapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100",
+      )}
+      aria-hidden={isCollapsed || undefined}
+    >
+      <div className="overflow-hidden">
+        <div className="whitespace-nowrap px-4 pt-5 pb-2">
+          <span className="text-[11px] font-semibold tracking-[0.08em] text-[#777886] uppercase">
+            {label}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderNavItem = (
+    to: string,
+    label: string,
+    Icon: typeof LayoutDashboard,
+    isCollapsed: boolean,
+    badgeCount?: number,
+  ) => {
+    const collapsedLabel = badgeCount !== undefined ? `${label} (${badgeCount})` : label;
+    return (
+      <NavLink
+        to={to}
+        title={isCollapsed ? collapsedLabel : undefined}
+        aria-label={isCollapsed ? collapsedLabel : undefined}
+        className={({ isActive }) => navLinkClass(isActive)}
       >
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+        <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+      </span>
+      <span
+        className={cn(
+          "flex-1 truncate whitespace-nowrap transition-opacity duration-150 ease-in-out",
+          isCollapsed && "pointer-events-none opacity-0",
+        )}
+        aria-hidden={isCollapsed || undefined}
+      >
+        {label}
+      </span>
+      {badgeCount !== undefined && (
+        <span
+          className={cn(
+            "shrink-0 rounded-full bg-[#f2f3ff] px-2 py-0.5 text-[11px] font-semibold text-[#4d15c9] tabular-nums transition-opacity duration-150 ease-in-out",
+            isCollapsed && "pointer-events-none opacity-0",
+          )}
+          aria-hidden={isCollapsed || undefined}
+        >
+          {badgeCount}
+        </span>
+      )}
+    </NavLink>
+    );
+  };
+
+  const renderSidebarNav = (isCollapsed: boolean) => (
+    <div className="flex h-full flex-col overflow-hidden bg-white">
+      <div className="flex h-16 shrink-0 items-center gap-3 overflow-hidden border-b border-[#e6e7f2] px-[21px]">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#4d15c9] to-[#6746e6] text-white shadow-[0_4px_12px_rgba(77,21,201,0.25)]">
           <Code2 className="h-[18px] w-[18px]" aria-hidden="true" />
         </div>
-        {!isCollapsed && (
-          <span className="truncate text-[16px] font-bold tracking-[-0.02em] text-[#191c21]">
-            Developer Activity
-          </span>
-        )}
+        <span
+          className={cn(
+            "truncate whitespace-nowrap text-[16px] font-bold tracking-[-0.02em] text-[#191c21] transition-opacity duration-150 ease-in-out",
+            isCollapsed && "pointer-events-none opacity-0",
+          )}
+          aria-hidden={isCollapsed || undefined}
+        >
+          Developer Activity
+        </span>
       </div>
 
       {/* Preserve the approved 24px gap between the 64px branding header and standalone Dashboard link. */}
-      <nav aria-label="Primary navigation" className="flex-1 overflow-y-auto px-3 pt-6 pb-5">
-        <NavLink
-          to="/dashboard"
-          title={isCollapsed ? "Dashboard" : undefined}
-          className={({ isActive }) => navLinkClass(isActive, isCollapsed)}
-        >
-          <LayoutDashboard className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-          {!isCollapsed && <span className="truncate">Dashboard</span>}
-        </NavLink>
+      <nav
+        aria-label="Primary navigation"
+        className="flex-1 space-y-1 overflow-x-hidden overflow-y-auto px-3.5 pt-6 pb-5"
+      >
+        <div className="space-y-1">
+          {renderNavItem("/dashboard", "Dashboard", LayoutDashboard, isCollapsed)}
+        </div>
 
-        <div className="mt-6">
-          {!isCollapsed ? (
-            <div className="mb-2 px-3 text-[11px] font-semibold tracking-[0.08em] text-[#777886] uppercase">
-              Analytics
-            </div>
-          ) : (
-            <div className="mx-auto my-3 h-px w-8 bg-[#eceef7]" />
-          )}
-
-          <div className="space-y-1">
-            <NavLink
-              to="/projects"
-              title={isCollapsed ? `Projects (${projects.length})` : undefined}
-              className={({ isActive }) => navLinkClass(isActive, isCollapsed)}
-            >
-              <FolderGit2 className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-              {!isCollapsed && (
-                <>
-                  <span className="flex-1 truncate">Projects</span>
-                  <span className="rounded-full bg-[#f2f3ff] px-2 py-0.5 text-[11px] font-semibold text-[#4d15c9] tabular-nums">
-                    {projects.length}
-                  </span>
-                </>
-              )}
-            </NavLink>
-
-            <NavLink
-              to="/developers"
-              title={isCollapsed ? `Developers (${developers.length})` : undefined}
-              className={({ isActive }) => navLinkClass(isActive, isCollapsed)}
-            >
-              <Users className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-              {!isCollapsed && (
-                <>
-                  <span className="flex-1 truncate">Developers</span>
-                  <span className="rounded-full bg-[#f2f3ff] px-2 py-0.5 text-[11px] font-semibold text-[#4d15c9] tabular-nums">
-                    {developers.length}
-                  </span>
-                </>
-              )}
-            </NavLink>
-
-            <NavLink
-              to="/commits"
-              title={isCollapsed ? "Commit activity" : undefined}
-              className={({ isActive }) => navLinkClass(isActive, isCollapsed)}
-            >
-              <GitCommitHorizontal className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-              {!isCollapsed && <span className="truncate">Commit activity</span>}
-            </NavLink>
-          </div>
+        <div className="space-y-1">
+          {renderSectionHeading("Analytics", isCollapsed)}
+          {renderNavItem("/projects", "Projects", FolderGit2, isCollapsed, projects.length)}
+          {renderNavItem("/developers", "Developers", Users, isCollapsed, developers.length)}
+          {renderNavItem("/commits", "Commit activity", GitCommitHorizontal, isCollapsed)}
         </div>
 
         {isAdmin && (
-          <div className="mt-6">
-            {!isCollapsed ? (
-              <div className="mb-2 px-3 text-[11px] font-semibold tracking-[0.08em] text-[#777886] uppercase">
-                System
-              </div>
-            ) : (
-              <div className="mx-auto my-3 h-px w-8 bg-[#eceef7]" />
-            )}
-
-            <div className="space-y-1">
-              <NavLink
-                to="/integrations"
-                title={isCollapsed ? "Integrations" : undefined}
-                className={({ isActive }) => navLinkClass(isActive, isCollapsed)}
-              >
-                <Blocks className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-                {!isCollapsed && <span className="truncate">Integrations</span>}
-              </NavLink>
-
-              <NavLink
-                to="/sync"
-                title={isCollapsed ? "Sync" : undefined}
-                className={({ isActive }) => navLinkClass(isActive, isCollapsed)}
-              >
-                <RefreshCw className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-                {!isCollapsed && <span className="truncate">Sync</span>}
-              </NavLink>
-
-              <NavLink
-                to="/users"
-                title={isCollapsed ? "Users" : undefined}
-                className={({ isActive }) => navLinkClass(isActive, isCollapsed)}
-              >
-                <UserCog className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-                {!isCollapsed && <span className="truncate">Users</span>}
-              </NavLink>
-            </div>
+          <div className="space-y-1">
+            {renderSectionHeading("System", isCollapsed)}
+            {renderNavItem("/integrations", "Integrations", Blocks, isCollapsed)}
+            {renderNavItem("/sync", "Sync", RefreshCw, isCollapsed)}
+            {renderNavItem("/users", "Users", UserCog, isCollapsed)}
           </div>
         )}
       </nav>
@@ -229,29 +213,52 @@ export function AppShell() {
 
   return (
     <div className="app-canvas flex min-h-screen w-full text-[#191c21]">
-      {/* Desktop collapsible sidebar */}
-      <aside
+      {/* Reserve desktop sidebar width in flow so hover-expanding a collapsed sidebar overlays cleanly without shifting content. */}
+      <div
+        aria-hidden="true"
         className={cn(
-          "relative hidden shrink-0 border-r border-[#e6e7f2] bg-white transition-[width] duration-200 md:block",
+          "hidden shrink-0 transition-[width] duration-200 ease-in-out md:block",
           collapsed ? "w-[80px]" : "w-[280px]",
         )}
-      >
-        <div className="sticky top-0 h-screen">{renderSidebarNav(collapsed)}</div>
+      />
 
-        <button
-          type="button"
-          onClick={toggleCollapsed}
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          aria-expanded={!collapsed}
-          className="fixed top-4 z-30 hidden h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-[#d9d2f7] bg-white text-[#4d15c9] shadow-[0_2px_8px_rgba(32,20,76,0.1)] transition-[left,background-color] duration-200 hover:bg-[#f2f3ff] md:flex"
-          style={{ left: collapsed ? 80 : 280 }}
-        >
-          {collapsed ? (
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          )}
-        </button>
+      {/* Desktop fixed collapsible sidebar (`z-30` stays above `<header z-20>` so the border toggle button is never clipped). */}
+      <aside
+        onMouseEnter={() => {
+          if (collapsed) {
+            setHoverExpanded(true);
+          }
+        }}
+        onMouseLeave={() => {
+          setHoverExpanded(false);
+        }}
+        className={cn(
+          "fixed inset-y-0 left-0 z-30 hidden border-r border-[#e6e7f2] bg-white transition-[width,box-shadow] duration-200 ease-in-out md:block",
+          effectiveCollapsed ? "w-[80px]" : "w-[280px]",
+          collapsed &&
+            hoverExpanded &&
+            "shadow-[8px_0_24px_rgba(32,20,76,0.12)] dark:shadow-[8px_0_28px_rgba(0,0,0,0.45)]",
+        )}
+      >
+        <div className="relative h-full">
+          {renderSidebarNav(effectiveCollapsed)}
+
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!collapsed}
+            className="absolute top-4 right-0 z-10 flex h-8 w-8 translate-x-1/2 items-center justify-center rounded-full border border-[#d9d2f7] bg-white text-[#4d15c9] shadow-[0_2px_8px_rgba(32,20,76,0.1)] transition-[color,background-color,box-shadow,transform] duration-150 ease-out hover:bg-[#f2f3ff] active:scale-95"
+          >
+            <ChevronLeft
+              className={cn(
+                "h-4 w-4 transition-transform duration-200 ease-in-out",
+                collapsed && "rotate-180",
+              )}
+              aria-hidden="true"
+            />
+          </button>
+        </div>
       </aside>
 
       {/* Mobile slide-over drawer */}

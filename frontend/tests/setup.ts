@@ -32,6 +32,9 @@ if (typeof window.matchMedia !== "function") {
   });
 }
 
+// jsdom leaves window.scrollTo unimplemented and logs noisy errors unless stubbed cleanly.
+window.scrollTo = () => {};
+
 afterEach(() => {
   cleanup();
   localStorage.clear();

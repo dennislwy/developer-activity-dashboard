@@ -11,6 +11,10 @@ import { CommitDetailModal } from "@/components/reports/CommitDetailModal";
 import { DeveloperAvatar } from "@/components/reports/DeveloperAvatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
+const INITIAL_RECENT_COMMITS = 5;
+const RECENT_COMMITS_STEP = 5;
+const MAX_RECENT_COMMITS = 20;
+
 /**
  * Topbar notification bell popover displaying live repository sync health and recent commits.
  *
@@ -18,6 +22,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
  */
 export function NotificationMenu() {
   const [open, setOpen] = useState(false);
+  const [commitLimit, setCommitLimit] = useState(INITIAL_RECENT_COMMITS);
   const [selectedCommit, setSelectedCommit] = useState<CommitListItem | null>(null);
   const { from, to, timezone } = useFilters();
   const syncQuery = useSyncStatus(true);
@@ -29,10 +34,18 @@ export function NotificationMenu() {
       to,
       tz: timezone,
       page: 1,
-      page_size: 4,
+      page_size: commitLimit,
     },
     open,
+    true,
   );
+
+  function handleOpenChange(nextOpen: boolean) {
+    setOpen(nextOpen);
+    if (!nextOpen) {
+      setCommitLimit(INITIAL_RECENT_COMMITS);
+    }
+  }
 
   const developersById = useMemo(
     () => Object.fromEntries((developersQuery.data ?? []).map((dev) => [dev.id, dev])),
@@ -50,9 +63,14 @@ export function NotificationMenu() {
   const syncedCount = syncItems.filter((item) => Boolean(item.last_success_at)).length;
   const hasAlert = failedItems.length > 0;
 
+  const recentCommits = (recentCommitsQuery.data?.items ?? []).slice(0, commitLimit);
+  const totalRecentCommits = recentCommitsQuery.data?.total ?? recentCommits.length;
+  const maxAvailableCommits = Math.min(totalRecentCommits, MAX_RECENT_COMMITS);
+  const canViewMoreCommits = commitLimit < maxAvailableCommits && !recentCommitsQuery.isError;
+
   return (
     <>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger asChild>
           <button
             type="button"
@@ -108,7 +126,7 @@ export function NotificationMenu() {
               </div>
             )}
 
-            <div className="px-4 py-3">
+            <div className={canViewMoreCommits ? "px-4 pt-3 pb-1.5" : "px-4 py-3"}>
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-[11px] font-semibold tracking-wider text-[#777886] uppercase">
                   Recent commits
@@ -123,11 +141,12 @@ export function NotificationMenu() {
               </div>
               {recentCommitsQuery.isLoading ? (
                 <p className="text-xs text-[#5e5f6a]">Loading recent commits…</p>
-              ) : (recentCommitsQuery.data?.items.length ?? 0) === 0 ? (
+              ) : recentCommits.length === 0 ? (
                 <p className="text-xs text-[#5e5f6a]">No commits in the active date range.</p>
               ) : (
-                <ul className="space-y-1">
-                  {recentCommitsQuery.data?.items.map((commit) => {
+                <>
+                  <ul className="space-y-1">
+                    {recentCommits.map((commit) => {
                     const ts = formatTimestampParts(commit.committed_at);
                     const developer = commit.developer_id
                       ? developersById[commit.developer_id]
@@ -185,9 +204,26 @@ export function NotificationMenu() {
                           </div>
                         </button>
                       </li>
-                    );
-                  })}
-                </ul>
+                      );
+                    })}
+                  </ul>
+                  {canViewMoreCommits && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCommitLimit((prev) =>
+                          Math.min(prev + RECENT_COMMITS_STEP, MAX_RECENT_COMMITS),
+                        )
+                      }
+                      disabled={recentCommitsQuery.isFetching}
+                      className="mt-1 flex w-full items-center justify-center rounded-md py-1 text-xs font-semibold text-[#4d15c9] transition-colors hover:bg-[#f2f3ff]/70 focus-visible:bg-[#f2f3ff]/70 focus:outline-none disabled:opacity-60"
+                    >
+                      {recentCommitsQuery.isFetching && recentCommitsQuery.isPlaceholderData
+                        ? "Loading…"
+                        : "View more"}
+                    </button>
+                  )}
+                </>
               )}
             </div>
 

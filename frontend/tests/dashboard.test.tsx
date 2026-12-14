@@ -474,4 +474,72 @@ describe("DashboardPage and role navigation", () => {
     expect(formatPercent(42.54)).toBe("42.5");
     expect(formatPercent(100)).toBe("100.0");
   });
+
+  it("scrolls content to the top when clicking a page in the side nav", async () => {
+    const user = userEvent.setup();
+    storeToken("test-jwt", true);
+    setupDashboardFetchMock("admin");
+    const scrollToSpy = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+
+    renderAt("/dashboard");
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: /^Commit activity$/i })).toBeInTheDocument();
+    });
+
+    scrollToSpy.mockClear();
+    await user.click(screen.getByRole("link", { name: /^Commit activity$/i }));
+
+    await waitFor(() => {
+      expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, left: 0, behavior: "auto" });
+    });
+
+    // Clicking even the currently active side-nav link still resets scroll to the top.
+    scrollToSpy.mockClear();
+    await user.click(screen.getByRole("link", { name: /^Commit activity$/i }));
+
+    await waitFor(() => {
+      expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, left: 0, behavior: "auto" });
+    });
+  });
+
+  it("collapses and expands the desktop sidebar smoothly while keeping labels mounted", async () => {
+    const user = userEvent.setup();
+    storeToken("test-jwt", true);
+    setupDashboardFetchMock("admin");
+
+    renderAt("/dashboard");
+
+    const toggleBtn = await screen.findByRole("button", { name: "Collapse sidebar" });
+    const sidebar = toggleBtn.closest("aside");
+    expect(sidebar).toHaveClass("w-[280px]");
+    expect(sidebar).toHaveClass("ease-in-out");
+    expect(sidebar).toHaveClass("z-30");
+    expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
+
+    await user.click(toggleBtn);
+    await user.unhover(sidebar!);
+
+    const expandBtn = screen.getByRole("button", { name: "Expand sidebar" });
+    expect(sidebar).toHaveClass("w-[80px]");
+    expect(expandBtn).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Projects (1)" })).toBeInTheDocument();
+    expect(localStorage.getItem("dad_sidebar_collapsed")).toBe("true");
+
+    // Hovering over the expand button or collapsed sidebar temporarily expands it as an overlay.
+    await user.hover(expandBtn);
+    expect(sidebar).toHaveClass("w-[280px]");
+    expect(expandBtn).toHaveAttribute("aria-expanded", "false");
+
+    await user.unhover(sidebar!);
+    expect(sidebar).toHaveClass("w-[80px]");
+
+    await user.click(expandBtn);
+    expect(sidebar).toHaveClass("w-[280px]");
+    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
 });
