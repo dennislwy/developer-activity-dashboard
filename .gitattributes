@@ -1,0 +1,26 @@
+# Normalize line endings: store LF in the repo and check out LF on every OS.
+# This overrides core.autocrlf, so Windows clones do not convert to CRLF.
+* text=auto eol=lf
+
+# Windows scripts keep CRLF in the working tree.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files: no line-ending conversion, no text diff.
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.ttf  binary
+*.otf  binary
+*.pdf  binary
+*.zip  binary
+
+# Generated lock files: collapse in diffs and GitHub stats.
+pnpm-lock.yaml -diff linguist-generated
+uv.lock        -diff linguist-generated
