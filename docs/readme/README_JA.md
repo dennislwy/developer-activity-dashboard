@@ -139,13 +139,13 @@ docker compose run --rm api python -m app.db.seed --admin-only
 ### 4. アプリケーションを開く
 
 - **ダッシュボード**: <http://localhost:8080>
-- **Scalar API リファレンス**（ホストのみ）: <http://localhost:8000/scalar>
-- **Swagger UI**（ホストのみ）: <http://localhost:8000/docs>
+- **Scalar API リファレンス**: <http://localhost:8080/api/scalar>
+- **Swagger UI**: <http://localhost:8080/api/docs>
 
-| サービス   | 役割                                                        | ホストポート                     |
-| ---------- | ----------------------------------------------------------- | -------------------------------- |
-| `frontend` | Nginx が React バンドルを配信し、`/api` を `api` へプロキシ | `FRONTEND_PORT` (`8080`)         |
-| `api`      | `alembic upgrade head` 実行後、FastAPI を起動               | `127.0.0.1:${API_PORT}` (`8000`) |
+| サービス   | 役割                                                        | ホストポート             |
+| ---------- | ----------------------------------------------------------- | ------------------------ |
+| `frontend` | Nginx が React バンドルを配信し、`/api` を `api` へプロキシ | `FRONTEND_PORT` (`8080`) |
+| `api`      | `alembic upgrade head` 実行後、FastAPI を起動               | —                        |
 | `worker`   | `api` のヘルスチェック通過後に GitLab 同期ワーカーを起動    | —                                |
 | `postgres` | オプションの PostgreSQL 17 サービス（`--profile postgres`） | —                                |
 
@@ -310,4 +310,4 @@ developer-activity-dashboard/
 - **バックエンド詳細**: [`how-backend-works.md`](../../backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](../../backend/docs/how-sync-worker-works.md) · [`database.md`](../../backend/docs/database.md) · [`endpoints.md`](../../backend/docs/endpoints.md)
 - **ビジュアル HTML ハンドブック**: [`backend/docs/show-me-html/`](../../backend/docs/show-me-html/)（バックエンド構成・同期ワーカー・DB スキーマ・API エンドポイント） · [`frontend/docs/show-me-html/how-frontend-works.html`](../../frontend/docs/show-me-html/how-frontend-works.html)（フロントエンド構成）
 - **フロントエンド詳細**: [`how-frontend-works.md`](../../frontend/docs/how-frontend-works.md)
-- **インタラクティブ API ドキュメント**（API 起動時）: `/scalar`（Scalar）および `/docs`（Swagger UI）
+- **インタラクティブ API ドキュメント**: プロキシ経由の `/api/scalar`（Scalar）・`/api/docs`（Swagger UI）、または API サーバー直接の `/scalar`・`/docs`

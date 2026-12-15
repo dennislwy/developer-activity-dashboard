@@ -5,6 +5,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import HTMLResponse
 from scalar_fastapi import add_scalar_reference
 
 from app.api.router import api_v1_router
@@ -53,6 +55,9 @@ def create_app(
         title=resolved_settings.app_name,
         version="0.1.0",
         lifespan=lifespan,
+        openapi_url="/openapi.json" if resolved_settings.enable_api_docs else None,
+        docs_url="/docs" if resolved_settings.enable_api_docs else None,
+        redoc_url="/redoc" if resolved_settings.enable_api_docs else None,
     )
     application.state.settings = resolved_settings
     application.state.engine = engine
@@ -68,8 +73,30 @@ def create_app(
     )
     register_exception_handlers(application)
     application.include_router(api_v1_router, prefix=resolved_settings.api_v1_prefix)
-    if resolved_settings.enable_scalar_docs:
+
+    if resolved_settings.enable_api_docs:
+
+        @application.get("/api/openapi.json", include_in_schema=False)
+        async def api_prefixed_openapi() -> dict[str, object]:
+            """Serve the OpenAPI schema under `/api/openapi.json` for reverse-proxied docs."""
+            return application.openapi()
+
+        @application.get("/api/docs", include_in_schema=False)
+        async def api_prefixed_swagger_ui() -> HTMLResponse:
+            """Serve Swagger UI under `/api/docs` wired to `/api/openapi.json`."""
+            return get_swagger_ui_html(
+                openapi_url="/api/openapi.json",
+                title=f"{application.title} - Swagger UI",
+                swagger_ui_parameters=application.swagger_ui_parameters,
+            )
+
         add_scalar_reference(application, persist_auth=True)
+        add_scalar_reference(
+            application,
+            route="/api/scalar",
+            openapi_url="/api/openapi.json",
+            persist_auth=True,
+        )
     return application
 
 

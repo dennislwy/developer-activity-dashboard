@@ -139,7 +139,7 @@ def build_settings(db_path: Path) -> Settings:
         seed_admin_username="dennis.lee",
         seed_admin_display_name="Dennis Lee",
         seed_admin_password="demopass123",
-        enable_scalar_docs=False,
+        enable_api_docs=False,
     )
 
 

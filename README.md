@@ -137,13 +137,13 @@ docker compose run --rm api python -m app.db.seed --admin-only
 ### 4. Open the application
 
 - **Dashboard**: <http://localhost:8080>
-- **Scalar API Reference** (host only): <http://localhost:8000/scalar>
-- **Swagger UI** (host only): <http://localhost:8000/docs>
+- **Scalar API Reference**: <http://localhost:8080/api/scalar>
+- **Swagger UI**: <http://localhost:8080/api/docs>
 
-| Service    | Purpose                                                      | Host Port                        |
-| ---------- | ------------------------------------------------------------ | -------------------------------- |
-| `frontend` | Nginx serves the React bundle and proxies `/api` to `api`    | `FRONTEND_PORT` (`8080`)         |
-| `api`      | Runs `alembic upgrade head`, then serves FastAPI             | `127.0.0.1:${API_PORT}` (`8000`) |
+| Service    | Purpose                                                      | Host Port                |
+| ---------- | ------------------------------------------------------------ | ------------------------ |
+| `frontend` | Nginx serves the React bundle and proxies `/api` to `api`    | `FRONTEND_PORT` (`8080`) |
+| `api`      | Runs `alembic upgrade head`, then serves FastAPI             | —                        |
 | `worker`   | Runs the GitLab sync worker after `api` passes health checks | —                                |
 | `postgres` | Optional PostgreSQL 17 service (`--profile postgres`)        | —                                |
 
@@ -308,4 +308,4 @@ developer-activity-dashboard/
 - **Backend internals**: [`how-backend-works.md`](backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](backend/docs/how-sync-worker-works.md) · [`database.md`](backend/docs/database.md) · [`endpoints.md`](backend/docs/endpoints.md)
 - **Visual HTML handbooks**: [`backend/docs/show-me-html/`](backend/docs/show-me-html/) (backend architecture, sync worker, database schema, API endpoints) · [`frontend/docs/show-me-html/how-frontend-works.html`](frontend/docs/show-me-html/how-frontend-works.html) (frontend architecture)
 - **Frontend internals**: [`how-frontend-works.md`](frontend/docs/how-frontend-works.md)
-- **Interactive API docs** (when API is running): `/scalar` (Scalar) and `/docs` (Swagger UI)
+- **Interactive API docs**: `/api/scalar` (Scalar) and `/api/docs` (Swagger UI) via the proxy, or `/scalar` and `/docs` directly on the API server

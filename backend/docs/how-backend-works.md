@@ -1,6 +1,6 @@
 # How the Backend Works
 
-> Last Updated: 2026-12-12 15:35:35
+> Last Updated: 2026-12-15 14:01:00
 
 This document explains the architecture, request flow, security model, dual-database persistence layer, and reporting engine of the Developer Activity Dashboard backend.
 
@@ -12,7 +12,7 @@ For detailed REST routes see [endpoints.md](endpoints.md). For background GitLab
 
 The backend is an async Python (`3.14`) application managed with `uv`. It runs as two processes that share one codebase, one set of domain services, and one database:
 
-- **API server (`app/main.py`)** — Serves REST endpoints under `/api/v1`, Scalar UI at `/scalar`, and Swagger UI at `/docs`. Report and commit queries read only from the local database and never call GitLab during page loads.
+- **API server (`app/main.py`)** — Serves REST endpoints under `/api/v1`, Scalar UI at `/scalar` and `/api/scalar`, and Swagger UI at `/docs` and `/api/docs`. Report and commit queries read only from the local database and never call GitLab during page loads.
 - **Sync worker (`app/worker_main.py`)** — Polls for scheduled and manually queued sync runs and ingests commits from GitLab into the database.
 
 ```mermaid
@@ -57,7 +57,7 @@ API request/response Pydantic schemas stay strictly separated from SQLAlchemy OR
 1. **Application startup (`create_app`):**
    - Loads typed `Settings` from environment variables and `backend/.env` via `pydantic-settings`.
    - Creates one `AsyncEngine` and `async_sessionmaker` attached to `app.state`.
-   - Configures CORS (`CORS_ORIGINS`), registers domain/validation JSON exception handlers, mounts `/api/v1`, and registers Scalar UI at `GET /scalar` when `ENABLE_SCALAR_DOCS=true`.
+   - Configures CORS (`CORS_ORIGINS`), registers domain/validation JSON exception handlers, mounts `/api/v1`, and registers OpenAPI/Swagger (`/openapi.json`, `/api/openapi.json`, `/docs`, `/api/docs`) plus Scalar UI (`/scalar`, `/api/scalar`) when `ENABLE_API_DOCS=true`.
 2. **Per-request dependency injection (`app/api/deps.py`):**
    - `DbSession` yields an isolated `AsyncSession` scoped to the request.
    - `CurrentUser` extracts the JWT from `Authorization: Bearer <token>` (or the `access_token` cookie), validates signature/expiry, and loads the active `User`.

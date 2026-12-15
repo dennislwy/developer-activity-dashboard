@@ -14,10 +14,6 @@ services:
       context: ./backend
     env_file:
       - .env
-    ports:
-      # Localhost only: browsers reach the API through the frontend's /api proxy.
-      # This port is for Scalar docs and tools on the Docker host itself.
-      - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:
       - backend_data:/app/data
     command: >

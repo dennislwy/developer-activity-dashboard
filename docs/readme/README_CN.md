@@ -139,13 +139,13 @@ docker compose run --rm api python -m app.db.seed --admin-only
 ### 4. 访问应用
 
 - **Dashboard 前端**：<http://localhost:8080>
-- **Scalar API 文档**（仅宿主机）：<http://localhost:8000/scalar>
-- **Swagger UI**（仅宿主机）：<http://localhost:8000/docs>
+- **Scalar API 文档**：<http://localhost:8080/api/scalar>
+- **Swagger UI**：<http://localhost:8080/api/docs>
 
-| 服务       | 用途                                              | 宿主机端口                       |
-| ---------- | ------------------------------------------------- | -------------------------------- |
-| `frontend` | Nginx 托管 React 构建产物并将 `/api` 代理至 `api` | `FRONTEND_PORT` (`8080`)         |
-| `api`      | 执行 `alembic upgrade head` 后启动 FastAPI        | `127.0.0.1:${API_PORT}` (`8000`) |
+| 服务       | 用途                                              | 宿主机端口               |
+| ---------- | ------------------------------------------------- | ------------------------ |
+| `frontend` | Nginx 托管 React 构建产物并将 `/api` 代理至 `api` | `FRONTEND_PORT` (`8080`) |
+| `api`      | 执行 `alembic upgrade head` 后启动 FastAPI        | —                        |
 | `worker`   | 在 `api` 健康检查通过后运行 GitLab 同步 Worker    | —                                |
 | `postgres` | 可选 PostgreSQL 17 服务（`--profile postgres`）   | —                                |
 
@@ -310,4 +310,4 @@ developer-activity-dashboard/
 - **后端内部文档**：[`how-backend-works.md`](../../backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](../../backend/docs/how-sync-worker-works.md) · [`database.md`](../../backend/docs/database.md) · [`endpoints.md`](../../backend/docs/endpoints.md)
 - **可视化 HTML 手册**：[`backend/docs/show-me-html/`](../../backend/docs/show-me-html/)（后端架构、同步 Worker、数据库表结构、API 接口） · [`frontend/docs/show-me-html/how-frontend-works.html`](../../frontend/docs/show-me-html/how-frontend-works.html)（前端架构）
 - **前端内部文档**：[`how-frontend-works.md`](../../frontend/docs/how-frontend-works.md)
-- **交互式 API 文档**（API 运行时可访问）：`/scalar`（Scalar）与 `/docs`（Swagger UI）
+- **交互式 API 文档**：通过代理访问 `/api/scalar`（Scalar）与 `/api/docs`（Swagger UI），或直接访问 API 服务的 `/scalar` 与 `/docs`

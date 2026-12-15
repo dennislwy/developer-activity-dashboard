@@ -139,13 +139,13 @@ docker compose run --rm api python -m app.db.seed --admin-only
 ### 4. Buka aplikasi
 
 - **Papan Pemuka**: <http://localhost:8080>
-- **Rujukan API Scalar** (hos sahaja): <http://localhost:8000/scalar>
-- **Swagger UI** (hos sahaja): <http://localhost:8000/docs>
+- **Rujukan API Scalar**: <http://localhost:8080/api/scalar>
+- **Swagger UI**: <http://localhost:8080/api/docs>
 
-| Perkhidmatan | Tujuan                                                                        | Port Hos                         |
-| ------------ | ----------------------------------------------------------------------------- | -------------------------------- |
-| `frontend`   | Nginx menyajikan himpunan React dan memproksikan `/api` ke `api`              | `FRONTEND_PORT` (`8080`)         |
-| `api`        | Menjalankan `alembic upgrade head`, kemudian melayan FastAPI                  | `127.0.0.1:${API_PORT}` (`8000`) |
+| Perkhidmatan | Tujuan                                                                        | Port Hos                 |
+| ------------ | ----------------------------------------------------------------------------- | ------------------------ |
+| `frontend`   | Nginx menyajikan himpunan React dan memproksikan `/api` ke `api`              | `FRONTEND_PORT` (`8080`) |
+| `api`        | Menjalankan `alembic upgrade head`, kemudian melayan FastAPI                  | —                        |
 | `worker`     | Menjalankan pekerja penyegerakan GitLab selepas `api` lulus semakan kesihatan | —                                |
 | `postgres`   | Perkhidmatan PostgreSQL 17 pilihan (`--profile postgres`)                     | —                                |
 
@@ -310,4 +310,4 @@ developer-activity-dashboard/
 - **Dalaman bahagian belakang**: [`how-backend-works.md`](../../backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](../../backend/docs/how-sync-worker-works.md) · [`database.md`](../../backend/docs/database.md) · [`endpoints.md`](../../backend/docs/endpoints.md)
 - **Buku panduan HTML visual**: [`backend/docs/show-me-html/`](../../backend/docs/show-me-html/) (seni bina bahagian belakang, pekerja penyegerakan, skema pangkalan data, titik hujung API) · [`frontend/docs/show-me-html/how-frontend-works.html`](../../frontend/docs/show-me-html/how-frontend-works.html) (seni bina bahagian hadapan)
 - **Dalaman bahagian hadapan**: [`how-frontend-works.md`](../../frontend/docs/how-frontend-works.md)
-- **Dokumentasi API interaktif** (apabila API berjalan): `/scalar` (Scalar) dan `/docs` (Swagger UI)
+- **Dokumentasi API interaktif**: `/api/scalar` (Scalar) dan `/api/docs` (Swagger UI) melalui proksi, atau `/scalar` dan `/docs` secara terus pada pelayan API

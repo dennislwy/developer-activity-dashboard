@@ -1,13 +1,13 @@
 # Backend API Endpoints Reference
 
-> Last Updated: 2026-12-12 15:35:35
+> Last Updated: 2026-12-15 14:01:00
 
 Base prefix: `/api/v1`
 
-Interactive OpenAPI docs:
-- Scalar UI: `GET /scalar` (controlled by `ENABLE_SCALAR_DOCS`, enabled by default)
-- Swagger UI: `GET /docs`
-- OpenAPI JSON: `GET /openapi.json`
+Interactive OpenAPI docs (controlled by `ENABLE_API_DOCS`, enabled by default):
+- Scalar UI: `GET /scalar` or proxied `GET /api/scalar`
+- Swagger UI: `GET /docs` or proxied `GET /api/docs`
+- OpenAPI JSON: `GET /openapi.json` or proxied `GET /api/openapi.json`
 
 All endpoints except `GET /api/v1/healthz`, `POST /api/v1/auth/login`, and documentation routes require an authenticated session (`Authorization: Bearer <jwt>` header or `access_token` cookie). Endpoints marked **Admin** require the `admin` role.
 

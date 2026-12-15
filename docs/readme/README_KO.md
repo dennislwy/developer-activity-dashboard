@@ -139,13 +139,13 @@ docker compose run --rm api python -m app.db.seed --admin-only
 ### 4. 애플리케이션 열기
 
 - **대시보드**: <http://localhost:8080>
-- **Scalar API 레퍼런스** (호스트 전용): <http://localhost:8000/scalar>
-- **Swagger UI** (호스트 전용): <http://localhost:8000/docs>
+- **Scalar API 레퍼런스**: <http://localhost:8080/api/scalar>
+- **Swagger UI**: <http://localhost:8080/api/docs>
 
-| 서비스     | 역할                                                       | 호스트 포트                      |
-| ---------- | ---------------------------------------------------------- | -------------------------------- |
-| `frontend` | Nginx가 React 번들을 서빙하고 `/api` 요청을 `api`로 프록시 | `FRONTEND_PORT` (`8080`)         |
-| `api`      | `alembic upgrade head` 실행 후 FastAPI 서버 실행           | `127.0.0.1:${API_PORT}` (`8000`) |
+| 서비스     | 역할                                                       | 호스트 포트              |
+| ---------- | ---------------------------------------------------------- | ------------------------ |
+| `frontend` | Nginx가 React 번들을 서빙하고 `/api` 요청을 `api`로 프록시 | `FRONTEND_PORT` (`8080`) |
+| `api`      | `alembic upgrade head` 실행 후 FastAPI 서버 실행           | —                        |
 | `worker`   | `api` 헬스 체크 통과 후 GitLab 동기화 워커 실행            | —                                |
 | `postgres` | 선택적 PostgreSQL 17 서비스 (`--profile postgres`)         | —                                |
 
@@ -310,4 +310,4 @@ developer-activity-dashboard/
 - **백엔드 내부 문서**: [`how-backend-works.md`](../../backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](../../backend/docs/how-sync-worker-works.md) · [`database.md`](../../backend/docs/database.md) · [`endpoints.md`](../../backend/docs/endpoints.md)
 - **시각적 HTML 핸드북**: [`backend/docs/show-me-html/`](../../backend/docs/show-me-html/) (백엔드 아키텍처, 동기화 워커, DB 스키마, API 엔드포인트) · [`frontend/docs/show-me-html/how-frontend-works.html`](../../frontend/docs/show-me-html/how-frontend-works.html) (프론트엔드 아키텍처)
 - **프론트엔드 내부 문서**: [`how-frontend-works.md`](../../frontend/docs/how-frontend-works.md)
-- **인터랙티브 API 문서** (API 실행 중): `/scalar` (Scalar) 및 `/docs` (Swagger UI)
+- **인터랙티브 API 문서**: 프록시 경로 `/api/scalar`(Scalar) 및 `/api/docs`(Swagger UI), 또는 API 서버의 `/scalar` 및 `/docs`

@@ -17,11 +17,11 @@ async def test_healthz_is_public(api_client: httpx.AsyncClient) -> None:
     assert body["timezone"] == "Asia/Kuala_Lumpur"
 
 
-async def test_scalar_docs_enabled_and_toggleable(
+async def test_api_docs_enabled_and_toggleable(
     api_client: httpx.AsyncClient,
     test_settings: Settings,
 ) -> None:
-    """Scalar API reference is served at /scalar by default and can be disabled via settings."""
+    """OpenAPI, Swagger UI, and Scalar routes work by default and follow ENABLE_API_DOCS."""
     from tests.conftest import make_test_client
 
     response = await api_client.get("/scalar")
@@ -29,10 +29,35 @@ async def test_scalar_docs_enabled_and_toggleable(
     assert response.headers["content-type"].startswith("text/html")
     assert "/openapi.json" in response.text
 
-    disabled_settings = test_settings.model_copy(update={"enable_scalar_docs": False})
+    assert (await api_client.get("/docs")).status_code == 200
+    assert (await api_client.get("/openapi.json")).status_code == 200
+
+    proxied_scalar = await api_client.get("/api/scalar")
+    assert proxied_scalar.status_code == 200
+    assert proxied_scalar.headers["content-type"].startswith("text/html")
+    assert "/api/openapi.json" in proxied_scalar.text
+
+    proxied_docs = await api_client.get("/api/docs")
+    assert proxied_docs.status_code == 200
+    assert proxied_docs.headers["content-type"].startswith("text/html")
+    assert "/api/openapi.json" in proxied_docs.text
+
+    proxied_schema = await api_client.get("/api/openapi.json")
+    assert proxied_schema.status_code == 200
+    assert "/api/v1/healthz" in proxied_schema.json()["paths"]
+
+    disabled_settings = test_settings.model_copy(update={"enable_api_docs": False})
     async with make_test_client(disabled_settings) as disabled_client:
-        disabled_resp = await disabled_client.get("/scalar")
-        assert disabled_resp.status_code == 404
+        disabled_paths = (
+            "/scalar",
+            "/api/scalar",
+            "/docs",
+            "/api/docs",
+            "/openapi.json",
+            "/api/openapi.json",
+        )
+        for path in disabled_paths:
+            assert (await disabled_client.get(path)).status_code == 404
 
 
 async def test_login_and_me_flow(

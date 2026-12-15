@@ -139,13 +139,13 @@ docker compose run --rm api python -m app.db.seed --admin-only
 ### 4. 開啟應用程式
 
 - **Dashboard 前端**：<http://localhost:8080>
-- **Scalar API 文件**（僅本機）：<http://localhost:8000/scalar>
-- **Swagger UI**（僅本機）：<http://localhost:8000/docs>
+- **Scalar API 文件**：<http://localhost:8080/api/scalar>
+- **Swagger UI**：<http://localhost:8080/api/docs>
 
-| 服務       | 用途                                              | 主機連接埠                       |
-| ---------- | ------------------------------------------------- | -------------------------------- |
-| `frontend` | Nginx 提供 React 建置檔案並將 `/api` 代理至 `api` | `FRONTEND_PORT` (`8080`)         |
-| `api`      | 執行 `alembic upgrade head` 後啟動 FastAPI        | `127.0.0.1:${API_PORT}` (`8000`) |
+| 服務       | 用途                                              | 主機連接埠               |
+| ---------- | ------------------------------------------------- | ------------------------ |
+| `frontend` | Nginx 提供 React 建置檔案並將 `/api` 代理至 `api` | `FRONTEND_PORT` (`8080`) |
+| `api`      | 執行 `alembic upgrade head` 後啟動 FastAPI        | —                        |
 | `worker`   | 於 `api` 通過健康檢查後執行 GitLab 同步 Worker    | —                                |
 | `postgres` | 選用 PostgreSQL 17 服務（`--profile postgres`）   | —                                |
 
@@ -310,4 +310,4 @@ developer-activity-dashboard/
 - **後端內部文件**：[`how-backend-works.md`](../../backend/docs/how-backend-works.md) · [`how-sync-worker-works.md`](../../backend/docs/how-sync-worker-works.md) · [`database.md`](../../backend/docs/database.md) · [`endpoints.md`](../../backend/docs/endpoints.md)
 - **視覺化 HTML 手冊**：[`backend/docs/show-me-html/`](../../backend/docs/show-me-html/)（後端架構、同步 Worker、資料庫結構、API 端點） · [`frontend/docs/show-me-html/how-frontend-works.html`](../../frontend/docs/show-me-html/how-frontend-works.html)（前端架構）
 - **前端內部文件**：[`how-frontend-works.md`](../../frontend/docs/how-frontend-works.md)
-- **互動式 API 文件**（API 執行時可瀏覽）：`/scalar`（Scalar）與 `/docs`（Swagger UI）
+- **互動式 API 文件**：透過代理瀏覽 `/api/scalar`（Scalar）與 `/api/docs`（Swagger UI），或直接存取 API 伺服器的 `/scalar` 與 `/docs`

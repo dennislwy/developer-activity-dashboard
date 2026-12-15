@@ -50,8 +50,8 @@ uv run python -m app.worker_main
 Interactive API docs and health check when the server is running:
 
 - **Health check**: `GET http://localhost:8000/api/v1/healthz`
-- **Scalar API Reference**: `http://localhost:8000/scalar` (controlled by `ENABLE_SCALAR_DOCS`)
-- **Swagger UI**: `http://localhost:8000/docs`
+- **Scalar API Reference**: `http://localhost:8000/scalar` or proxied `/api/scalar` (controlled by `ENABLE_API_DOCS`)
+- **Swagger UI**: `http://localhost:8000/docs` or proxied `/api/docs` (controlled by `ENABLE_API_DOCS`)
 
 ## Managing User Accounts via CLI
 
