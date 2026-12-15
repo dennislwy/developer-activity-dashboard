@@ -18,7 +18,7 @@
 
 <br />
 
-<img src="docs/media/dashboard-showcase.gif" alt="Animated walkthrough of Developer Activity Dashboard showcasing light and dark modes, repository breakdown, activity trends, GitLab groups, developer profiles, and commit details" width="100%" />
+<img src="docs/media/dashboard-showcase.gif" alt="Animated walkthrough of Developer Activity Dashboard showcasing light and dark modes, repository breakdown, daily and weekly activity trends, GitLab groups, developer profiles, commit file exclusions, and global exclusion rules" width="100%" />
 
 </div>
 
@@ -33,26 +33,31 @@ Developer Activity Dashboard ingests commit history and line-change statistics f
 | ![Dashboard overview showing KPI cards, Lines changed stacked bar chart, and Developer contribution with photo and initials avatars](docs/media/dashboard-overview.png) | ![Dashboard in dark mode showing the vertical-flow 3-column Repository breakdown with active developer avatar stacks and Lines changed chart](docs/media/dashboard-dark.png) |
 |                                           *Track code volume, additions/deletions, and ranked developer output side by side.*                                           |                      *Toggle to **By repository** (persisted per page) for a searchable 3-column repository breakdown and per-developer stacked chart.*                      |
 
-|                                       Daily, Weekday & Hourly Trends                                       |                                                   GitLab Groups & Project Comparison                                                   |
-| :--------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------: |
-| ![Daily, Weekday, and Hour code activity stacked charts in local timezone](docs/media/activity-trends.png) | ![Projects page showing Active product groups with avatar stacks and expanded Project comparison tree](docs/media/projects-groups.png) |
-|   *Zero-filled timelines automatically roll up from **Daily** to **Monthly** for ranges over 2 months.*    |                    *Explore nested GitLab groups, active repo counts, avatar stacks, and collapsible group trees.*                     |
+|                                              Daily, Weekly, Weekday & Hourly Trends                                               |                                                   GitLab Groups & Project Comparison                                                   |
+| :-------------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------: |
+| ![Daily, Weekly, Weekday, and Hour code activity stacked charts in local timezone](docs/media/activity-trends.png)                | ![Projects page showing Active product groups with avatar stacks and expanded Project comparison tree](docs/media/projects-groups.png) |
+| *Zero-filled timelines add **Code activity (Weekly)** for 14+ day ranges and auto-roll **Daily → Monthly** beyond 2 months.*      |                    *Explore nested GitLab groups, active repo counts, avatar stacks, and collapsible group trees.*                     |
 
-|                                                   Individual Project Analytics                                                    |                                                              Developers Overview                                                               |
-| :-------------------------------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------------------------------------------------: |
-| ![Individual project page showing Core API KPIs, Daily activity chart, and Developer contribution](docs/media/project-detail.png) | ![Developers overview showing photo and initials avatar summary cards and stacked Developer contributions](docs/media/developers-overview.png) |
-|                *Drill into any repository for daily/monthly, weekday, and hourly trends plus ranked contributors.*                |                           *Compare engineering output across custom photo avatars and automatic initials fallbacks.*                           |
+|                                            Product Group Analytics & Exclusion Cascade                                            |                                                    Individual Project Analytics                                                     |
+| :-------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------: |
+| ![Individual product group page showing Cloud Platform KPIs, group exclusion rules badge, and stacked charts](docs/media/project-group-detail.png) | ![Individual project page showing Core API KPIs, Daily and Weekly activity charts, and Developer contribution](docs/media/project-detail.png) |
+| *Roll up nested repositories with **By developer / By repository** views, weekly trends, and group-level exclusion overrides.*    |              *Drill into any repository for daily/monthly, weekly, weekday, and hourly trends plus ranked contributors.*            |
 
-|                                                     Individual Developer Profile                                                     |                                                      Commit Explorer & Detail Modal                                                       |
-| :----------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------: |
-| ![Individual developer profile with Daily activity chart and searchable paged Project distribution](docs/media/developer-detail.png) | ![Commit explorer with Commit detail modal showing line counts, SHA copy, branch tags, and clickable links](docs/media/commits-modal.png) |
-|                    *Inspect per-engineer output, searchable **Project distribution**, and working-hour rhythms.*                     |                       *Search, sort, and inspect full commit metadata, branch tags, and export formula-safe CSVs.*                        |
+|                                                        Developers Overview                                                        |                                                    Individual Developer Profile                                                     |
+| :-------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------: |
+| ![Developers overview showing photo and initials avatar summary cards and stacked Developer contributions](docs/media/developers-overview.png) | ![Individual developer profile with Daily and Weekly activity charts and searchable paged Project distribution](docs/media/developer-detail.png) |
+|               *Compare engineering output across custom photo avatars and automatic initials fallbacks.*                          |            *Inspect per-engineer output, **Code activity (Weekly)**, searchable **Project distribution**, and working-hour rhythms.* |
+
+|                                              Commit Explorer & Excluded File Breakdown                                            |                                                   Sync Health & File Exclusion Rules                                                |
+| :-------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------: |
+| ![Commit explorer with Commit detail modal showing counted and excluded generated files, SHA copy, and branch tags](docs/media/commits-modal.png) | ![Sync page with global File exclusion rules expanded, GitLab generated-file toggle, and synced repository table](docs/media/sync-file-exclusions.png) |
+|      *Inspect counted vs. excluded generated files per commit, copy SHAs, view branch tags, and export formula-safe CSVs.*        |   *Configure global glob patterns, toggle GitLab generated-file exclusion, recalculate locally, and monitor repository sync runs.*  |
 
 ## Features
 
 ### Analytics & Insights
 - **Executive KPIs & stacked trends** — Track lines changed, additions, deletions, and commits across Dashboard, Group, Project, and Developer views.
-- **Flexible slicing & interactive charts** — Switch between **By developer** and **By repository** views, click chart legend items to toggle series on or off, and auto-roll **Daily → Monthly** beyond 2 months.
+- **Flexible slicing & interactive charts** — Switch between **By developer** and **By repository** views, click chart legend items to toggle series on or off, reveal **Code activity (Weekly)** on 14+ day ranges, and auto-roll **Daily → Monthly** beyond 2 months.
 - **Work-rhythm visibility** — Spot coding patterns with **Weekday** and local-**Hour** charts adjusted to each viewer's browser timezone.
 - **Fast global filtering** — Slice every page with 11 calendar presets and persistent multi-select Developer and Project filters.
 
@@ -242,6 +247,7 @@ Open <http://localhost:5173>. The Vite dev server proxies `/api/*` requests to `
 | `SYNC_INITIAL_BACKFILL_DAYS` | `90`                                | Initial lookback window on a project's first sync                                                |
 | `GITLAB_SYNC_ALL_REFS`       | `true`                              | Sync commits across all repository branches instead of default branch only                       |
 | `GITLAB_COLLECT_BRANCH_REFS` | `true`                              | Fetch and record branch names per commit                                                         |
+| `ENABLE_API_DOCS`            | `true`                              | Enable Swagger UI (`/api/docs`), Scalar (`/api/scalar`), and OpenAPI schema (`/api/openapi.json`) |
 | `VITE_API_BASE_URL`          | `/api/v1`                           | Frontend API base path (build arg in Docker, env var in Vite)                                    |
 
 ## Testing & Code Quality

@@ -12,13 +12,13 @@
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](../../LICENSE)
 
-[English](../../README.md) | [简体中文](README_CN.md) | [繁體中文](README_TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | **Bahasa Melayu**
+[Pratonton](#pratonton) · [Ciri Utama](#ciri-utama) · [Seni Bina](#seni-bina) · [Mula Pantas](#mula-pantas-docker-compose) · [Pembangunan Tempatan](#pembangunan-tempatan) · [Konfigurasi](#konfigurasi) · [Dokumentasi](#dokumentasi)
 
-[Pratonton](#pratonton) · [Ciri Utama](#ciri-utama) · [Seni Bina](#seni-bina) · [Mula Pantas](#mula-pantas) · [Pembangunan Tempatan](#pembangunan-tempatan) · [Konfigurasi](#konfigurasi) · [Dokumentasi](#dokumentasi)
+[English](../../README.md) | [简体中文](README_CN.md) | [繁體中文](README_TW.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | **Bahasa Melayu**
 
 <br />
 
-<img src="../media/dashboard-showcase.gif" alt="Pratonton animasi Developer Activity Dashboard yang memaparkan mod cerah dan gelap, pecahan repositori, trend aktiviti, kumpulan GitLab, profil pembangun, dan modal butiran komit" width="100%" />
+<img src="../media/dashboard-showcase.gif" alt="Pratonton animasi Developer Activity Dashboard yang memaparkan mod cerah dan gelap, pecahan repositori, trend aktiviti harian dan mingguan, kumpulan GitLab, profil pembangun, pengecualian fail komit, dan peraturan pengecualian global" width="100%" />
 
 </div>
 
@@ -33,26 +33,31 @@ Developer Activity Dashboard menyedut sejarah komit dan statistik perubahan bari
 | ![Paparan papan pemuka dengan kad KPI, carta bar bertindih Lines changed, dan senarai Developer contribution dengan avatar foto serta inisial](../media/dashboard-overview.png) | ![Papan pemuka dalam mod gelap memaparkan pecahan Repository breakdown 3 lajur aliran menegak dengan tindanan avatar pembangun aktif dan carta Lines changed](../media/dashboard-dark.png) |
 |                                *Pantau jumlah perubahan kod, penambahan/pemadaman baris, dan kedudukan sumbangan pembangun secara bersebelahan.*                                |                 *Tukar kepada **By repository** (disimpan bagi setiap halaman) untuk pecahan repositori 3 lajur yang boleh dicari dan carta bertindih mengikut pembangun.*                 |
 
-|                                                       Trend Harian, Hari Minggu & Jam                                                        |                                                            Kumpulan GitLab & Perbandingan Projek                                                             |
-| :------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------: |
-|            ![Carta bertindih aktiviti kod Harian, Hari Minggu, dan Jam mengikut zon waktu tempatan](../media/activity-trends.png)            | ![Halaman Projek memaparkan kad kumpulan produk aktif dengan tindanan avatar dan pepohon Project comparison yang dikembangkan](../media/projects-groups.png) |
-| *Garis masa berisikan sifar bertukar secara automatik daripada **Harian (Daily)** kepada **Bulanan (Monthly)** bagi julat melebihi 2 bulan.* |                      *Terokai kumpulan GitLab bersarang, bilangan repositori aktif, tindanan avatar, dan pepohon kumpulan boleh lipat.*                      |
+|                                                        Trend Harian, Mingguan, Hari Minggu & Jam                                                         |                                                            Kumpulan GitLab & Perbandingan Projek                                                             |
+| :--------------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------: |
+|               ![Carta bertindih aktiviti kod Harian, Mingguan, Hari Minggu, dan Jam mengikut zon waktu tempatan](../media/activity-trends.png)               | ![Halaman Projek memaparkan kad kumpulan produk aktif dengan tindanan avatar dan pepohon Project comparison yang dikembangkan](../media/projects-groups.png) |
+| *Garis masa berisikan sifar menambah **Code activity (Weekly)** bagi julat 14+ hari dan bertukar secara automatik **Daily → Monthly** melebihi 2 bulan.* |                      *Terokai kumpulan GitLab bersarang, bilangan repositori aktif, tindanan avatar, dan pepohon kumpulan boleh lipat.*                      |
 
-|                                                    Analitik Projek Individu                                                     |                                                                Ringkasan Pembangun                                                                |
-| :-----------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------: |
-| ![Halaman projek individu memaparkan KPI Core API, carta aktiviti harian, dan sumbangan pembangun](../media/project-detail.png) | ![Halaman ringkasan pembangun dengan kad avatar foto dan inisial serta carta bertindih Developer contributions](../media/developers-overview.png) |
-|        *Teliti mana-mana repositori untuk trend harian/bulanan, hari minggu, dan jam serta senarai penyumbang teratas.*         |                       *Bandingkan hasil kerja kejuruteraan menggunakan avatar foto tersuai dan paparan inisial automatik.*                        |
+|                                                     Analitik Kumpulan Produk & Lata Pengecualian                                                      |                                                          Analitik Projek Individu                                                           |
+| :---------------------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------: |
+| ![Halaman kumpulan produk individu memaparkan KPI Cloud Platform, lencana peraturan pengecualian kumpulan, dan carta bertindih](../media/project-group-detail.png) | ![Halaman projek individu memaparkan KPI Core API, carta aktiviti Harian dan Mingguan, dan sumbangan pembangun](../media/project-detail.png) |
+|     *Gulung ke atas repositori bersarang dengan paparan **By developer / By repository**, trend mingguan, dan penggantian pengecualian peringkat kumpulan.*     |         *Teliti mana-mana repositori untuk trend harian/bulanan, mingguan, hari minggu, dan jam serta senarai penyumbang teratas.*          |
 
-|                                                                Profil Pembangun Individu                                                                 |                                                            Peneroka Komit & Modal Butiran                                                            |
-| :------------------------------------------------------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------------------------------------------------------: |
-| ![Profil pembangun individu dengan carta aktiviti harian dan kad Project distribution yang boleh dicari serta berhalaman](../media/developer-detail.png) | ![Peneroka komit bersama modal butiran komit yang memaparkan kiraan baris, salin SHA, tag cabang, dan pautan boleh klik](../media/commits-modal.png) |
-|                        *Semak hasil kerja setiap jurutera, **Project distribution** yang boleh dicari, dan corak waktu bekerja.*                         |                 *Cari, susun, dan periksa metadata komit lengkap, tag cabang, serta eksport CSV selamat daripada suntikan formula.*                  |
+|                                                          Ringkasan Pembangun                                                          |                                                                     Profil Pembangun Individu                                                                      |
+| :-----------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------: |
+| ![Halaman ringkasan pembangun dengan kad avatar foto dan inisial serta carta bertindih Developer contributions](../media/developers-overview.png) | ![Profil pembangun individu dengan carta aktiviti Harian dan Mingguan serta kad Project distribution yang boleh dicari dan berhalaman](../media/developer-detail.png) |
+|                   *Bandingkan hasil kerja kejuruteraan menggunakan avatar foto tersuai dan paparan inisial automatik.*                   |           *Semak hasil kerja setiap jurutera, **Code activity (Weekly)**, **Project distribution** yang boleh dicari, dan corak waktu bekerja.*            |
+
+|                                                  Peneroka Komit & Pecahan Fail Dikecualikan                                                   |                                                        Kesihatan Penyegerakan & Peraturan Pengecualian Fail                                                        |
+| :-------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------: |
+| ![Peneroka komit bersama modal butiran komit yang memaparkan fail terjana yang dikira dan dikecualikan, salinan SHA, dan tag cabang](../media/commits-modal.png) | ![Halaman Sync dengan bahagian File exclusion rules global dikembangkan, togol fail terjana GitLab, dan jadual repositori disegerakkan](../media/sync-file-exclusions.png) |
+|        *Periksa fail terjana yang dikira berbanding dikecualikan bagi setiap komit, salin SHA, lihat tag cabang, dan eksport CSV selamat formula.*         |     *Konfigurasikan corak glob global, togol pengecualian fail terjana GitLab, kira semula secara setempat, dan pantau larian penyegerakan repositori.*      |
 
 ## Ciri Utama
 
 ### Analitik & Wawasan
 - **KPI eksekutif & trend bertindih** — Pantau jumlah baris berubah, ditambah, dipadam, dan komit merentasi paparan Dashboard, Kumpulan, Projek, dan Pembangun.
-- **Paparan fleksibel & carta interaktif** — Tukar antara paparan **By developer** dan **By repository**, klik item legenda untuk togol paparan siri secara langsung, serta gabungkan **Daily → Monthly** secara automatik melebihi 2 bulan.
+- **Paparan fleksibel & carta interaktif** — Tukar antara paparan **By developer** dan **By repository**, klik item legenda untuk togol paparan siri secara langsung, paparkan **Code activity (Weekly)** pada julat 14+ hari, serta gabungkan **Daily → Monthly** secara automatik melebihi 2 bulan.
 - **Keterlihatan corak kerja** — Kenal pasti corak pengekodan melalui carta **Weekday** dan **Hour** tempatan yang dilaraskan mengikut zon waktu pelayar setiap pengguna.
 - **Penapisan global pantas** — Tapis setiap halaman menggunakan 11 pratetap kalendar serta penapis berbilang pilihan Pembangun dan Projek yang kekal.
 
@@ -93,9 +98,7 @@ flowchart LR
 | **Keselamatan**           | Argon2id (`pwdlib`), HS256 JWT (`pyjwt`), penyulitan token Fernet (`cryptography`)                                             |
 | **Penerapan**             | Docker Compose (proksi terbalik `nginx:1.27-alpine` + masa jalan slim Python 3.14)                                             |
 
-## Mula Pantas
-
-Lancarkan keseluruhan tindanan perkhidmatan dengan **Docker Compose**:
+## Mula Pantas (Docker Compose)
 
 ### Prasyarat
 
@@ -244,6 +247,7 @@ Buka <http://localhost:5173>. Pelayan pembangunan Vite memproksikan semua permin
 | `SYNC_INITIAL_BACKFILL_DAYS` | `90`                                | Tetingkap semakan awal pada penyegerakan pertama sesuatu projek                                          |
 | `GITLAB_SYNC_ALL_REFS`       | `true`                              | Segerakkan komit merentasi semua cabang repositori, bukan cabang lalai sahaja                            |
 | `GITLAB_COLLECT_BRANCH_REFS` | `true`                              | Ambil dan rekod nama cabang bagi setiap komit                                                            |
+| `ENABLE_API_DOCS`            | `true`                              | Dayakan Swagger UI (`/api/docs`), Scalar (`/api/scalar`), dan skema OpenAPI (`/api/openapi.json`)        |
 | `VITE_API_BASE_URL`          | `/api/v1`                           | Laluan asas API bahagian hadapan (hujah binaan Docker / pemboleh ubah Vite)                              |
 
 ## Pengujian & Kualiti Kod
@@ -288,7 +292,7 @@ developer-activity-dashboard/
 │   └── tests/                # Suite ujian integrasi & migrasi tak segerak Pytest
 ├── frontend/                 # SPA React + TypeScript + Vite
 │   ├── src/
-│   │   ├── components/       # Carta, penapis, susun atur, dialog projek, laporan, primitif Radix/shadcn UI
+│   │   ├── components/       # Carta, penapis, susun atur, projek, laporan, primitif Radix/shadcn UI
 │   │   ├── context/          # Konteks pengesahan, penapis global, dan tema
 │   │   ├── hooks/            # Hook TanStack Query dan pilihan UI kekal
 │   │   ├── pages/            # Dashboard, Projects, Project Groups, Developers, Commits, Integrations, Sync, Users

@@ -50,11 +50,11 @@ from app.core.security import CredentialCipher, hash_password  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.db.session import create_engine_from_url, create_session_factory  # noqa: E402
 from app.domains.auth.repository import UserRepository  # noqa: E402
-from app.domains.commits.models import Commit, CommitBranch  # noqa: E402
+from app.domains.commits.models import Commit, CommitBranch, CommitFile  # noqa: E402
 from app.domains.developers.repository import DeveloperRepository  # noqa: E402
 from app.domains.integrations.models import IntegrationConnection  # noqa: E402
 from app.domains.projects.models import GitLabGroup, Project  # noqa: E402
-from app.domains.sync.models import ProjectSyncState  # noqa: E402
+from app.domains.sync.models import ProjectSyncState, SyncRun  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 
@@ -113,10 +113,12 @@ SHOWCASE_SEQUENCE = [
     "dashboard-dark.png",
     "activity-trends.png",
     "projects-groups.png",
+    "project-group-detail.png",
     "project-detail.png",
     "developers-overview.png",
     "developer-detail.png",
     "commits-modal.png",
+    "sync-file-exclusions.png",
 ]
 
 
@@ -143,8 +145,11 @@ def build_settings(db_path: Path) -> Settings:
     )
 
 
-async def seed_demo_db(settings: Settings) -> tuple[str, str]:
-    """Create schema and populate fictional ACME data. Returns (dennis_id, core_api_id)."""
+async def seed_demo_db(settings: Settings) -> tuple[str, str, str]:
+    """Create schema and populate fictional ACME data.
+
+    Returns `(dennis_id, core_api_id, cloud_platform_group_id)`.
+    """
     engine = create_engine_from_url(settings.database_url)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -204,19 +209,25 @@ async def seed_demo_db(settings: Settings) -> tuple[str, str]:
         session.add(connection)
         await session.flush()
 
+        groups_by_gid: dict[int, GitLabGroup] = {}
         for gid, parent_gid, name, path, full_path, desc in DEMO_GROUPS:
-            session.add(
-                GitLabGroup(
-                    connection_id=connection.id,
-                    gitlab_group_id=gid,
-                    parent_gitlab_group_id=parent_gid,
-                    name=name,
-                    path=path,
-                    full_path=full_path,
-                    description=desc,
-                    web_url=f"https://gitlab.example.com/groups/{full_path}",
-                )
+            group = GitLabGroup(
+                connection_id=connection.id,
+                gitlab_group_id=gid,
+                parent_gitlab_group_id=parent_gid,
+                name=name,
+                path=path,
+                full_path=full_path,
+                description=desc,
+                web_url=f"https://gitlab.example.com/groups/{full_path}",
+                file_exclusion_mode="extend" if gid == 101 else "inherit",
+                file_exclusion_patterns_json=(
+                    json.dumps(["**/generated/**", "openapi/*.yaml"]) if gid == 101 else None
+                ),
             )
+            session.add(group)
+            groups_by_gid[gid] = group
+        await session.flush()
 
         projects = []
         for pid, gid, name, repo_path, desc, color in DEMO_PROJECTS:
@@ -234,11 +245,28 @@ async def seed_demo_db(settings: Settings) -> tuple[str, str]:
             )
             session.add(proj)
             await session.flush()
+            finished_at = now_utc - timedelta(minutes=rng.randint(2, 14))
             session.add(
                 ProjectSyncState(
                     project_id=proj.id,
-                    last_success_at=now_utc - timedelta(minutes=rng.randint(2, 14)),
+                    last_success_at=finished_at,
                     watermark_at=now_utc - timedelta(minutes=2),
+                )
+            )
+            session.add(
+                SyncRun(
+                    project_id=proj.id,
+                    status="succeeded",
+                    trigger="scheduled",
+                    claimed_by="worker-demo-1",
+                    requested_at=finished_at - timedelta(seconds=42),
+                    started_at=finished_at - timedelta(seconds=38),
+                    finished_at=finished_at,
+                    commits_imported=rng.randint(45, 95),
+                    commits_updated=rng.randint(2, 12),
+                    commits_unmapped=0,
+                    attempt=1,
+                    max_attempts=3,
                 )
             )
             projects.append(proj)
@@ -274,6 +302,8 @@ async def seed_demo_db(settings: Settings) -> tuple[str, str]:
                 title = COMMIT_TITLES[(commit_counter + proj_idx) % len(COMMIT_TITLES)]
                 sha = hashlib.sha1(f"{proj.id}:{commit_counter}:{title}".encode()).hexdigest()
 
+                excluded_add = rng.randint(120, 480) if (days_ago == 0 or commit_counter % 5 == 0) else 0
+                excluded_del = rng.randint(40, 180) if excluded_add > 0 else 0
                 commit = Commit(
                     project_id=proj.id,
                     sha=sha,
@@ -288,11 +318,36 @@ async def seed_demo_db(settings: Settings) -> tuple[str, str]:
                     parent_count=1,
                     additions=additions,
                     deletions=deletions,
+                    raw_additions=additions + excluded_add,
+                    raw_deletions=deletions + excluded_del,
+                    files_indexed=True,
                     stats_complete=True,
                     web_url=f"{proj.web_url}/-/commit/{sha}",
                 )
                 session.add(commit)
                 await session.flush()
+
+                session.add(
+                    CommitFile(
+                        commit_id=commit.id,
+                        file_path=f"src/{proj.name.lower().replace(' ', '_')}/service.py",
+                        additions=additions,
+                        deletions=deletions,
+                        is_generated=False,
+                        is_excluded=False,
+                    )
+                )
+                if excluded_add > 0:
+                    session.add(
+                        CommitFile(
+                            commit_id=commit.id,
+                            file_path="openapi.json",
+                            additions=excluded_add,
+                            deletions=excluded_del,
+                            is_generated=True,
+                            is_excluded=True,
+                        )
+                    )
 
                 branch_name = BRANCHES[(commit_counter + dev_idx) % len(BRANCHES)]
                 session.add(
@@ -306,9 +361,10 @@ async def seed_demo_db(settings: Settings) -> tuple[str, str]:
         await session.commit()
         dennis_id = str(devs[0][0].id)
         core_api_id = str(projects[0].id)
+        cloud_platform_group_key = f"g-{groups_by_gid[101].gitlab_group_id}"
 
     await engine.dispose()
-    return dennis_id, core_api_id
+    return dennis_id, core_api_id, cloud_platform_group_key
 
 
 def mount_frontend(application) -> None:
@@ -335,7 +391,7 @@ def wait_for_server(base_url: str, timeout_s: float = 20.0) -> None:
     deadline = time.time() + timeout_s
     while time.time() < deadline:
         try:
-            with urllib.request.urlopen(f"{base_url}/api/v1/health", timeout=2) as resp:
+            with urllib.request.urlopen(f"{base_url}/api/v1/healthz", timeout=2) as resp:
                 if resp.status == 200:
                     return
         except Exception:
@@ -484,8 +540,11 @@ def main() -> None:
         work_dir = Path(tmp_dir)
         db_path = work_dir / "demo_preview.db"
         settings = build_settings(db_path)
-        dennis_id, core_api_id = asyncio.run(seed_demo_db(settings))
-        print(f"Seeded temporary demo DB (Dennis Lee: {dennis_id}, Core API: {core_api_id})")
+        dennis_id, core_api_id, cloud_platform_group_id = asyncio.run(seed_demo_db(settings))
+        print(
+            f"Seeded temporary demo DB (Dennis Lee: {dennis_id}, Core API: {core_api_id}, "
+            f"Cloud Platform: {cloud_platform_group_id})"
+        )
 
         application = create_app(settings)
         mount_frontend(application)
@@ -518,12 +577,12 @@ def main() -> None:
             run_ab("screenshot", str(MEDIA_DIR / "dashboard-overview.png"))
             print("Captured dashboard-overview.png")
 
-            # 2. Activity Trends (Daily, Weekday & Hour charts scrolled cleanly below sticky topbar)
+            # 2. Activity Trends (Weekly, Weekday & Hour charts scrolled cleanly below sticky topbar)
             run_eval(
                 """(() => {
                     const headings = Array.from(document.querySelectorAll('h2'));
-                    const daily = headings.find((h) => h.textContent && h.textContent.includes('Code activity (Daily)'));
-                    const card = daily ? daily.closest('section') : null;
+                    const weekly = headings.find((h) => h.textContent && h.textContent.includes('Code activity (Daily)'));
+                    const card = weekly ? weekly.closest('section') : null;
                     if (card) {
                         const rect = card.getBoundingClientRect();
                         window.scrollTo({ top: Math.max(0, window.scrollY + rect.top - 80), behavior: 'instant' });
@@ -567,28 +626,35 @@ def main() -> None:
             run_ab("screenshot", str(MEDIA_DIR / "projects-groups.png"))
             print("Captured projects-groups.png")
 
-            # 5. Individual Project Page (Core API)
+            # 5. Individual Project Group Page (Cloud Platform — header with File exclusion rules, KPIs, charts)
+            run_ab("open", f"{base_url}/projects/groups/{cloud_platform_group_id}")
+            time.sleep(1.5)
+            select_last_30_days()
+            run_ab("screenshot", str(MEDIA_DIR / "project-group-detail.png"))
+            print("Captured project-group-detail.png")
+
+            # 6. Individual Project Page (Core API — KPIs, Daily, Weekly, Weekday & Hour)
             run_ab("open", f"{base_url}/projects/{core_api_id}")
             time.sleep(1.5)
             select_last_30_days()
             run_ab("screenshot", str(MEDIA_DIR / "project-detail.png"))
             print("Captured project-detail.png")
 
-            # 6. Developers Overview Page (photo + initials avatar mix across cards & table)
+            # 7. Developers Overview Page (photo + initials avatar mix across cards & table)
             run_ab("open", f"{base_url}/developers")
             time.sleep(1.5)
             select_last_30_days()
             run_ab("screenshot", str(MEDIA_DIR / "developers-overview.png"))
             print("Captured developers-overview.png")
 
-            # 7. Individual Developer Page (Dennis Lee)
+            # 8. Individual Developer Page (Dennis Lee — KPIs, Daily, Project distribution & Weekly)
             run_ab("open", f"{base_url}/developers/{dennis_id}")
             time.sleep(1.5)
             select_last_30_days()
             run_ab("screenshot", str(MEDIA_DIR / "developer-detail.png"))
             print("Captured developer-detail.png")
 
-            # 8. Commit Explorer & Commit Detail Modal
+            # 9. Commit Explorer & Commit Detail Modal
             run_ab("open", f"{base_url}/commits")
             time.sleep(1.5)
             select_last_30_days()
@@ -599,8 +665,35 @@ def main() -> None:
                 })()"""
             )
             time.sleep(0.9)
+            blur_focus()
             run_ab("screenshot", str(MEDIA_DIR / "commits-modal.png"))
             print("Captured commits-modal.png")
+
+            # 10. Sync & File Exclusion Rules (expanded global exclusion patterns + healthy sync table)
+            run_ab("open", f"{base_url}/sync")
+            time.sleep(1.5)
+            run_eval(
+                """(() => {
+                    const btn = Array.from(document.querySelectorAll('button')).find(
+                        (b) => b.textContent && b.textContent.includes('Configure rules')
+                    );
+                    if (btn) btn.click();
+                })()"""
+            )
+            time.sleep(0.5)
+            blur_focus()
+            run_eval(
+                """(() => {
+                    const section = document.querySelector('section[aria-label="File exclusion rules"]');
+                    if (section) {
+                        const rect = section.getBoundingClientRect();
+                        window.scrollTo({ top: Math.max(0, window.scrollY + rect.top - 72), behavior: 'instant' });
+                    }
+                })()"""
+            )
+            time.sleep(0.4)
+            run_ab("screenshot", str(MEDIA_DIR / "sync-file-exclusions.png"))
+            print("Captured sync-file-exclusions.png")
 
         finally:
             run_ab("close", check=False)
