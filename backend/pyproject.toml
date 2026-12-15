@@ -1,6 +1,6 @@
 [project]
 name = "developer-activity-dashboard-backend"
-version = "0.9.0"
+version = "0.9.1"
 description = "Async FastAPI backend and GitLab sync worker for the Developer Activity Dashboard"
 readme = "README.md"
 requires-python = ">=3.13"
