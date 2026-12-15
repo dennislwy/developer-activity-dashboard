@@ -217,6 +217,7 @@ describe("DashboardPage and role navigation", () => {
     expect(screen.getByRole("heading", { name: "Lines changed" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Developer contribution" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Code activity (Daily)" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Code activity (Weekly)" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Code activity (Weekday)" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Code activity (Hour)" })).toBeInTheDocument();
     expect(screen.getByText("100.0%")).toBeInTheDocument();
@@ -263,19 +264,38 @@ describe("DashboardPage and role navigation", () => {
       ).toBe(true);
     });
 
-    // Switching to a range longer than 2 months ("Last year") auto-switches Daily -> Monthly.
+    // Selecting "Last 14 days" (>= 14 days) shows Code activity (Weekly) before Code activity (Weekday).
+    await user.click(screen.getByRole("button", { name: "Select date range" }));
+    await user.click(screen.getByRole("button", { name: "Last 14 days" }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Code activity (Weekly)" })).toBeInTheDocument();
+    });
+    const dashboardWeeklyHeading = screen.getByRole("heading", { name: "Code activity (Weekly)" });
+    const dashboardWeekdayHeading = screen.getByRole("heading", {
+      name: "Code activity (Weekday)",
+    });
+    expect(
+      dashboardWeeklyHeading.compareDocumentPosition(dashboardWeekdayHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Switching to a range longer than 2 months ("Last year") auto-switches Daily -> Monthly and keeps Weekly.
     await user.click(screen.getByRole("button", { name: "Select date range" }));
     await user.click(screen.getByRole("button", { name: "Last year" }));
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Code activity (Monthly)" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Code activity (Weekly)" })).toBeInTheDocument();
     });
     expect(screen.queryByRole("heading", { name: "Code activity (Daily)" })).not.toBeInTheDocument();
 
-    // Switching back to "Last 7 days" restores Code activity (Daily).
+    // Switching back to "Last 7 days" restores Code activity (Daily) and hides Weekly.
     await user.click(screen.getByRole("button", { name: "Select date range" }));
     await user.click(screen.getByRole("button", { name: "Last 7 days" }));
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Code activity (Daily)" })).toBeInTheDocument();
+      expect(
+        screen.queryByRole("heading", { name: "Code activity (Weekly)" }),
+      ).not.toBeInTheDocument();
     });
 
     // Re-mounting Dashboard restores the remembered By repository preference.

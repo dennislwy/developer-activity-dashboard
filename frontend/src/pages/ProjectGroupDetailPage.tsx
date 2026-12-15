@@ -24,6 +24,7 @@ import {
 } from "@/hooks/useAnalytics";
 import { useCommits, type CommitSortColumn } from "@/hooks/useCommits";
 import { buildContributorsByProject } from "@/lib/contributors";
+import { isDateRangeAtLeastDays } from "@/lib/dates";
 import {
   buildProjectGroupTree,
   getGroupBreadcrumbs,
@@ -38,7 +39,11 @@ import { DeveloperAvatarStack } from "@/components/reports/DeveloperAvatarStack"
 import { KpiGrid } from "@/components/reports/KpiGrid";
 import { DailyActivityChart } from "@/components/charts/DailyActivityChart";
 import { BucketedActivityChart } from "@/components/charts/BucketedActivityChart";
-import { mapHourBuckets, mapWeekdayBuckets } from "@/components/charts/timeBuckets";
+import {
+  mapHourBuckets,
+  mapWeekdayBuckets,
+  mapWeeklyBuckets,
+} from "@/components/charts/timeBuckets";
 import {
   ContributionList,
   type ContributionListItem,
@@ -245,6 +250,14 @@ export function ProjectGroupDetailPage() {
     }));
   }, [stackBy, developers, groupProjects]);
 
+  const showWeekly = useMemo(
+    () => isDateRangeAtLeastDays(filterParams.from, filterParams.to, 14),
+    [filterParams.from, filterParams.to],
+  );
+  const weeklyBuckets = useMemo(
+    () => (showWeekly ? mapWeeklyBuckets(dailyQuery.data?.days ?? []) : []),
+    [showWeekly, dailyQuery.data?.days],
+  );
   const weekdayBuckets = useMemo(
     () => mapWeekdayBuckets(timeDistQuery.data?.weekdays ?? []),
     [timeDistQuery.data?.weekdays],
@@ -714,6 +727,24 @@ export function ProjectGroupDetailPage() {
         series={activeSeries}
         isLoading={dailyQuery.isLoading}
       />
+
+      {showWeekly && (
+        <BucketedActivityChart
+          title="Code activity (Weekly)"
+          subtitle={
+            stackBy === "project"
+              ? "Lines changed in this group each week, stacked by repository"
+              : "Lines changed in this group each week, stacked by developer"
+          }
+          buckets={weeklyBuckets}
+          series={activeSeries}
+          isLoading={dailyQuery.isLoading}
+          emptyMessage="No weekly activity recorded for the selected filters."
+          emptyBucketMessage="No commits recorded in this week."
+          compactBarLabels={weeklyBuckets.length > 12}
+          minScrollWidth={weeklyBuckets.length > 12 ? weeklyBuckets.length * 64 : undefined}
+        />
+      )}
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]">
         <BucketedActivityChart

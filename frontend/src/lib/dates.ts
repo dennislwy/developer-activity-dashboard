@@ -92,6 +92,29 @@ export function shiftIsoMonth(monthStartIso: string, months: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+const MS_PER_DAY = 86_400_000;
+
+/**
+ * Returns `true` when the inclusive calendar date range (`from`..`to`) spans at least `minDays` days.
+ *
+ * @param from - Inclusive start date (`YYYY-MM-DD`).
+ * @param to - Inclusive end date (`YYYY-MM-DD`).
+ * @param minDays - Minimum inclusive number of calendar days required.
+ * @returns `true` if `from` and `to` are valid and `(to - from) + 1 >= minDays`.
+ */
+export function isDateRangeAtLeastDays(from: string, to: string, minDays: number): boolean {
+  if (!from || !to || to < from) {
+    return false;
+  }
+  const startMs = parseIsoDateUtc(from).getTime();
+  const endMs = parseIsoDateUtc(to).getTime();
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) {
+    return false;
+  }
+  const inclusiveDays = Math.floor((endMs - startMs) / MS_PER_DAY) + 1;
+  return inclusiveDays >= minDays;
+}
+
 /**
  * Returns `true` when the inclusive calendar date range (`from`..`to`) spans more than 2 calendar months.
  *

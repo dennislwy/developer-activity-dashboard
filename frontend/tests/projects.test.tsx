@@ -670,6 +670,9 @@ describe("ProjectsPage lifecycle controls", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Code activity (Daily)" })).toBeInTheDocument();
+      expect(
+        screen.queryByRole("heading", { name: "Code activity (Weekly)" }),
+      ).not.toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Code activity (Weekday)" })).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Code activity (Hour)" })).toBeInTheDocument();
       expect(screen.getByText("Asia/Kuala_Lumpur")).toBeInTheDocument();
@@ -684,12 +687,26 @@ describe("ProjectsPage lifecycle controls", () => {
       ),
     ).toBe(true);
 
-    // Selecting "Last year" (> 2 months) switches Code activity (Daily) to Code activity (Monthly).
+    // Selecting "Last 14 days" (>= 14 days) shows Code activity (Weekly) before Code activity (Weekday).
     const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Select date range" }));
+    await user.click(screen.getByRole("button", { name: "Last 14 days" }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Code activity (Weekly)" })).toBeInTheDocument();
+    });
+    const projectWeeklyHeading = screen.getByRole("heading", { name: "Code activity (Weekly)" });
+    const projectWeekdayHeading = screen.getByRole("heading", { name: "Code activity (Weekday)" });
+    expect(
+      projectWeeklyHeading.compareDocumentPosition(projectWeekdayHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Selecting "Last year" (> 2 months) switches Code activity (Daily) to Code activity (Monthly) and keeps Weekly.
     await user.click(screen.getByRole("button", { name: "Select date range" }));
     await user.click(screen.getByRole("button", { name: "Last year" }));
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Code activity (Monthly)" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Code activity (Weekly)" })).toBeInTheDocument();
     });
   });
 
@@ -1021,6 +1038,9 @@ describe("ProjectsPage lifecycle controls", () => {
       expect(detailScope.getByRole("heading", { name: "Lines changed" })).toBeInTheDocument();
       expect(detailScope.getByRole("heading", { name: "Developer contribution" })).toBeInTheDocument();
       expect(detailScope.getByRole("heading", { name: "Code activity (Daily)" })).toBeInTheDocument();
+      expect(
+        detailScope.queryByRole("heading", { name: "Code activity (Weekly)" }),
+      ).not.toBeInTheDocument();
       expect(detailScope.getByRole("heading", { name: "Code activity (Weekday)" })).toBeInTheDocument();
       expect(detailScope.getByRole("heading", { name: "Code activity (Hour)" })).toBeInTheDocument();
       expect(detailScope.getByRole("heading", { name: "Subgroups & repositories" })).toBeInTheDocument();
@@ -1085,12 +1105,32 @@ describe("ProjectsPage lifecycle controls", () => {
     expect(detailScope.getByRole("heading", { name: "Subgroups & repositories" })).toBeInTheDocument();
     expect(detailScope.getByRole("heading", { name: "Recent commits" })).toBeInTheDocument();
 
-    // Selecting "Last year" (> 2 months) switches group Code activity (Daily) to Monthly.
+    // Selecting "Last 14 days" (>= 14 days) shows Code activity (Weekly) before Code activity (Weekday).
+    await user.click(detailScope.getByRole("button", { name: "Select date range" }));
+    await user.click(screen.getByRole("button", { name: "Last 14 days" }));
+    await waitFor(() => {
+      expect(
+        detailScope.getByRole("heading", { name: "Code activity (Weekly)" }),
+      ).toBeInTheDocument();
+    });
+    const groupWeeklyHeading = detailScope.getByRole("heading", { name: "Code activity (Weekly)" });
+    const groupWeekdayHeading = detailScope.getByRole("heading", {
+      name: "Code activity (Weekday)",
+    });
+    expect(
+      groupWeeklyHeading.compareDocumentPosition(groupWeekdayHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Selecting "Last year" (> 2 months) switches group Code activity (Daily) to Monthly and keeps Weekly.
     await user.click(detailScope.getByRole("button", { name: "Select date range" }));
     await user.click(screen.getByRole("button", { name: "Last year" }));
     await waitFor(() => {
       expect(
         detailScope.getByRole("heading", { name: "Code activity (Monthly)" }),
+      ).toBeInTheDocument();
+      expect(
+        detailScope.getByRole("heading", { name: "Code activity (Weekly)" }),
       ).toBeInTheDocument();
     });
 

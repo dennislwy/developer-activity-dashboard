@@ -282,6 +282,9 @@ describe("DevelopersPage comparison sorting", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Code activity (Daily)" })).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Project distribution" })).toBeInTheDocument();
+      expect(
+        screen.queryByRole("heading", { name: "Code activity (Weekly)" }),
+      ).not.toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Code activity (Weekday)" })).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Code activity (Hour)" })).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Recent commits" })).toBeInTheDocument();
@@ -309,11 +312,25 @@ describe("DevelopersPage comparison sorting", () => {
     expect(screen.getByText("1 repo")).toBeInTheDocument();
     expect(screen.getByText("acme/service-06")).toBeInTheDocument();
 
-    // Selecting "Last year" (> 2 months) switches developer Code activity (Daily) to Monthly.
+    // Selecting "Last 14 days" (>= 14 days) shows Code activity (Weekly) before Code activity (Weekday).
+    await user.click(screen.getByRole("button", { name: "Select date range" }));
+    await user.click(screen.getByRole("button", { name: "Last 14 days" }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Code activity (Weekly)" })).toBeInTheDocument();
+    });
+    const devWeeklyHeading = screen.getByRole("heading", { name: "Code activity (Weekly)" });
+    const devWeekdayHeading = screen.getByRole("heading", { name: "Code activity (Weekday)" });
+    expect(
+      devWeeklyHeading.compareDocumentPosition(devWeekdayHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Selecting "Last year" (> 2 months) switches developer Code activity (Daily) to Monthly and keeps Weekly.
     await user.click(screen.getByRole("button", { name: "Select date range" }));
     await user.click(screen.getByRole("button", { name: "Last year" }));
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Code activity (Monthly)" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Code activity (Weekly)" })).toBeInTheDocument();
     });
 
     expect(

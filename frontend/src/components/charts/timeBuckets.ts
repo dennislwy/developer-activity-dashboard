@@ -1,4 +1,10 @@
-import { formatMonthHeading, parseIsoDateUtc } from "@/lib/dates";
+import {
+  formatMonthHeading,
+  formatShortDay,
+  formatSummaryDate,
+  getMondayOfWeek,
+  parseIsoDateUtc,
+} from "@/lib/dates";
 import type {
   DailyBucketItem,
   DailySeriesItem,
@@ -12,6 +18,13 @@ const shortMonthFormatter = new Intl.DateTimeFormat("en-MY", {
 });
 
 const shortMonthYearFormatter = new Intl.DateTimeFormat("en-MY", {
+  month: "short",
+  year: "2-digit",
+  timeZone: "UTC",
+});
+
+const shortDayYearFormatter = new Intl.DateTimeFormat("en-MY", {
+  day: "numeric",
   month: "short",
   year: "2-digit",
   timeZone: "UTC",
@@ -78,6 +91,86 @@ export function mapHourBuckets(hours: HourBucketItem[]): ActivityBucket[] {
       totalLines: item.total_lines,
       commits: item.commits,
       series: item.series,
+    };
+  });
+}
+
+/**
+ * Rolls daily zero-filled analytics buckets up into chronological Monday-start calendar-week buckets.
+ *
+ * @param days - Daily buckets returned by `GET /api/v1/analytics/daily`.
+ * @returns Chronological weekly buckets ready for `BucketedActivityChart`.
+ */
+export function mapWeeklyBuckets(days: DailyBucketItem[]): ActivityBucket[] {
+  if (days.length === 0) {
+    return [];
+  }
+
+  const years = new Set(days.map((day) => day.date.slice(0, 4)));
+  const spansMultipleYears = years.size > 1;
+  const byWeek = new Map<
+    string,
+    {
+      firstDayIso: string;
+      lastDayIso: string;
+      totalLines: number;
+      commits: number;
+      seriesMap: Map<string, DailySeriesItem>;
+    }
+  >();
+
+  for (const day of days) {
+    const weekKey = getMondayOfWeek(day.date);
+    let bucket = byWeek.get(weekKey);
+    if (!bucket) {
+      bucket = {
+        firstDayIso: day.date,
+        lastDayIso: day.date,
+        totalLines: 0,
+        commits: 0,
+        seriesMap: new Map(),
+      };
+      byWeek.set(weekKey, bucket);
+    } else {
+      bucket.lastDayIso = day.date;
+    }
+
+    bucket.totalLines += day.total_lines;
+    for (const item of day.series) {
+      bucket.commits += item.commits;
+      const existing = bucket.seriesMap.get(item.id);
+      if (existing) {
+        existing.added += item.added;
+        existing.removed += item.removed;
+        existing.total_lines += item.total_lines;
+        existing.commits += item.commits;
+      } else {
+        bucket.seriesMap.set(item.id, { ...item });
+      }
+    }
+  }
+
+  return Array.from(byWeek.entries()).map(([weekKey, acc]) => {
+    const axisLabel = spansMultipleYears
+      ? shortDayYearFormatter.format(parseIsoDateUtc(acc.firstDayIso))
+      : formatShortDay(acc.firstDayIso);
+
+    let tooltipLabel: string;
+    if (acc.firstDayIso === acc.lastDayIso) {
+      tooltipLabel = formatSummaryDate(acc.firstDayIso);
+    } else if (acc.firstDayIso.slice(0, 4) === acc.lastDayIso.slice(0, 4)) {
+      tooltipLabel = `${formatShortDay(acc.firstDayIso)} – ${formatSummaryDate(acc.lastDayIso)}`;
+    } else {
+      tooltipLabel = `${formatSummaryDate(acc.firstDayIso)} – ${formatSummaryDate(acc.lastDayIso)}`;
+    }
+
+    return {
+      key: weekKey,
+      axisLabel,
+      tooltipLabel,
+      totalLines: acc.totalLines,
+      commits: acc.commits,
+      series: Array.from(acc.seriesMap.values()),
     };
   });
 }

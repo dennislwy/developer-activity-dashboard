@@ -25,13 +25,18 @@ import {
 import { useCommits, type CommitSortColumn } from "@/hooks/useCommits";
 import { useUpdateProject } from "@/hooks/useIntegrations";
 import { ApiError } from "@/lib/api";
+import { isDateRangeAtLeastDays } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type { CommitListItem, Project } from "@/types/api";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { KpiGrid } from "@/components/reports/KpiGrid";
 import { DailyActivityChart } from "@/components/charts/DailyActivityChart";
 import { BucketedActivityChart } from "@/components/charts/BucketedActivityChart";
-import { mapHourBuckets, mapWeekdayBuckets } from "@/components/charts/timeBuckets";
+import {
+  mapHourBuckets,
+  mapWeekdayBuckets,
+  mapWeeklyBuckets,
+} from "@/components/charts/timeBuckets";
 import {
   ContributionList,
   type ContributionListItem,
@@ -164,6 +169,14 @@ export function ProjectDetailPage() {
     [developers],
   );
 
+  const showWeekly = useMemo(
+    () => isDateRangeAtLeastDays(filterParams.from, filterParams.to, 14),
+    [filterParams.from, filterParams.to],
+  );
+  const weeklyBuckets = useMemo(
+    () => (showWeekly ? mapWeeklyBuckets(dailyQuery.data?.days ?? []) : []),
+    [showWeekly, dailyQuery.data?.days],
+  );
   const weekdayBuckets = useMemo(
     () => mapWeekdayBuckets(timeDistQuery.data?.weekdays ?? []),
     [timeDistQuery.data?.weekdays],
@@ -408,6 +421,20 @@ export function ProjectDetailPage() {
           isLoading={summaryQuery.isLoading}
         />
       </div>
+
+      {showWeekly && (
+        <BucketedActivityChart
+          title="Code activity (Weekly)"
+          subtitle="Lines changed in this repository each week, stacked by developer"
+          buckets={weeklyBuckets}
+          series={developerSeries}
+          isLoading={dailyQuery.isLoading}
+          emptyMessage="No weekly activity recorded for the selected filters."
+          emptyBucketMessage="No commits recorded in this week."
+          compactBarLabels={weeklyBuckets.length > 12}
+          minScrollWidth={weeklyBuckets.length > 12 ? weeklyBuckets.length * 64 : undefined}
+        />
+      )}
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]">
         <BucketedActivityChart

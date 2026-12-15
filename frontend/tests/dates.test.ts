@@ -4,9 +4,10 @@ import {
   buildDatePresets,
   formatFieldRange,
   getMondayOfWeek,
+  isDateRangeAtLeastDays,
   isDateRangeMoreThanTwoMonths,
 } from "@/lib/dates";
-import { mapMonthlyBuckets } from "@/components/charts/timeBuckets";
+import { mapMonthlyBuckets, mapWeeklyBuckets } from "@/components/charts/timeBuckets";
 
 describe("date utilities", () => {
   it("computes Monday start dates across weekdays including Sunday", () => {
@@ -113,5 +114,56 @@ describe("date utilities", () => {
     // Cross-year ranges include the 2-digit year on axis labels to avoid ambiguity.
     expect(monthly[0]?.axisLabel).toMatch(/25/);
     expect(monthly[1]?.axisLabel).toMatch(/26/);
+  });
+
+  it("checks inclusive calendar-day spans with isDateRangeAtLeastDays", () => {
+    expect(isDateRangeAtLeastDays("2026-12-02", "2026-12-14", 14)).toBe(false); // 13 days
+    expect(isDateRangeAtLeastDays("2026-12-02", "2026-12-15", 14)).toBe(true); // 14 days
+    expect(isDateRangeAtLeastDays("2026-11-16", "2026-12-15", 14)).toBe(true); // 30 days
+    expect(isDateRangeAtLeastDays("2026-12-15", "2026-12-02", 14)).toBe(false);
+    expect(isDateRangeAtLeastDays("", "2026-12-15", 14)).toBe(false);
+  });
+
+  it("rolls daily buckets into Monday-start weekly buckets", () => {
+    const weekly = mapWeeklyBuckets([
+      {
+        date: "2025-12-31", // Wed (week of Mon 2025-12-29)
+        weekday: "Wed",
+        total_lines: 60,
+        series: [{ id: "dev-1", added: 50, removed: 10, total_lines: 60, commits: 1 }],
+      },
+      {
+        date: "2026-01-02", // Fri (same week of Mon 2025-12-29)
+        weekday: "Fri",
+        total_lines: 40,
+        series: [{ id: "dev-1", added: 30, removed: 10, total_lines: 40, commits: 2 }],
+      },
+      {
+        date: "2026-01-05", // Mon (week of Mon 2026-01-05)
+        weekday: "Mon",
+        total_lines: 120,
+        series: [{ id: "dev-2", added: 100, removed: 20, total_lines: 120, commits: 3 }],
+      },
+    ]);
+
+    expect(weekly).toHaveLength(2);
+    expect(weekly[0]).toMatchObject({
+      key: "2025-12-29",
+      totalLines: 100,
+      commits: 3,
+    });
+    expect(weekly[0]?.series).toEqual([
+      { id: "dev-1", added: 80, removed: 20, total_lines: 100, commits: 3 },
+    ]);
+    expect(weekly[0]?.tooltipLabel).toBe("31 Dec 2025 – 2 Jan 2026");
+    expect(weekly[0]?.axisLabel).toMatch(/25/);
+
+    expect(weekly[1]).toMatchObject({
+      key: "2026-01-05",
+      tooltipLabel: "5 Jan 2026",
+      totalLines: 120,
+      commits: 3,
+    });
+    expect(weekly[1]?.axisLabel).toMatch(/26/);
   });
 });
