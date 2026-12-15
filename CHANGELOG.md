@@ -4,16 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
 ## [1.0.0] - 2026-12-15
 
 ### Added
 
+- **Code activity (Weekly)** stacked bar chart rendered before **Code activity (Weekday)** on the Dashboard, Project Group, Project, and Developer pages whenever the selected inclusive date range spans at least 14 days (Monday-start weekly buckets with horizontal scrolling and compact bar labels beyond 12 weeks).
+- 12-month **Activity matrix** calendar heat map directly below the filter bar on the Developer detail page, with a **Commits / Lines** intensity toggle, hover tooltips, and click-to-filter single-day selection.
 - Hover-expand overlay on the collapsed desktop sidebar, unclipped `z-30` toggle button, and smooth width/opacity/grid-row transitions (`AppShell`).
 - **Sync & Activity** notification menu displays 5 recent commits initially with a compact **View more** button loading 5 more commits at a time up to 20.
 - Proxied API documentation endpoints `/api/docs` (Swagger UI), `/api/scalar` (Scalar UI), and `/api/openapi.json` behind Nginx in Docker Compose, controlled together by `ENABLE_API_DOCS` (`enable_api_docs`).
-
 - Developer management for admins: create, edit, deactivate/reactivate and delete developers, with colour and Git author email identities.
 - Unmapped authors panel on the Developers page, with quick actions to create a developer or map an email to an existing one.
 - "Map author" action in the commit detail modal for commits with an unmapped author.
