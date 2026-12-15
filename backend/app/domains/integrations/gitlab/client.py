@@ -185,7 +185,6 @@ class GitLabClient:
         projects: list[GitLabProjectData] = []
         params: dict[str, Any] = {
             "membership": "true",
-            "simple": "true",
             "per_page": 100,
             "order_by": "last_activity_at",
             "sort": "desc",
@@ -286,7 +285,6 @@ class GitLabClient:
         base_path = f"/api/v4/groups/{gitlab_group_id}/projects"
         params: dict[str, Any] = {
             "include_subgroups": "true" if include_subgroups else "false",
-            "simple": "true",
             "per_page": 100,
             "order_by": "path",
             "sort": "asc",
@@ -323,7 +321,7 @@ class GitLabClient:
         path = f"/api/v4/projects/{gitlab_project_id}"
         async with self._build_client() as client:
             try:
-                response = await self._request(client, "GET", path, params={"simple": "true"})
+                response = await self._request(client, "GET", path)
             except UpstreamError as exc:
                 if "HTTP 404" in exc.message:
                     return None
@@ -351,6 +349,7 @@ class GitLabClient:
         marked_for_deletion = bool(
             item.get("marked_for_deletion_on")
             or item.get("marked_for_deletion_at")
+            or item.get("deletion_scheduled_at")
             or "-deletion_scheduled-" in raw_path
             or "-deletion_scheduled-" in repo_path
         )
@@ -689,42 +688,136 @@ class GitLabClient:
             return None
         return resolved
 
-    async def resolve_user_avatar_url(
+    @staticmethod
+    def _normalize_alnum_tokens(value: str) -> list[str]:
+        """Split a name or CamelCase handle into lowercased alphanumeric tokens."""
+        spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", value)
+        spaced = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", spaced)
+        return [tok for tok in re.split(r"[^a-z0-9]+", spaced.casefold()) if tok]
+
+    @classmethod
+    def _match_member_user(
+        cls,
+        members: list[dict[str, Any]],
+        *,
+        emails: list[str],
+        candidate_names: list[str],
+    ) -> dict[str, Any] | None:
+        """Uniquely match a GitLab project member by email, normalized name, or email local-part."""
+        if not members:
+            return None
+
+        email_set = {e.strip().casefold() for e in emails if e.strip()}
+        # Tier 1: exact email or public_email match.
+        email_matches = [
+            m
+            for m in members
+            if str(m.get("email") or "").strip().casefold() in email_set
+            or str(m.get("public_email") or "").strip().casefold() in email_set
+        ]
+        if len(email_matches) == 1:
+            return email_matches[0]
+
+        # Tier 2: exact normalized name, sorted word tokens, or compact alphanumeric match
+        # (handles "Chun Kit Wong" vs "WongChunKit" / "ChunKitWong").
+        name_token_sets: set[tuple[str, ...]] = set()
+        name_compacts: set[str] = set()
+        for raw_name in candidate_names:
+            tokens = cls._normalize_alnum_tokens(raw_name)
+            if tokens:
+                name_token_sets.add(tuple(sorted(tokens)))
+                compact = "".join(tokens)
+                if len(compact) >= 3:
+                    name_compacts.add(compact)
+
+        if name_token_sets or name_compacts:
+            name_matches: list[dict[str, Any]] = []
+            for member in members:
+                member_name_tokens = cls._normalize_alnum_tokens(str(member.get("name") or ""))
+                member_user_tokens = cls._normalize_alnum_tokens(str(member.get("username") or ""))
+                member_name_compact = "".join(member_name_tokens)
+                member_user_compact = "".join(member_user_tokens)
+                matched = (
+                    (
+                        bool(member_name_tokens)
+                        and tuple(sorted(member_name_tokens)) in name_token_sets
+                    )
+                    or (
+                        bool(member_user_tokens)
+                        and tuple(sorted(member_user_tokens)) in name_token_sets
+                    )
+                    or (member_name_compact in name_compacts)
+                    or (member_user_compact in name_compacts)
+                )
+                if matched:
+                    name_matches.append(member)
+            if len(name_matches) == 1:
+                return name_matches[0]
+
+        # Tier 3: email local-part match against GitLab username (e.g. calvin -> calvin_gsfcorp).
+        local_parts = [
+            "".join(cls._normalize_alnum_tokens(e.split("@", 1)[0])) for e in email_set if "@" in e
+        ]
+        local_parts = [lp for lp in local_parts if len(lp) >= 4]
+        if local_parts:
+            handle_matches: list[dict[str, Any]] = []
+            for member in members:
+                username_compact = "".join(
+                    cls._normalize_alnum_tokens(str(member.get("username") or ""))
+                )
+                if not username_compact:
+                    continue
+                if any(
+                    username_compact == lp or username_compact.startswith(lp) for lp in local_parts
+                ):
+                    handle_matches.append(member)
+            if len(handle_matches) == 1:
+                return handle_matches[0]
+
+        return None
+
+    async def _fetch_user_avatar_by_id(
+        self,
+        client: httpx.AsyncClient,
+        user_id: int,
+    ) -> str | None:
+        """Fetch a user's canonical avatar URL from `GET /api/v4/users/{user_id}`."""
+        try:
+            resp = await self._request(client, "GET", f"/api/v4/users/{user_id}")
+            payload = resp.json()
+        except (UpstreamError, ValueError):
+            return None
+        if isinstance(payload, dict):
+            return self._normalize_avatar_url(payload.get("avatar_url"))
+        return None
+
+    async def resolve_user_avatar(
         self,
         *,
         emails: list[str],
         gitlab_user_ids: list[int],
+        candidate_names: list[str] | None = None,
+        gitlab_project_ids: list[int] | None = None,
         size: int = 192,
-    ) -> str | None:
-        """Resolve a developer's GitLab avatar URL by GitLab user ID or mapped email."""
+    ) -> tuple[str | None, int | None]:
+        """Resolve a developer's GitLab `(avatar_url, gitlab_user_id)` with user-ID priority.
+
+        Resolution order:
+        1. Saved `gitlab_user_ids` via `GET /api/v4/users/{user_id}`.
+        2. Email lookup via `GET /api/v4/users?search={email}` -> `GET /api/v4/users/{user_id}`.
+        3. Project member lookup via `GET /api/v4/projects/{project_id}/members/all` on projects
+           the developer committed to -> `GET /api/v4/users/{user_id}`.
+        4. Last-resort fallback to `GET /api/v4/avatar?email={email}&size={size}`.
+        """
         async with self._build_client() as client:
+            # 1. Saved GitLab user IDs go directly to /api/v4/users/{user_id}.
             for user_id in gitlab_user_ids:
-                try:
-                    resp = await self._request(client, "GET", f"/api/v4/users/{user_id}")
-                    payload = resp.json()
-                except (UpstreamError, ValueError):
-                    continue
-                if isinstance(payload, dict):
-                    url = self._normalize_avatar_url(payload.get("avatar_url"))
-                    if url:
-                        return url
+                url = await self._fetch_user_avatar_by_id(client, user_id)
+                if url:
+                    return url, user_id
 
+            # 2. Email lookup via /api/v4/users?search={email} (public emails / admin tokens).
             for email in emails:
-                try:
-                    resp = await self._request(
-                        client,
-                        "GET",
-                        "/api/v4/avatar",
-                        params={"email": email, "size": size},
-                    )
-                    payload = resp.json()
-                except (UpstreamError, ValueError):
-                    payload = None
-                if isinstance(payload, dict):
-                    url = self._normalize_avatar_url(payload.get("avatar_url"))
-                    if url:
-                        return url
-
                 try:
                     users_resp = await self._request(
                         client,
@@ -746,12 +839,90 @@ class GitLabClient:
                     ]
                     candidates = exact if exact else (users if len(users) == 1 else [])
                     for user in candidates:
-                        if isinstance(user, dict):
-                            url = self._normalize_avatar_url(user.get("avatar_url"))
+                        if not isinstance(user, dict):
+                            continue
+                        raw_id = user.get("id")
+                        matched_user_id: int | None = (
+                            int(raw_id) if isinstance(raw_id, int) else None
+                        )
+                        if matched_user_id is not None:
+                            url = await self._fetch_user_avatar_by_id(client, matched_user_id)
                             if url:
-                                return url
+                                return url, matched_user_id
+                        url = self._normalize_avatar_url(user.get("avatar_url"))
+                        if url:
+                            return url, matched_user_id
 
-        return None
+            # 3. Project members lookup on repositories where this developer has commits.
+            if gitlab_project_ids:
+                members_by_id: dict[int, dict[str, Any]] = {}
+                for gl_project_id in gitlab_project_ids[:5]:
+                    try:
+                        m_resp = await self._request(
+                            client,
+                            "GET",
+                            f"/api/v4/projects/{gl_project_id}/members/all",
+                            params={"per_page": 100},
+                        )
+                        payload = m_resp.json()
+                    except (UpstreamError, ValueError):
+                        continue
+                    if not isinstance(payload, list):
+                        continue
+                    for item in payload:
+                        if isinstance(item, dict) and isinstance(item.get("id"), int):
+                            members_by_id[int(item["id"])] = item
+
+                matched_member = self._match_member_user(
+                    list(members_by_id.values()),
+                    emails=emails,
+                    candidate_names=candidate_names or [],
+                )
+                if matched_member is not None:
+                    user_id = int(matched_member["id"])
+                    url = await self._fetch_user_avatar_by_id(client, user_id)
+                    if not url:
+                        url = self._normalize_avatar_url(matched_member.get("avatar_url"))
+                    if url:
+                        return url, user_id
+
+            # 4. Last-resort fallback to /api/v4/avatar?email={email}.
+            for email in emails:
+                try:
+                    resp = await self._request(
+                        client,
+                        "GET",
+                        "/api/v4/avatar",
+                        params={"email": email, "size": size},
+                    )
+                    payload = resp.json()
+                except (UpstreamError, ValueError):
+                    payload = None
+                if isinstance(payload, dict):
+                    url = self._normalize_avatar_url(payload.get("avatar_url"))
+                    if url:
+                        return url, None
+
+        return None, None
+
+    async def resolve_user_avatar_url(
+        self,
+        *,
+        emails: list[str],
+        gitlab_user_ids: list[int],
+        candidate_names: list[str] | None = None,
+        gitlab_project_ids: list[int] | None = None,
+        size: int = 192,
+    ) -> str | None:
+        """Resolve a developer's GitLab avatar URL via `resolve_user_avatar`."""
+        url, _ = await self.resolve_user_avatar(
+            emails=emails,
+            gitlab_user_ids=gitlab_user_ids,
+            candidate_names=candidate_names,
+            gitlab_project_ids=gitlab_project_ids,
+            size=size,
+        )
+        return url
 
     async def download_avatar_bytes(self, avatar_url: str, *, max_bytes: int = 200 * 1024) -> bytes:
         """Download avatar image bytes without leaking GitLab tokens to external origins."""

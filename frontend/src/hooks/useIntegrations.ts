@@ -406,6 +406,38 @@ export function useDeleteProject(): UseMutationResult<void, Error, string> {
 }
 
 /**
+ * Deletes multiple tracked projects sequentially in small batches and invalidates caches once.
+ *
+ * @returns Mutation hook returning the count of removed projects.
+ */
+export function useDeleteProjectsBatch(): UseMutationResult<
+  { removedCount: number },
+  Error,
+  string[]
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (projectIds) => {
+      let removedCount = 0;
+      for (const projectId of projectIds) {
+        await apiRequest<void>(`/projects/${encodeURIComponent(projectId)}`, {
+          method: "DELETE",
+        });
+        removedCount += 1;
+      }
+      return { removedCount };
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      void queryClient.invalidateQueries({ queryKey: ["integrations"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      void queryClient.invalidateQueries({ queryKey: ["commits"] });
+      void queryClient.invalidateQueries({ queryKey: ["sync"] });
+    },
+  });
+}
+
+/**
  * Queues a manual or backfill sync run via `POST /api/v1/sync/runs`.
  *
  * @returns Mutation hook queuing sync runs and refreshing sync status.

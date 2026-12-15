@@ -34,7 +34,7 @@ def _resolve_app_version() -> str:
                 return version
     except OSError:
         pass
-    return "1.0.0"
+    return "0.9.1"
 
 
 def create_app(

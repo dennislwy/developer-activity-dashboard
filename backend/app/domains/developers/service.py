@@ -6,12 +6,14 @@ import hashlib
 import re
 import uuid
 
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.exceptions import ConflictError, NotFoundError, ValidationAppError
 from app.core.security import CredentialCipher
 from app.db.base import utc_now
+from app.domains.commits.models import Commit
 from app.domains.developers.models import Developer
 from app.domains.developers.repository import DeveloperRepository, normalize_email
 from app.domains.developers.schemas import (
@@ -27,6 +29,7 @@ from app.domains.developers.schemas import (
 )
 from app.domains.integrations.repository import IntegrationRepository
 from app.domains.integrations.service import GitLabClientFactory, default_gitlab_client_factory
+from app.domains.projects.models import Project
 
 MAX_AVATAR_BYTES = 200 * 1024
 _DATA_URI_RE = re.compile(
@@ -304,12 +307,40 @@ class DeveloperService:
         cipher = CredentialCipher(settings)
         factory = client_factory or default_gitlab_client_factory
 
+        commit_match_conditions = [Commit.developer_id == developer.id]
+        if emails:
+            commit_match_conditions.append(func.lower(Commit.author_email).in_(emails))
+
+        author_names_result = await self._session.execute(
+            select(Commit.author_name).where(or_(*commit_match_conditions)).distinct().limit(10)
+        )
+        candidate_names: list[str] = [developer.display_name]
+        for author_name in author_names_result.scalars().all():
+            cleaned = author_name.strip()
+            if cleaned and cleaned not in candidate_names:
+                candidate_names.append(cleaned)
+
         for connection in connections:
+            project_ids_result = await self._session.execute(
+                select(Project.gitlab_project_id)
+                .join(Commit, Commit.project_id == Project.id)
+                .where(
+                    Project.connection_id == connection.id,
+                    or_(*commit_match_conditions),
+                )
+                .group_by(Project.gitlab_project_id)
+                .order_by(func.count(Commit.id).desc())
+                .limit(5)
+            )
+            conn_project_ids = [int(pid) for pid in project_ids_result.scalars().all()]
+
             token = cipher.decrypt(connection.encrypted_credential)
             client = factory(connection, token, settings)
-            avatar_url = await client.resolve_user_avatar_url(
+            avatar_url, resolved_user_id = await client.resolve_user_avatar(
                 emails=emails,
                 gitlab_user_ids=gitlab_user_ids,
+                candidate_names=candidate_names,
+                gitlab_project_ids=conn_project_ids,
                 size=192,
             )
             if not avatar_url:
@@ -322,6 +353,11 @@ class DeveloperService:
                     "GitLab returned an unsupported avatar image format.",
                     code="invalid_avatar_type",
                 )
+
+            if resolved_user_id is not None:
+                for identity in developer.identities:
+                    if identity.gitlab_user_id is None:
+                        identity.gitlab_user_id = resolved_user_id
 
             developer.avatar_data = raw_bytes
             developer.avatar_content_type = mime_type

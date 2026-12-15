@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import {
   AlertCircle,
@@ -6,6 +6,8 @@ import {
   Archive,
   Blocks,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Folder,
   FolderGit2,
@@ -25,6 +27,7 @@ import {
   useCreateGitLabConnection,
   useDeleteGitLabConnection,
   useDeleteProject,
+  useDeleteProjectsBatch,
   useGitLabConnections,
   useGitLabDiscoveredGroups,
   useGitLabDiscoveredProjects,
@@ -38,7 +41,8 @@ import {
   useUpdateGitLabConnection,
 } from "@/hooks/useIntegrations";
 import { ApiError } from "@/lib/api";
-import { cn, formatTimestampParts } from "@/lib/utils";
+import { buildGitLabDiscoveryTree, type DiscoveryGroupNode } from "@/lib/gitlabDiscoveryTree";
+import { cn, formatNumber, formatTimestampParts } from "@/lib/utils";
 import type {
   GitLabConnection,
   GitLabDiscoveredGroup,
@@ -134,12 +138,11 @@ export function IntegrationsPage() {
   const trackProject = useTrackProject();
   const trackGroup = useTrackGitLabGroup();
   const deleteProject = useDeleteProject();
+  const deleteProjectsBatch = useDeleteProjectsBatch();
   const triggerSync = useTriggerSyncRun();
 
   const [gitlabModalOpen, setGitlabModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"connections" | "groups" | "repositories">(
-    "connections",
-  );
+  const [activeTab, setActiveTab] = useState<"connections" | "tracking">("connections");
 
   // Connection form state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -155,14 +158,19 @@ export function IntegrationsPage() {
   const [testingId, setTestingId] = useState<string | null>(null);
   const [syncingMetaId, setSyncingMetaId] = useState<string | null>(null);
   const [trackingGroupId, setTrackingGroupId] = useState<number | null>(null);
+  const [removingGroupKey, setRemovingGroupKey] = useState<string | null>(null);
+  const [confirmRemoveGroupKey, setConfirmRemoveGroupKey] = useState<string | null>(null);
 
   // Repository and group discovery state
   const connections = useMemo(() => connectionsQuery.data ?? [], [connectionsQuery.data]);
   const [selectedConnectionId, setSelectedConnectionId] = useState<string | null>(null);
-  const [repoSearch, setRepoSearch] = useState("");
-  const [groupSearch, setGroupSearch] = useState("");
+  const [discoverySearch, setDiscoverySearch] = useState("");
   const [includeSubgroups, setIncludeSubgroups] = useState(true);
   const [skipInactiveRemote, setSkipInactiveRemote] = useState(true);
+  const [hideTracked, setHideTracked] = useState(false);
+  const [expandedDiscoveryGroups, setExpandedDiscoveryGroups] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [trackedSearch, setTrackedSearch] = useState("");
   const [trackedSortColumn, setTrackedSortColumn] = useState<TrackedRepoSortColumn>("repository");
   const [trackedSortDir, setTrackedSortDir] = useState<SortDirection>("asc");
@@ -183,11 +191,12 @@ export function IntegrationsPage() {
     }
   }, [connections, selectedConnectionId]);
 
+  const discoveryEnabled = gitlabModalOpen && activeTab === "tracking";
   const discoveredQuery = useGitLabDiscoveredProjects(
-    gitlabModalOpen && activeTab === "repositories" ? selectedConnectionId : null,
+    discoveryEnabled ? selectedConnectionId : null,
   );
   const discoveredGroupsQuery = useGitLabDiscoveredGroups(
-    gitlabModalOpen && activeTab === "groups" ? selectedConnectionId : null,
+    discoveryEnabled ? selectedConnectionId : null,
   );
 
   const trackedProjects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data]);
@@ -202,30 +211,54 @@ export function IntegrationsPage() {
     [trackedProjects],
   );
 
-  const filteredDiscovered = useMemo(() => {
-    const query = repoSearch.trim().toLowerCase();
-    const list = discoveredQuery.data ?? [];
-    if (!query) {
-      return list;
-    }
-    return list.filter(
-      (repo) =>
-        repo.name.toLowerCase().includes(query) ||
-        repo.repository_path.toLowerCase().includes(query),
-    );
-  }, [discoveredQuery.data, repoSearch]);
+  const discoveryTree = useMemo(
+    () =>
+      buildGitLabDiscoveryTree({
+        connectionId: selectedConnectionId,
+        groups: discoveredGroupsQuery.data ?? [],
+        projects: discoveredQuery.data ?? [],
+        trackedByGitLabId,
+        search: discoverySearch,
+        includeSubgroups,
+        skipInactiveRemote,
+        hideTracked,
+      }),
+    [
+      selectedConnectionId,
+      discoveredGroupsQuery.data,
+      discoveredQuery.data,
+      trackedByGitLabId,
+      discoverySearch,
+      includeSubgroups,
+      skipInactiveRemote,
+      hideTracked,
+    ],
+  );
 
-  const filteredDiscoveredGroups = useMemo(() => {
-    const query = groupSearch.trim().toLowerCase();
-    const list = discoveredGroupsQuery.data ?? [];
-    if (!query) {
-      return list;
+  const forceExpandDiscovery = discoverySearch.trim().length > 0;
+  const allDiscoveryExpanded =
+    discoveryTree.allVisibleGroupKeys.length > 0 &&
+    discoveryTree.allVisibleGroupKeys.every((key) => expandedDiscoveryGroups.has(key));
+
+  function toggleDiscoveryGroup(key: string) {
+    setExpandedDiscoveryGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }
+
+  function handleToggleExpandAllDiscovery() {
+    if (allDiscoveryExpanded) {
+      setExpandedDiscoveryGroups(new Set());
+    } else {
+      setExpandedDiscoveryGroups(new Set(discoveryTree.allVisibleGroupKeys));
     }
-    return list.filter(
-      (group) =>
-        group.name.toLowerCase().includes(query) || group.full_path.toLowerCase().includes(query),
-    );
-  }, [discoveredGroupsQuery.data, groupSearch]);
+  }
 
   const syncItems = useMemo(() => syncStatusQuery.data ?? [], [syncStatusQuery.data]);
 
@@ -485,6 +518,51 @@ export function IntegrationsPage() {
     }
   }
 
+  function getRemovableProjectIdsForGroup(node: DiscoveryGroupNode): string[] {
+    if (!selectedConnectionId) {
+      return [];
+    }
+    const prefix = `${node.fullPath.toLowerCase()}/`;
+    const ids: string[] = [];
+    for (const project of trackedProjects) {
+      if (project.connection_id !== selectedConnectionId) {
+        continue;
+      }
+      const lowerPath = project.repository_path.toLowerCase();
+      if (!lowerPath.startsWith(prefix)) {
+        continue;
+      }
+      if (!includeSubgroups && lowerPath.slice(prefix.length).includes("/")) {
+        continue;
+      }
+      ids.push(project.id);
+    }
+    return ids;
+  }
+
+  async function handleUntrackGroup(node: DiscoveryGroupNode, projectIds: string[]) {
+    if (projectIds.length === 0) {
+      return;
+    }
+    setRemovingGroupKey(node.key);
+    setConfirmRemoveGroupKey(null);
+    setActionNotice(null);
+    try {
+      const result = await deleteProjectsBatch.mutateAsync(projectIds);
+      setActionNotice({
+        tone: "success",
+        text: `Removed ${result.removedCount} tracked ${result.removedCount === 1 ? "repository" : "repositories"} from ${node.fullPath}.`,
+      });
+    } catch (err) {
+      setActionNotice({
+        tone: "error",
+        text: err instanceof ApiError ? err.message : "Could not remove tracked group.",
+      });
+    } finally {
+      setRemovingGroupKey(null);
+    }
+  }
+
   async function handleTriggerSync(projectIds?: string[]) {
     setSyncBanner(null);
     try {
@@ -697,7 +775,7 @@ export function IntegrationsPage() {
               size="sm"
               onClick={() => {
                 setActionNotice(null);
-                setActiveTab("repositories");
+                setActiveTab("tracking");
                 setGitlabModalOpen(true);
               }}
               className="h-9 gap-1.5"
@@ -860,27 +938,15 @@ export function IntegrationsPage() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab("groups")}
+              onClick={() => setActiveTab("tracking")}
               className={cn(
                 "rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors",
-                activeTab === "groups"
+                activeTab === "tracking"
                   ? "bg-[#dfe0ff] text-[#4d15c9]"
                   : "text-[#5e5f6a] hover:bg-[#f2f3ff]",
               )}
             >
-              Groups &amp; bulk tracking
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("repositories")}
-              className={cn(
-                "rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors",
-                activeTab === "repositories"
-                  ? "bg-[#dfe0ff] text-[#4d15c9]"
-                  : "text-[#5e5f6a] hover:bg-[#f2f3ff]",
-              )}
-            >
-              Repositories &amp; tracking
+              Group &amp; repositories tracking
             </button>
           </div>
 
@@ -1131,26 +1197,29 @@ export function IntegrationsPage() {
                 </div>
               </form>
             </div>
-          ) : activeTab === "groups" ? (
-            <div className="space-y-4">
+          ) : (
+            <div className="space-y-3.5">
               {connections.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[#e2e3ef] bg-[#f8f8fd] p-6 text-center text-xs text-[#5e5f6a]">
-                  Add a GitLab connection first to browse and bulk-track GitLab groups.
+                  Add a GitLab connection first to browse accessible groups and repositories.
                 </div>
               ) : (
                 <>
                   <div className="flex flex-wrap items-center gap-3">
                     <div className="min-w-[200px] flex-1">
                       <label
-                        htmlFor="gl-groups-conn"
+                        htmlFor="gl-tracking-conn"
                         className="mb-1 block text-[11px] font-semibold text-[#777886] uppercase"
                       >
                         Connection
                       </label>
                       <Select
-                        id="gl-groups-conn"
+                        id="gl-tracking-conn"
                         value={selectedConnectionId ?? ""}
-                        onChange={(e) => setSelectedConnectionId(e.target.value)}
+                        onChange={(e) => {
+                          setSelectedConnectionId(e.target.value);
+                          setExpandedDiscoveryGroups(new Set());
+                        }}
                         className="h-10 text-sm"
                       >
                         {connections.map((conn) => (
@@ -1163,10 +1232,10 @@ export function IntegrationsPage() {
 
                     <div className="min-w-[220px] flex-1">
                       <label
-                        htmlFor="gl-groups-search"
+                        htmlFor="gl-tracking-search"
                         className="mb-1 block text-[11px] font-semibold text-[#777886] uppercase"
                       >
-                        Filter groups
+                        Filter groups or repositories
                       </label>
                       <div className="relative">
                         <Search
@@ -1174,244 +1243,450 @@ export function IntegrationsPage() {
                           aria-hidden="true"
                         />
                         <Input
-                          id="gl-groups-search"
-                          placeholder="Search group name or path…"
-                          value={groupSearch}
-                          onChange={(e) => setGroupSearch(e.target.value)}
+                          id="gl-tracking-search"
+                          placeholder="Search group, subgroup, or repository…"
+                          value={discoverySearch}
+                          onChange={(e) => setDiscoverySearch(e.target.value)}
                           className="pl-9"
                         />
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#eceef7] bg-[#f8f8fd] px-3.5 py-2.5 text-xs text-[#5e5f6a]">
-                    <label className="flex cursor-pointer items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-[#eceef7] bg-[#f8f8fd] px-3.5 py-2.5 text-xs text-[#5e5f6a]">
+                    <label
+                      htmlFor="gl-include-subgroups"
+                      className="flex cursor-pointer items-center gap-2"
+                    >
                       <Checkbox
+                        id="gl-include-subgroups"
                         checked={includeSubgroups}
                         onCheckedChange={(checked) => setIncludeSubgroups(checked === true)}
                       />
                       <span>Include nested subgroups</span>
                     </label>
-                    <label className="flex cursor-pointer items-center gap-2">
+                    <label
+                      htmlFor="gl-skip-inactive"
+                      className="flex cursor-pointer items-center gap-2"
+                    >
                       <Checkbox
+                        id="gl-skip-inactive"
                         checked={skipInactiveRemote}
                         onCheckedChange={(checked) => setSkipInactiveRemote(checked === true)}
                       />
                       <span>Skip archived &amp; deletion-scheduled repositories</span>
                     </label>
+                    <label
+                      htmlFor="gl-hide-tracked"
+                      className="flex cursor-pointer items-center gap-2"
+                    >
+                      <Checkbox
+                        id="gl-hide-tracked"
+                        checked={hideTracked}
+                        onCheckedChange={(checked) => setHideTracked(checked === true)}
+                      />
+                      <span>Hide tracked groups &amp; repos</span>
+                    </label>
                   </div>
 
-                  {discoveredGroupsQuery.isLoading ? (
+                  {discoveredGroupsQuery.isLoading || discoveredQuery.isLoading ? (
                     <div className="space-y-2">
-                      {Array.from({ length: 4 }, (_, idx) => (
+                      {Array.from({ length: 5 }, (_, idx) => (
                         <Skeleton key={idx} className="h-12 w-full rounded-lg" />
                       ))}
                     </div>
-                  ) : discoveredGroupsQuery.error ? (
+                  ) : discoveredGroupsQuery.error || discoveredQuery.error ? (
                     <div className="rounded-xl border border-[#f5c2be] bg-[#ffdad6]/70 p-3.5 text-xs text-[#93000a]">
-                      Could not discover groups from GitLab: {discoveredGroupsQuery.error.message}
+                      Could not discover GitLab groups or repositories:{" "}
+                      {(discoveredGroupsQuery.error ?? discoveredQuery.error)?.message}
                     </div>
-                  ) : filteredDiscoveredGroups.length === 0 ? (
+                  ) : discoveryTree.nodes.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-[#e2e3ef] bg-[#f8f8fd] p-6 text-center text-xs text-[#5e5f6a]">
-                      No matching GitLab groups found.
+                      {hideTracked
+                        ? "All matching groups and repositories are already tracked."
+                        : "No matching GitLab groups or repositories found."}
                     </div>
                   ) : (
-                    <div className="max-h-[320px] divide-y divide-[#eceef7] overflow-y-auto rounded-xl border border-[#e6e7f2]">
-                      {filteredDiscoveredGroups.map((group) => {
-                        const isTracking = trackingGroupId === group.gitlab_group_id;
-                        return (
-                          <div
-                            key={group.gitlab_group_id}
-                            className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 text-xs hover:bg-[#f8f8fd]"
-                          >
-                            <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                              <Folder
-                                className="h-4 w-4 shrink-0 text-[#4d15c9]"
-                                aria-hidden="true"
-                              />
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="truncate font-semibold text-[#191c21]">
-                                    {group.name}
-                                  </span>
-                                  {group.tracked_project_count > 0 && (
-                                    <span className="rounded-full bg-[#e6f5ee] px-2 py-0.5 text-[10px] font-semibold text-[#0e6746] tabular-nums">
-                                      {group.tracked_project_count} tracked
-                                    </span>
+                    <div className="max-h-[400px] divide-y divide-[#eceef7] overflow-y-auto rounded-xl border border-[#e6e7f2]">
+                      {(() => {
+                        const renderNodes = (
+                          nodes: DiscoveryGroupNode[],
+                          depth: number,
+                        ): ReactNode =>
+                          nodes.map((node) => {
+                            const hasChildren =
+                              node.children.length > 0 || node.directRepos.length > 0;
+                            const isExpanded =
+                              forceExpandDiscovery || expandedDiscoveryGroups.has(node.key);
+                            const scopeTracked = includeSubgroups
+                              ? node.trackedAllCount
+                              : node.trackedDirectCount;
+                            const scopeTotal = includeSubgroups
+                              ? node.totalAllCount
+                              : node.totalDirectCount;
+                            const remainingCount = Math.max(0, scopeTotal - scopeTracked);
+                            const isFullyTracked =
+                              scopeTotal > 0
+                                ? scopeTracked >= scopeTotal
+                                : node.fallbackTrackedCount > 0;
+                            const isTracking =
+                              node.gitlabGroupId !== null &&
+                              trackingGroupId === node.gitlabGroupId;
+                            const removableProjectIds = getRemovableProjectIdsForGroup(node);
+                            const isRemovingGroup = removingGroupKey === node.key;
+                            const isConfirmingRemove = confirmRemoveGroupKey === node.key;
+                            const groupActionBusy =
+                              isTracking ||
+                              isRemovingGroup ||
+                              trackGroup.isPending ||
+                              deleteProjectsBatch.isPending;
+
+                            return (
+                              <Fragment key={node.key}>
+                                <div
+                                  style={{ paddingLeft: `${12 + depth * 22}px` }}
+                                  className="flex flex-wrap items-center justify-between gap-3 py-2.5 pr-3.5 text-xs hover:bg-[#f8f8fd]"
+                                >
+                                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                                    {hasChildren ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleDiscoveryGroup(node.key)}
+                                        aria-expanded={isExpanded}
+                                        aria-label={`${isExpanded ? "Collapse" : "Expand"} ${node.name}`}
+                                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[#5e5f6a] hover:bg-[#eceef7] hover:text-[#191c21]"
+                                      >
+                                        {isExpanded ? (
+                                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                        ) : (
+                                          <ChevronRight
+                                            className="h-3.5 w-3.5"
+                                            aria-hidden="true"
+                                          />
+                                        )}
+                                      </button>
+                                    ) : (
+                                      <span className="h-5 w-5 shrink-0" aria-hidden="true" />
+                                    )}
+
+                                    <Folder
+                                      className="h-4 w-4 shrink-0 text-[#4d15c9]"
+                                      aria-hidden="true"
+                                    />
+
+                                    <div className="min-w-0">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="truncate font-semibold text-[#191c21]">
+                                          {node.name}
+                                        </span>
+                                        {scopeTotal > 0 ? (
+                                          <span className="rounded-full bg-[#eceef7] px-2 py-0.5 text-[10px] font-semibold text-[#5e5f6a] tabular-nums">
+                                            {scopeTracked}/{scopeTotal}{" "}
+                                            {scopeTotal === 1 ? "repo" : "repos"}
+                                          </span>
+                                        ) : node.fallbackTrackedCount > 0 ? (
+                                          <span className="rounded-full bg-[#e6f5ee] px-2 py-0.5 text-[10px] font-semibold text-[#0e6746] tabular-nums">
+                                            {node.fallbackTrackedCount} tracked
+                                          </span>
+                                        ) : null}
+                                        {node.subgroupCount > 0 && (
+                                          <span className="rounded-full bg-[#f2f3ff] px-2 py-0.5 text-[10px] font-semibold text-[#4d15c9] tabular-nums">
+                                            {node.subgroupCount}{" "}
+                                            {node.subgroupCount === 1 ? "subgroup" : "subgroups"}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="truncate font-mono text-[11px] text-[#777886]">
+                                        {node.shortPath}
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  {(node.group || removableProjectIds.length > 0) && (
+                                    <div className="flex shrink-0 items-center gap-2">
+                                      {isConfirmingRemove ? (
+                                        <>
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            disabled={groupActionBusy}
+                                            onClick={() =>
+                                              handleUntrackGroup(node, removableProjectIds)
+                                            }
+                                            className="h-7 px-2 text-xs font-semibold text-[#93000a] hover:bg-[#ffdad6]/70"
+                                          >
+                                            Confirm remove ({removableProjectIds.length})
+                                          </Button>
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            disabled={groupActionBusy}
+                                            onClick={() => setConfirmRemoveGroupKey(null)}
+                                            className="h-7 px-2 text-xs text-[#5e5f6a]"
+                                          >
+                                            Cancel
+                                          </Button>
+                                        </>
+                                      ) : (
+                                        <>
+                                          {node.group &&
+                                            (isFullyTracked ? (
+                                              <>
+                                                <span className="inline-flex items-center gap-1 rounded-full bg-[#e6f5ee] px-2.5 py-0.5 text-[11px] font-semibold text-[#0e6746]">
+                                                  <CheckCircle2
+                                                    className="h-3 w-3"
+                                                    aria-hidden="true"
+                                                  />
+                                                  Tracked
+                                                </span>
+                                                {scopeTotal === 0 && (
+                                                  <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    title="Check GitLab for newly added repositories in this group"
+                                                    disabled={groupActionBusy}
+                                                    onClick={() => handleTrackGroup(node.group!)}
+                                                    className="h-7 gap-1 px-2 text-xs text-[#4d15c9] hover:bg-[#f2f3ff]"
+                                                  >
+                                                    {isTracking ? (
+                                                      <Loader2
+                                                        className="h-3 w-3 animate-spin"
+                                                        aria-hidden="true"
+                                                      />
+                                                    ) : (
+                                                      <RefreshCw
+                                                        className="h-3 w-3"
+                                                        aria-hidden="true"
+                                                      />
+                                                    )}
+                                                    Track new
+                                                  </Button>
+                                                )}
+                                              </>
+                                            ) : scopeTracked > 0 && remainingCount > 0 ? (
+                                              <Button
+                                                type="button"
+                                                variant="secondary"
+                                                size="sm"
+                                                disabled={groupActionBusy}
+                                                onClick={() => handleTrackGroup(node.group!)}
+                                                className="h-8 gap-1.5 text-xs"
+                                              >
+                                                {isTracking ? (
+                                                  <Loader2
+                                                    className="h-3.5 w-3.5 animate-spin"
+                                                    aria-hidden="true"
+                                                  />
+                                                ) : (
+                                                  <Plus
+                                                    className="h-3.5 w-3.5"
+                                                    aria-hidden="true"
+                                                  />
+                                                )}
+                                                Track remaining ({remainingCount})
+                                              </Button>
+                                            ) : (
+                                              <Button
+                                                type="button"
+                                                variant="secondary"
+                                                size="sm"
+                                                disabled={groupActionBusy}
+                                                onClick={() => handleTrackGroup(node.group!)}
+                                                className="h-8 gap-1.5 text-xs"
+                                              >
+                                                {isTracking ? (
+                                                  <Loader2
+                                                    className="h-3.5 w-3.5 animate-spin"
+                                                    aria-hidden="true"
+                                                  />
+                                                ) : (
+                                                  <Plus
+                                                    className="h-3.5 w-3.5"
+                                                    aria-hidden="true"
+                                                  />
+                                                )}
+                                                Track group
+                                              </Button>
+                                            ))}
+
+                                          {removableProjectIds.length > 0 && (
+                                            <Button
+                                              type="button"
+                                              variant="ghost"
+                                              size="sm"
+                                              disabled={groupActionBusy}
+                                              onClick={() => setConfirmRemoveGroupKey(node.key)}
+                                              aria-label={`Remove tracked repositories from ${node.name}`}
+                                              className="h-7 gap-1 px-2 text-xs text-[#93000a] hover:bg-[#ffdad6]/50"
+                                            >
+                                              {isRemovingGroup && (
+                                                <Loader2
+                                                  className="h-3 w-3 animate-spin"
+                                                  aria-hidden="true"
+                                                />
+                                              )}
+                                              Remove
+                                            </Button>
+                                          )}
+                                        </>
+                                      )}
+                                    </div>
                                   )}
                                 </div>
-                                <div className="truncate font-mono text-[11px] text-[#777886]">
-                                  {group.full_path}
-                                </div>
-                              </div>
-                            </div>
 
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              disabled={isTracking || trackGroup.isPending}
-                              onClick={() => handleTrackGroup(group)}
-                              className="h-8 gap-1.5 text-xs"
-                            >
-                              {isTracking ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                              ) : (
-                                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                              )}
-                              Track group
-                            </Button>
-                          </div>
-                        );
-                      })}
+                                {isExpanded && (
+                                  <>
+                                    {renderNodes(node.children, depth + 1)}
+                                    {node.directRepos.map((item) => {
+                                      const { repo, trackedProject, isTracked } = item;
+                                      const dotColor =
+                                        trackedProject?.color ??
+                                        pickProjectColor(repo.gitlab_project_id);
+                                      return (
+                                        <div
+                                          key={repo.gitlab_project_id}
+                                          style={{
+                                            paddingLeft: `${12 + (depth + 1) * 22 + 10}px`,
+                                          }}
+                                          className="flex flex-wrap items-center justify-between gap-3 py-2.5 pr-3.5 text-xs hover:bg-[#f8f8fd]"
+                                        >
+                                          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                                            <span
+                                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                              style={{ backgroundColor: dotColor }}
+                                              aria-hidden="true"
+                                            />
+                                            <div className="min-w-0">
+                                              <div className="flex flex-wrap items-center gap-1.5">
+                                                <span className="truncate font-semibold text-[#191c21]">
+                                                  {repo.name}
+                                                </span>
+                                                {repo.archived && (
+                                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-[#eceef7] px-1.5 py-0.5 text-[10px] font-semibold text-[#5e5f6a]">
+                                                    <Archive
+                                                      className="h-2.5 w-2.5"
+                                                      aria-hidden="true"
+                                                    />
+                                                    Archived
+                                                  </span>
+                                                )}
+                                                {repo.marked_for_deletion && (
+                                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-[#ffdad6]/80 px-1.5 py-0.5 text-[10px] font-semibold text-[#93000a]">
+                                                    <AlertTriangle
+                                                      className="h-2.5 w-2.5"
+                                                      aria-hidden="true"
+                                                    />
+                                                    Deletion scheduled
+                                                  </span>
+                                                )}
+                                              </div>
+                                              <div className="truncate font-mono text-[11px] text-[#777886]">
+                                                {repo.repository_path} · {repo.default_branch}
+                                              </div>
+                                            </div>
+                                          </div>
+
+                                          {isTracked ? (
+                                            <div className="flex shrink-0 items-center gap-2">
+                                              <span className="rounded-full bg-[#e6f5ee] px-2.5 py-0.5 text-[11px] font-semibold text-[#0e6746]">
+                                                Tracked
+                                              </span>
+                                              {trackedProject && (
+                                                <Button
+                                                  type="button"
+                                                  variant="ghost"
+                                                  size="sm"
+                                                  disabled={deleteProject.isPending}
+                                                  onClick={() =>
+                                                    handleUntrackRepo(
+                                                      trackedProject.id,
+                                                      repo.repository_path,
+                                                    )
+                                                  }
+                                                  className="h-7 px-2 text-xs text-[#93000a] hover:bg-[#ffdad6]/50"
+                                                >
+                                                  Remove
+                                                </Button>
+                                              )}
+                                            </div>
+                                          ) : (
+                                            <Button
+                                              type="button"
+                                              variant="secondary"
+                                              size="sm"
+                                              disabled={trackProject.isPending}
+                                              onClick={() => handleTrackRepo(repo)}
+                                              className="h-8 shrink-0 gap-1 text-xs"
+                                            >
+                                              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                              Track
+                                            </Button>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
+                                  </>
+                                )}
+                              </Fragment>
+                            );
+                          });
+
+                        return renderNodes(discoveryTree.nodes, 0);
+                      })()}
                     </div>
                   )}
-                </>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {connections.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#e2e3ef] bg-[#f8f8fd] p-6 text-center text-xs text-[#5e5f6a]">
-                  Add a GitLab connection first to browse accessible repositories.
-                </div>
-              ) : (
-                <>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="min-w-[200px] flex-1">
-                      <label
-                        htmlFor="gl-discover-conn"
-                        className="mb-1 block text-[11px] font-semibold text-[#777886] uppercase"
-                      >
-                        Connection
-                      </label>
-                      <Select
-                        id="gl-discover-conn"
-                        value={selectedConnectionId ?? ""}
-                        onChange={(e) => setSelectedConnectionId(e.target.value)}
-                        className="h-10 text-sm"
-                      >
-                        {connections.map((conn) => (
-                          <option key={conn.id} value={conn.id}>
-                            {conn.name} ({conn.base_url})
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
 
-                    <div className="min-w-[220px] flex-1">
-                      <label
-                        htmlFor="gl-discover-search"
-                        className="mb-1 block text-[11px] font-semibold text-[#777886] uppercase"
-                      >
-                        Filter repositories
-                      </label>
-                      <div className="relative">
-                        <Search
-                          className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#777886]"
-                          aria-hidden="true"
-                        />
-                        <Input
-                          id="gl-discover-search"
-                          placeholder="Search name or path…"
-                          value={repoSearch}
-                          onChange={(e) => setRepoSearch(e.target.value)}
-                          className="pl-9"
-                        />
-                      </div>
-                    </div>
-                  </div>
+                  {!discoveredGroupsQuery.isLoading &&
+                    !discoveredQuery.isLoading &&
+                    !discoveredGroupsQuery.error &&
+                    !discoveredQuery.error && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5e5f6a]">
+                        <span className="tabular-nums">
+                          {discoveryTree.visibleGroupCount !== discoveryTree.totalGroupCount ||
+                          discoveryTree.visibleRepoCount !== discoveryTree.totalRepoCount ? (
+                            <>
+                              Showing{" "}
+                              <strong className="font-semibold text-[#191c21]">
+                                {formatNumber(discoveryTree.visibleGroupCount)}
+                              </strong>{" "}
+                              of {formatNumber(discoveryTree.totalGroupCount)}{" "}
+                              {discoveryTree.totalGroupCount === 1 ? "group" : "groups"} ·{" "}
+                              <strong className="font-semibold text-[#191c21]">
+                                {formatNumber(discoveryTree.visibleRepoCount)}
+                              </strong>{" "}
+                              of {formatNumber(discoveryTree.totalRepoCount)}{" "}
+                              {discoveryTree.totalRepoCount === 1 ? "repository" : "repositories"}
+                            </>
+                          ) : (
+                            <>
+                              <strong className="font-semibold text-[#191c21]">
+                                {formatNumber(discoveryTree.totalGroupCount)}
+                              </strong>{" "}
+                              {discoveryTree.totalGroupCount === 1 ? "group" : "groups"} ·{" "}
+                              <strong className="font-semibold text-[#191c21]">
+                                {formatNumber(discoveryTree.totalRepoCount)}
+                              </strong>{" "}
+                              {discoveryTree.totalRepoCount === 1 ? "repository" : "repositories"}
+                            </>
+                          )}
+                        </span>
 
-                  {discoveredQuery.isLoading ? (
-                    <div className="space-y-2">
-                      {Array.from({ length: 4 }, (_, idx) => (
-                        <Skeleton key={idx} className="h-12 w-full rounded-lg" />
-                      ))}
-                    </div>
-                  ) : discoveredQuery.error ? (
-                    <div className="rounded-xl border border-[#f5c2be] bg-[#ffdad6]/70 p-3.5 text-xs text-[#93000a]">
-                      Could not discover repositories from GitLab: {discoveredQuery.error.message}
-                    </div>
-                  ) : filteredDiscovered.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-[#e2e3ef] bg-[#f8f8fd] p-6 text-center text-xs text-[#5e5f6a]">
-                      No matching GitLab repositories found.
-                    </div>
-                  ) : (
-                    <div className="max-h-[320px] divide-y divide-[#eceef7] overflow-y-auto rounded-xl border border-[#e6e7f2]">
-                      {filteredDiscovered.map((repo) => {
-                        const existing = selectedConnectionId
-                          ? trackedByGitLabId.get(
-                              `${selectedConnectionId}:${repo.gitlab_project_id}`,
-                            )
-                          : undefined;
-                        const isTracked = repo.already_tracked || Boolean(existing);
-
-                        return (
-                          <div
-                            key={repo.gitlab_project_id}
-                            className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 text-xs hover:bg-[#f8f8fd]"
+                        {discoveryTree.allVisibleGroupKeys.length > 0 && !forceExpandDiscovery && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={handleToggleExpandAllDiscovery}
+                            className="h-7 px-2 text-xs text-[#4d15c9] hover:bg-[#f2f3ff]"
                           >
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="truncate font-semibold text-[#191c21]">
-                                  {repo.name}
-                                </span>
-                                {repo.archived && (
-                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-[#eceef7] px-1.5 py-0.5 text-[10px] font-semibold text-[#5e5f6a]">
-                                    <Archive className="h-2.5 w-2.5" aria-hidden="true" />
-                                    Archived
-                                  </span>
-                                )}
-                                {repo.marked_for_deletion && (
-                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-[#ffdad6]/80 px-1.5 py-0.5 text-[10px] font-semibold text-[#93000a]">
-                                    <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
-                                    Deletion scheduled
-                                  </span>
-                                )}
-                              </div>
-                              <div className="truncate font-mono text-[11px] text-[#777886]">
-                                {repo.repository_path} · {repo.default_branch}
-                              </div>
-                            </div>
-
-                            {isTracked ? (
-                              <div className="flex items-center gap-2">
-                                <span className="rounded-full bg-[#e6f5ee] px-2.5 py-0.5 text-[11px] font-semibold text-[#0e6746]">
-                                  Tracked
-                                </span>
-                                {existing && (
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    disabled={deleteProject.isPending}
-                                    onClick={() =>
-                                      handleUntrackRepo(existing.id, repo.repository_path)
-                                    }
-                                    className="h-7 px-2 text-xs text-[#93000a] hover:bg-[#ffdad6]/50"
-                                  >
-                                    Remove
-                                  </Button>
-                                )}
-                              </div>
-                            ) : (
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                disabled={trackProject.isPending}
-                                onClick={() => handleTrackRepo(repo)}
-                                className="h-8 gap-1 text-xs"
-                              >
-                                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                                Track
-                              </Button>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                            {allDiscoveryExpanded ? "Collapse all" : "Expand all"}
+                          </Button>
+                        )}
+                      </div>
+                    )}
                 </>
               )}
             </div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Mail, Pencil, Search, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useFilters } from "@/context/FilterContext";
@@ -42,6 +42,7 @@ import { Input } from "@/components/ui/input";
  * @returns Developer detail layout or not-found fallback.
  */
 export function DeveloperDetailPage() {
+  const navigate = useNavigate();
   const { developerId } = useParams<{ developerId: string }>();
   const { isAdmin } = useAuth();
   const { buildParams, setDateRange } = useFilters();
@@ -447,6 +448,7 @@ export function DeveloperDetailPage() {
         <EditDeveloperDialog
           developer={editOpen ? developer : null}
           onClose={() => setEditOpen(false)}
+          onDeleted={() => navigate("/developers", { replace: true })}
         />
       )}
     </div>

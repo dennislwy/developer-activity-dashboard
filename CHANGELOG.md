@@ -4,7 +4,23 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - 2026-12-15
+## [0.9.1] - 2026-12-16
+
+### Added
+
+- Unified **Group & repositories tracking** collapsible tree in the GitLab integration dialog, with a **Hide tracked** filter, bottom group and repository totals, and an inline-confirmed **Remove** action on tracked groups.
+- In-modal **Delete developer** action inside **Edit developer & identities**, with inline confirmation, HTTP `409` force-delete escalation when commits are linked, and automatic redirect to `/developers` when deleted from a developer detail page.
+
+### Changed
+
+- GitLab avatar import (`POST /api/v1/developers/{id}/avatar/gitlab`) now resolves the developer's GitLab `user_id` first (via saved IDs, email search, and committed project members), fetches `GET /api/v4/users/{user_id}`, caches `gitlab_user_id` on mapped identities, and falls back to `/api/v4/avatar?email={email}` only as a last resort.
+- Ignored local `docker-compose.prod.yml` deployment manifests in `.gitignore`.
+
+### Fixed
+
+- Removed `simple=true` from GitLab project discovery API requests so archived and deletion-scheduled repository flags are returned and the **Skip archived & deletion-scheduled repositories** filter works as expected.
+
+## [0.9.0] - 2026-12-15
 
 ### Added
 
@@ -60,7 +76,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Backend and frontend READMEs and docs now match the code.
 - Side-navigation and route transitions reset viewport scroll to the top (`AppShell`).
 - Removed host port exposure (`API_PORT`) from the Docker Compose `api` service; traffic routes through `frontend` Nginx on port `8080`.
-- Aligned backend (`pyproject.toml`, `app/main.py`, `uv.lock`) and frontend (`package.json`) package versions to `1.0.0`.
+- Aligned backend (`pyproject.toml`, `app/main.py`, `uv.lock`) and frontend (`package.json`) package versions to `0.9.0`.
 
 ### Removed
 
