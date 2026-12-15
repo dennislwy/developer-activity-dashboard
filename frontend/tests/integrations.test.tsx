@@ -271,7 +271,7 @@ describe("IntegrationsPage", () => {
     const user = userEvent.setup();
     storeToken("admin-jwt", true);
 
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       const method = init?.method ?? "GET";
 
@@ -319,6 +319,30 @@ describe("IntegrationsPage", () => {
           ],
         });
       }
+      if (url.includes("/projects") && !url.includes("/integrations/") && method === "GET") {
+        return mockJson({
+          items: [
+            {
+              id: "proj-501",
+              connection_id: "conn-1",
+              gitlab_project_id: 501,
+              gitlab_group_id: 21,
+              name: "Central.Core",
+              repository_path: "gsftech/ecacentral/Central.Core",
+              description: null,
+              web_url: "https://gitlab.com/gsftech/ecacentral/Central.Core",
+              default_branch: "main",
+              color: "#0072B2",
+              is_active: true,
+              archived: false,
+              marked_for_deletion: false,
+            },
+          ],
+        });
+      }
+      if (url.endsWith("/projects/proj-501") && method === "DELETE") {
+        return new Response(null, { status: 204 });
+      }
       if (url.includes("/integrations/gitlab/conn-1/sync-metadata") && method === "POST") {
         return mockJson({
           connection_id: "conn-1",
@@ -331,14 +355,76 @@ describe("IntegrationsPage", () => {
         return mockJson({
           items: [
             {
+              gitlab_group_id: 20,
+              parent_gitlab_group_id: null,
+              name: "GSFTech",
+              path: "gsftech",
+              full_path: "gsftech",
+              description: null,
+              web_url: "https://gitlab.com/groups/gsftech",
+              tracked_project_count: 1,
+            },
+            {
               gitlab_group_id: 21,
               parent_gitlab_group_id: 20,
               name: "ecaCentral",
               path: "ecacentral",
-              full_path: "gsftech/cloud/ecacentral",
+              full_path: "gsftech/ecacentral",
               description: null,
-              web_url: "https://gitlab.com/groups/gsftech/cloud/ecacentral",
-              tracked_project_count: 9,
+              web_url: "https://gitlab.com/groups/gsftech/ecacentral",
+              tracked_project_count: 1,
+            },
+            {
+              gitlab_group_id: 22,
+              parent_gitlab_group_id: 21,
+              name: "Research",
+              path: "research",
+              full_path: "gsftech/ecacentral/research",
+              description: null,
+              web_url: "https://gitlab.com/groups/gsftech/ecacentral/research",
+              tracked_project_count: 0,
+            },
+          ],
+        });
+      }
+      if (url.includes("/integrations/gitlab/conn-1/projects") && method === "GET") {
+        return mockJson({
+          items: [
+            {
+              gitlab_project_id: 501,
+              gitlab_group_id: 21,
+              name: "Central.Core",
+              repository_path: "gsftech/ecacentral/Central.Core",
+              description: null,
+              web_url: "https://gitlab.com/gsftech/ecacentral/Central.Core",
+              default_branch: "main",
+              archived: false,
+              marked_for_deletion: false,
+              already_tracked: true,
+            },
+            {
+              gitlab_project_id: 502,
+              gitlab_group_id: 22,
+              name: "Research.Lab",
+              repository_path: "gsftech/ecacentral/research/Research.Lab",
+              description: null,
+              web_url: "https://gitlab.com/gsftech/ecacentral/research/Research.Lab",
+              default_branch: "main",
+              archived: false,
+              marked_for_deletion: false,
+              already_tracked: false,
+            },
+            {
+              gitlab_project_id: 503,
+              gitlab_group_id: 21,
+              name: "Central.Archived",
+              repository_path: "gsftech/ecacentral/Central.Archived",
+              description: null,
+              web_url: "https://gitlab.com/gsftech/ecacentral/Central.Archived",
+              default_branch: "main",
+              archived: true,
+              marked_for_deletion: false,
+              already_tracked: false,
             },
           ],
         });
@@ -347,9 +433,18 @@ describe("IntegrationsPage", () => {
         return mockJson({
           gitlab_group_id: 21,
           tracked_count: 1,
-          already_tracked_count: 9,
+          already_tracked_count: 1,
           skipped_count: 0,
           created_project_ids: ["new-proj-1"],
+        });
+      }
+      if (url.includes("/integrations/gitlab/conn-1/groups/22/track") && method === "POST") {
+        return mockJson({
+          gitlab_group_id: 22,
+          tracked_count: 1,
+          already_tracked_count: 0,
+          skipped_count: 0,
+          created_project_ids: ["new-proj-2"],
         });
       }
       return mockJson({ items: [] });
@@ -370,16 +465,82 @@ describe("IntegrationsPage", () => {
       ).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("button", { name: /Groups & bulk tracking/i }));
+    // Combined single tab replaces the old separate Groups and Repositories tabs.
+    await user.click(screen.getByRole("button", { name: /Group & repositories tracking/i }));
     await waitFor(() => {
       expect(screen.getByText("ecaCentral")).toBeInTheDocument();
     });
 
+    // Counts summary sits below the tree rows (2 groups, 2 of 3 repos with archived skipped).
+    const groupRowLabel = screen.getByText("ecaCentral");
+    const countsSummary = screen.getByText(/Showing/i);
+    expect(
+      groupRowLabel.compareDocumentPosition(countsSummary) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByText("1/2 repos")).toBeInTheDocument();
+    expect(screen.getByText("1 subgroup")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Track remaining \(1\)/i })).toBeInTheDocument();
+
+    // Remove tracked repositories directly from the tracked group (inline 2-step confirmation).
+    await user.click(
+      screen.getByRole("button", { name: /Remove tracked repositories from ecaCentral/i }),
+    );
+    await user.click(screen.getByRole("button", { name: /Confirm remove \(1\)/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Removed 1 tracked repository from gsftech\/ecacentral/i),
+      ).toBeInTheDocument();
+    });
+    expect(
+      fetchSpy.mock.calls.some(([input, init]) => {
+        const reqUrl =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        return reqUrl.endsWith("/projects/proj-501") && (init?.method ?? "GET") === "DELETE";
+      }),
+    ).toBe(true);
+
+    // Expanding ecaCentral reveals the nested Research subgroup and Central.Core tracked repo.
+    await user.click(screen.getByRole("button", { name: "Expand ecaCentral" }));
+    expect(screen.getByText("Research")).toBeInTheDocument();
+    expect(screen.getByText("Central.Core")).toBeInTheDocument();
+    expect(screen.queryByText("Central.Archived")).not.toBeInTheDocument();
+
+    // Hiding tracked hides Central.Core while keeping untracked Research visible.
+    const hideTrackedCheckbox = screen.getByRole("checkbox", {
+      name: /Hide tracked groups & repos/i,
+    });
+    await user.click(hideTrackedCheckbox);
+    expect(screen.queryByText("Central.Core")).not.toBeInTheDocument();
+    expect(screen.getByText("Research")).toBeInTheDocument();
+
+    // Toggling bulk-tracking options updates live scope and POST payload flags.
+    const includeSubgroupsCheckbox = screen.getByRole("checkbox", {
+      name: /Include nested subgroups/i,
+    });
+    const skipInactiveCheckbox = screen.getByRole("checkbox", {
+      name: /Skip archived & deletion-scheduled repositories/i,
+    });
+    await user.click(includeSubgroupsCheckbox);
+    await user.click(skipInactiveCheckbox);
+    expect(screen.getByText("Central.Archived")).toBeInTheDocument();
+
+    // Track the untracked Research subgroup with both checkboxes unchecked.
     await user.click(screen.getByRole("button", { name: /Track group/i }));
     await waitFor(() => {
       expect(
-        screen.getByText(/Tracked 1 new repository from gsftech\/cloud\/ecacentral/i),
+        screen.getByText(/Tracked 1 new repository from gsftech\/ecacentral\/research/i),
       ).toBeInTheDocument();
+    });
+
+    const trackCall = fetchSpy.mock.calls.find(([input, init]) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      return url.includes("/groups/22/track") && (init?.method ?? "GET") === "POST";
+    });
+    expect(trackCall).toBeDefined();
+    expect(JSON.parse(String(trackCall?.[1]?.body))).toEqual({
+      include_subgroups: false,
+      exclude_archived: false,
+      exclude_marked_for_deletion: false,
     });
   });
 });

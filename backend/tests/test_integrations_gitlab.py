@@ -527,3 +527,110 @@ async def test_gitlab_groups_bulk_track_and_moved_project_metadata_sync(
         assert p["gitlab_group_id"] == 30
         assert p["repository_path"] == "gsftech/unified-security-platform/Gsf.Central.Core"
         assert p["default_branch"] == "develop"
+
+
+async def test_gitlab_client_omits_simple_so_archived_and_deletion_fields_are_parsed() -> None:
+    """Verify project discovery and group listing omit simple=true and parse inactive flags."""
+    captured_params: list[tuple[str, dict[str, str]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        params = dict(request.url.params)
+        captured_params.append((request.url.path, params))
+        if request.url.path == "/api/v4/groups/20/projects":
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": 801,
+                        "name": "Active Service",
+                        "path": "active-service",
+                        "path_with_namespace": "gsftech/unified/active-service",
+                        "web_url": "https://gitlab.example.com/gsftech/unified/active-service",
+                        "default_branch": "main",
+                        "archived": False,
+                        "marked_for_deletion_on": None,
+                        "namespace": {"id": 20, "kind": "group", "full_path": "gsftech/unified"},
+                    },
+                    {
+                        "id": 802,
+                        "name": "Archived Service",
+                        "path": "archived-service",
+                        "path_with_namespace": "gsftech/unified/archived-service",
+                        "web_url": "https://gitlab.example.com/gsftech/unified/archived-service",
+                        "default_branch": "main",
+                        "archived": True,
+                        "namespace": {"id": 20, "kind": "group", "full_path": "gsftech/unified"},
+                    },
+                    {
+                        "id": 803,
+                        "name": "Pending Delete",
+                        "path": "pending-delete",
+                        "path_with_namespace": "gsftech/unified/pending-delete",
+                        "web_url": "https://gitlab.example.com/gsftech/unified/pending-delete",
+                        "default_branch": "main",
+                        "archived": False,
+                        "marked_for_deletion_on": "2026-12-22",
+                        "namespace": {"id": 20, "kind": "group", "full_path": "gsftech/unified"},
+                    },
+                ],
+            )
+        if request.url.path == "/api/v4/projects":
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": 804,
+                        "name": "Scheduled Delete",
+                        "path": "scheduled-delete",
+                        "path_with_namespace": "gsftech/unified/scheduled-delete",
+                        "web_url": "https://gitlab.example.com/gsftech/unified/scheduled-delete",
+                        "default_branch": "main",
+                        "archived": False,
+                        "deletion_scheduled_at": "2026-12-25",
+                        "namespace": {"id": 20, "kind": "group", "full_path": "gsftech/unified"},
+                    }
+                ],
+            )
+        if request.url.path == "/api/v4/projects/802":
+            return httpx.Response(
+                200,
+                json={
+                    "id": 802,
+                    "name": "Archived Service",
+                    "path": "archived-service",
+                    "path_with_namespace": "gsftech/unified/archived-service",
+                    "web_url": "https://gitlab.example.com/gsftech/unified/archived-service",
+                    "default_branch": "main",
+                    "archived": True,
+                    "namespace": {"id": 20, "kind": "group", "full_path": "gsftech/unified"},
+                },
+            )
+        return httpx.Response(404, json={"message": "not found"})
+
+    client = GitLabClient(
+        base_url="https://gitlab.example.com",
+        access_token="glpat-test",
+        transport=httpx.MockTransport(handler),
+    )
+
+    group_projects = await client.list_group_projects(20, include_subgroups=False)
+    listed_projects = await client.list_projects()
+    fetched_project = await client.get_project(802)
+
+    assert [p.archived for p in group_projects] == [False, True, False]
+    assert [p.marked_for_deletion for p in group_projects] == [False, False, True]
+    assert len(listed_projects) == 1
+    assert listed_projects[0].marked_for_deletion is True
+    assert fetched_project is not None and fetched_project.archived is True
+
+    group_call = next(
+        params for path, params in captured_params if path == "/api/v4/groups/20/projects"
+    )
+    assert "simple" not in group_call
+    assert group_call["include_subgroups"] == "false"
+
+    list_call = next(params for path, params in captured_params if path == "/api/v4/projects")
+    assert "simple" not in list_call
+
+    get_call = next(params for path, params in captured_params if path == "/api/v4/projects/802")
+    assert "simple" not in get_call

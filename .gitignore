@@ -1,2 +1,5 @@
 # Root docker-compose environment (copy of .env.example with secrets)
 .env
+
+# Private ProGet production compose override
+docker-compose.prod.yml

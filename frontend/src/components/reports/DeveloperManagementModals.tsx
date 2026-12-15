@@ -400,16 +400,19 @@ export interface EditDeveloperDialogProps {
   developer: Developer | null;
   /** Callback invoked to close the dialog. */
   onClose: () => void;
+  /** Optional callback invoked after the developer is deleted. */
+  onDeleted?: () => void;
 }
 
 /**
  * Admin modal to update developer metadata and manage mapped Git author email aliases.
  *
  * @param props - Target developer record and close handler.
- * @returns Modal wired to `PATCH /developers/{id}` and identity `POST`/`DELETE` endpoints.
+ * @returns Modal wired to `PATCH /developers/{id}`, `DELETE /developers/{id}`, and identity endpoints.
  */
-export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogProps) {
+export function EditDeveloperDialog({ developer, onClose, onDeleted }: EditDeveloperDialogProps) {
   const updateMutation = useUpdateDeveloper();
+  const deleteMutation = useDeleteDeveloper();
   const uploadAvatarMutation = useUploadDeveloperAvatar();
   const removeAvatarMutation = useRemoveDeveloperAvatar();
   const importGitLabAvatarMutation = useImportDeveloperGitLabAvatar();
@@ -430,6 +433,10 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
   const [identityError, setIdentityError] = useState<string | null>(null);
   const [removingIdentityId, setRemovingIdentityId] = useState<string | null>(null);
 
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleteConflictMessage, setDeleteConflictMessage] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   useEffect(() => {
     if (developer) {
       setDisplayName(developer.display_name);
@@ -442,6 +449,9 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
       setNewEmail("");
       setNewGitlabUserId("");
       setIdentityError(null);
+      setConfirmingDelete(false);
+      setDeleteConflictMessage(null);
+      setDeleteError(null);
     }
   }, [developer?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -606,8 +616,29 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
     }
   }
 
+  async function handleConfirmDelete(force: boolean) {
+    if (!developer) {
+      return;
+    }
+    setDeleteError(null);
+    try {
+      await deleteMutation.mutateAsync({ id: developer.id, force });
+      onDeleted?.();
+      onClose();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && !force) {
+        setDeleteConflictMessage(err.message);
+      } else {
+        setDeleteError(err instanceof ApiError ? err.message : "Could not delete developer.");
+      }
+    }
+  }
+
   return (
-    <Dialog open={Boolean(developer)} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
+    <Dialog
+      open={Boolean(developer)}
+      onOpenChange={(nextOpen) => !nextOpen && !deleteMutation.isPending && onClose()}
+    >
       <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit developer &amp; identities</DialogTitle>
@@ -917,14 +948,125 @@ export function EditDeveloperDialog({ developer, onClose }: EditDeveloperDialogP
               </form>
             </div>
 
-            <DialogFooter>
-              <Button type="button" variant="secondary" onClick={onClose}>
+            {confirmingDelete && (
+              <div
+                role="alert"
+                className="space-y-2.5 rounded-xl border border-[#f5c2be] bg-[#fff7f6] p-3.5 text-xs text-[#93000a]"
+              >
+                <div className="flex items-start gap-2.5">
+                  {deleteConflictMessage ? (
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Trash2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <div className="space-y-1">
+                    {deleteConflictMessage ? (
+                      <>
+                        <p className="font-semibold">
+                          Commits are still attributed to this developer.
+                        </p>
+                        <p>{deleteConflictMessage}</p>
+                        <p>
+                          Force deleting will keep all commits in the database but mark them as
+                          unmapped so they can be reassigned later.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="font-semibold">
+                          Delete {developer.display_name}?
+                        </p>
+                        <p>
+                          This removes the developer profile and all mapped Git email aliases.
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {deleteError && (
+                  <div className="rounded-lg border border-[#f5c2be] bg-[#ffdad6]/70 px-3 py-2 text-xs text-[#93000a]">
+                    {deleteError}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap justify-end gap-2 pt-0.5">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={deleteMutation.isPending}
+                    onClick={() => {
+                      setConfirmingDelete(false);
+                      setDeleteConflictMessage(null);
+                      setDeleteError(null);
+                    }}
+                    className="h-8 text-xs"
+                  >
+                    Keep developer
+                  </Button>
+                  {deleteConflictMessage ? (
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      disabled={deleteMutation.isPending}
+                      onClick={() => void handleConfirmDelete(true)}
+                      className="h-8 gap-1.5 text-xs"
+                    >
+                      {deleteMutation.isPending && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      )}
+                      Unlink commits &amp; force delete
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      disabled={deleteMutation.isPending}
+                      onClick={() => void handleConfirmDelete(false)}
+                      className="h-8 gap-1.5 text-xs"
+                    >
+                      {deleteMutation.isPending && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      )}
+                      Confirm delete
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <DialogFooter className="sm:items-center">
+              {!confirmingDelete && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={deleteMutation.isPending || updateMutation.isPending}
+                  onClick={() => {
+                    setConfirmingDelete(true);
+                    setDeleteConflictMessage(null);
+                    setDeleteError(null);
+                  }}
+                  className="gap-1.5 text-[#93000a] hover:bg-[#ffdad6]/50 hover:text-[#93000a] sm:mr-auto"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Delete developer
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={deleteMutation.isPending}
+                onClick={onClose}
+              >
                 Cancel
               </Button>
               <Button
                 type="submit"
                 form="edit-developer-profile-form"
-                disabled={updateMutation.isPending}
+                disabled={updateMutation.isPending || deleteMutation.isPending}
                 className="gap-1.5"
               >
                 {updateMutation.isPending && (

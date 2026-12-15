@@ -1085,4 +1085,141 @@ describe("DevelopersPage comparison sorting", () => {
     expect(within(comparisonTable).getByText("Active Dev")).toBeInTheDocument();
     expect(within(comparisonTable).queryByText("Quiet Dev")).not.toBeInTheDocument();
   });
+
+  it("allows admins to delete a developer from Edit developer & identities with 409 force-delete escalation", async () => {
+    const user = userEvent.setup();
+    storeToken("admin-jwt", true);
+
+    let developers = [
+      {
+        id: "dev-1",
+        display_name: "Zara Lim",
+        initials: "ZL",
+        role: "Senior Engineer",
+        color: "#4d15c9",
+        avatar_color: null,
+        avatar_url: null,
+        is_active: true,
+        identities: [
+          {
+            id: "id-1",
+            developer_id: "dev-1",
+            email_normalized: "zara@acme.com",
+            gitlab_user_id: null,
+            created_at: "2026-11-01T00:00:00Z",
+          },
+        ],
+      },
+    ];
+    const deleteCalls: string[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const rawUrl =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const parsed = new URL(rawUrl, "http://127.0.0.1:5173");
+      const method = (init?.method ?? "GET").toUpperCase();
+
+      if (parsed.pathname.endsWith("/me")) {
+        return mockJson({
+          id: "admin-1",
+          email: "admin@acme.com",
+          username: "acmeadmin",
+          display_name: "Admin User",
+          role: "admin",
+          is_active: true,
+        });
+      }
+      if (parsed.pathname.endsWith("/developers/dev-1") && method === "DELETE") {
+        const force = parsed.searchParams.get("force") === "true";
+        deleteCalls.push(force ? "force" : "normal");
+        if (!force) {
+          return mockJson(
+            {
+              error: {
+                code: "developer_has_commits",
+                message: "Developer has 12 linked commit(s); pass force=true to unlink commits and delete",
+              },
+            },
+            409,
+          );
+        }
+        developers = [];
+        return new Response(null, { status: 204 });
+      }
+      if (parsed.pathname.endsWith("/developers") && method === "GET") {
+        return mockJson({ items: developers });
+      }
+      if (parsed.pathname.endsWith("/analytics/summary")) {
+        return mockJson({
+          from: "2026-11-26",
+          to: "2026-12-02",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: 0,
+            removed: 0,
+            total_lines: 0,
+            commits: 0,
+            active_projects: 0,
+            active_developers: developers.length,
+          },
+          developers: [],
+          projects: [],
+          data_as_of: null,
+        });
+      }
+      if (parsed.pathname.endsWith("/analytics/daily")) {
+        return mockJson({ stack_by: "project", timezone: "Asia/Kuala_Lumpur", days: [] });
+      }
+      if (parsed.pathname.endsWith("/analytics/time-distribution")) {
+        return mockJson({
+          stack_by: "project",
+          timezone: "Asia/Kuala_Lumpur",
+          weekdays: [],
+          hours: [],
+        });
+      }
+      if (parsed.pathname.endsWith("/commits")) {
+        return mockJson({ items: [], page: 1, page_size: 12, total: 0 });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/developers/dev-1");
+
+    await user.click(await screen.findByRole("button", { name: /Edit developer/i }));
+    const dialog = await screen.findByRole("dialog");
+
+    // Clicking Delete developer reveals inline confirmation without calling DELETE immediately.
+    await user.click(within(dialog).getByRole("button", { name: /Delete developer/i }));
+    expect(within(dialog).getByText("Delete Zara Lim?")).toBeInTheDocument();
+    expect(deleteCalls).toHaveLength(0);
+
+    // Backing out hides the confirmation panel safely.
+    await user.click(within(dialog).getByRole("button", { name: /Keep developer/i }));
+    expect(within(dialog).queryByText("Delete Zara Lim?")).not.toBeInTheDocument();
+
+    // Confirming triggers normal DELETE, receives 409, and offers force-delete escalation.
+    await user.click(within(dialog).getByRole("button", { name: /Delete developer/i }));
+    await user.click(within(dialog).getByRole("button", { name: /Confirm delete/i }));
+
+    await waitFor(() => {
+      expect(deleteCalls).toEqual(["normal"]);
+    });
+    expect(
+      await within(dialog).findByText(/Commits are still attributed to this developer/i),
+    ).toBeInTheDocument();
+
+    // Force-deleting calls DELETE?force=true, closes the dialog, and navigates to /developers.
+    await user.click(
+      within(dialog).getByRole("button", { name: /Unlink commits & force delete/i }),
+    );
+
+    await waitFor(() => {
+      expect(deleteCalls).toEqual(["normal", "force"]);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /^Developers$/i })).toBeInTheDocument();
+    });
+  });
 });
