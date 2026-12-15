@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - 2026-12-15
+## [0.9.0] - 2026-12-15
 
 ### Added
 
@@ -60,7 +60,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Backend and frontend READMEs and docs now match the code.
 - Side-navigation and route transitions reset viewport scroll to the top (`AppShell`).
 - Removed host port exposure (`API_PORT`) from the Docker Compose `api` service; traffic routes through `frontend` Nginx on port `8080`.
-- Aligned backend (`pyproject.toml`, `app/main.py`, `uv.lock`) and frontend (`package.json`) package versions to `1.0.0`.
+- Aligned backend (`pyproject.toml`, `app/main.py`, `uv.lock`) and frontend (`package.json`) package versions to `0.9.0`.
 
 ### Removed
 
