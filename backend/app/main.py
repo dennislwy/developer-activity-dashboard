@@ -1,7 +1,9 @@
 """FastAPI application factory, lifespan management, CORS, and error handlers."""
 
+import tomllib
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,6 +19,22 @@ from app.core.security import resolve_jwt_secret_key
 from app.db import models as _models  # noqa: F401
 from app.db.session import create_engine_from_url, create_session_factory
 from app.domains.integrations.service import GitLabClientFactory
+
+
+def _resolve_app_version() -> str:
+    """Read the backend package version from pyproject.toml with a safe fallback."""
+    pyproject_path = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    try:
+        with pyproject_path.open("rb") as fp:
+            data = tomllib.load(fp)
+        project = data.get("project")
+        if isinstance(project, dict):
+            version = project.get("version")
+            if isinstance(version, str) and version:
+                return version
+    except OSError:
+        pass
+    return "1.0.0"
 
 
 def create_app(
@@ -53,7 +71,7 @@ def create_app(
 
     application = FastAPI(
         title=resolved_settings.app_name,
-        version="0.1.0",
+        version=_resolve_app_version(),
         lifespan=lifespan,
         openapi_url="/openapi.json" if resolved_settings.enable_api_docs else None,
         docs_url="/docs" if resolved_settings.enable_api_docs else None,

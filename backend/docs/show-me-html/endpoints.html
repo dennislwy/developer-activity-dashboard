@@ -369,7 +369,7 @@ details.src pre code { background: none; padding: 0; font-size: inherit; }
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li><code>backend/docs/endpoints.md</code> (Last Updated: <code>2026-12-12 15:35:35</code>).</li>
+      <li><code>backend/docs/endpoints.md</code> (Last Updated: <code>2026-12-15 14:01:00</code>).</li>
       <li>Route and domain files in <code>backend/app/api/v1/*.py</code>, <code>backend/app/domains/analytics/filters.py</code>, <code>backend/app/core/auth.py</code>, and <code>backend/app/core/exceptions.py</code>.</li>
       <li>Background worker polling loops and GitLab sync job internals are not covered here because they run outside HTTP handlers.</li>
       <li>Verified by reading the Markdown reference and Python route, filter, and exception modules; not executed against a live server.</li>
@@ -380,7 +380,7 @@ details.src pre code { background: none; padding: 0; font-size: inherit; }
 <section id="key-points">
   <h2>1. Key points</h2>
   <ul>
-    <li>The API server mounts all application routes under <code>/api/v1</code> and serves OpenAPI docs at <code>/scalar</code>, <code>/docs</code>, and <code>/openapi.json</code>.</li>
+    <li>The API server mounts all application routes under <code>/api/v1</code> and serves OpenAPI docs at <code>/scalar</code>, <code>/docs</code>, and <code>/openapi.json</code> (plus Nginx-proxied <code>/api/scalar</code>, <code>/api/docs</code>, and <code>/api/openapi.json</code>) when <code>ENABLE_API_DOCS</code> is enabled.</li>
     <li>All endpoints except <code>GET /api/v1/healthz</code>, <code>POST /api/v1/auth/login</code>, <code>GET /api/v1/developers/{developer_id}/avatar</code>, and docs routes require a valid <code>JWT</code>.</li>
     <li>Reporting endpoints read stored commits in the <code>Database</code> and never call <code>GitLab</code> on page load.</li>
     <li>An empty <code>developer_ids=</code> or <code>project_ids=</code> value returns zero matches, while omitting the parameter includes all active records.</li>
@@ -625,7 +625,7 @@ sequenceDiagram
 
 <section id="endpoints">
   <h2>7. Endpoints by area</h2>
-  <p>The API server exposes 48 endpoints under <code>/api/v1</code> plus 3 interactive OpenAPI documentation routes.</p>
+  <p>The API server exposes 48 endpoints under <code>/api/v1</code> plus 6 direct and proxied OpenAPI documentation routes controlled by <code>ENABLE_API_DOCS</code>.</p>
   <div class="card no-print">
     <div class="grid2" style="align-items:end">
       <div class="field">
@@ -651,9 +651,12 @@ sequenceDiagram
       <table>
         <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Behavior</th></tr></thead>
         <tbody>
-          <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/scalar</code></td><td><span class="pill">Public</span></td><td>Serve Scalar interactive OpenAPI UI when <code>ENABLE_SCALAR_DOCS</code> is enabled (enabled by default).</td></tr>
-          <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/docs</code></td><td><span class="pill">Public</span></td><td>Serve Swagger interactive OpenAPI documentation UI.</td></tr>
-          <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/openapi.json</code></td><td><span class="pill">Public</span></td><td>Return the generated OpenAPI 3 schema JSON for the API server.</td></tr>
+          <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/scalar</code></td><td><span class="pill">Public</span></td><td>Serve Scalar interactive OpenAPI UI when <code>ENABLE_API_DOCS</code> is enabled (enabled by default).</td></tr>
+          <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/api/scalar</code></td><td><span class="pill">Public</span></td><td>Serve proxied Scalar interactive OpenAPI UI when <code>ENABLE_API_DOCS</code> is enabled.</td></tr>
+          <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/docs</code></td><td><span class="pill">Public</span></td><td>Serve Swagger interactive OpenAPI UI when <code>ENABLE_API_DOCS</code> is enabled (enabled by default).</td></tr>
+          <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/api/docs</code></td><td><span class="pill">Public</span></td><td>Serve proxied Swagger interactive OpenAPI UI when <code>ENABLE_API_DOCS</code> is enabled.</td></tr>
+          <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/openapi.json</code></td><td><span class="pill">Public</span></td><td>Return the generated OpenAPI 3 schema JSON (version read from <code>pyproject.toml</code>) when <code>ENABLE_API_DOCS</code> is enabled.</td></tr>
+          <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/api/openapi.json</code></td><td><span class="pill">Public</span></td><td>Return the proxied OpenAPI 3 schema JSON when <code>ENABLE_API_DOCS</code> is enabled.</td></tr>
           <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/api/v1/healthz</code></td><td><span class="pill">Public</span></td><td>Verify service liveness, <code>Database</code> connectivity, and active <code>REPORTING_TIMEZONE</code>.</td></tr>
         </tbody>
       </table>
@@ -852,8 +855,8 @@ sequenceDiagram
     <table>
       <thead><tr><th>Content</th><th>Source</th></tr></thead>
       <tbody>
-        <tr><td>Primary Markdown API reference (Last Updated 2026-12-12 15:35:35)</td><td><code>backend/docs/endpoints.md</code></td></tr>
-        <tr><td>FastAPI app factory and Scalar OpenAPI route setup</td><td><code>backend/app/main.py</code></td></tr>
+        <tr><td>Primary Markdown API reference (Last Updated 2026-12-15 14:01:00)</td><td><code>backend/docs/endpoints.md</code></td></tr>
+        <tr><td>FastAPI app factory, version resolver, and <code>ENABLE_API_DOCS</code> route setup</td><td><code>backend/app/main.py</code></td></tr>
         <tr><td>API v1 router prefixes and shared dependencies</td><td><code>backend/app/api/router.py</code>, <code>backend/app/api/deps.py</code></td></tr>
         <tr><td>Endpoint route handlers</td><td><code>backend/app/api/v1/{health,auth,users,integrations,developers,projects,analytics,commits,sync,settings}.py</code></td></tr>
         <tr><td>JWT extraction and admin role check</td><td><code>backend/app/core/auth.py</code></td></tr>

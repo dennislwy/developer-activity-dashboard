@@ -398,7 +398,7 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li><code>backend/docs/how-backend-works.md</code> (Last Updated: <code>2026-12-12 15:35:35</code>) and source files in <code>backend/app/main.py</code>, <code>backend/app/core/*</code>, <code>backend/app/api/*</code>, <code>backend/app/db/*</code>, <code>backend/app/domains/*</code>, and <code>backend/alembic/*</code>.</li>
+      <li><code>backend/docs/how-backend-works.md</code> (Last Updated: <code>2026-12-15 14:01:00</code>) and source files in <code>backend/app/main.py</code>, <code>backend/app/core/*</code>, <code>backend/app/api/*</code>, <code>backend/app/db/*</code>, <code>backend/app/domains/*</code>, and <code>backend/alembic/*</code>.</li>
       <li>This page does not list every REST route parameter (see <code>endpoints.md</code>) or sync worker polling details (see <code>how-sync-worker-works.md</code>).</li>
       <li>All constants, endpoints, error codes, and database tables on this page were verified by reading the current backend source files; automated test suites were not run during this documentation pass.</li>
     </ul>
@@ -467,7 +467,7 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
     <table>
       <thead><tr><th>Location</th><th>Responsibility</th></tr></thead>
       <tbody>
-        <tr><td><code>app/main.py</code></td><td>Runs <code>create_app</code>, checks production <code>JWT_SECRET_KEY</code>, manages async engine lifespan, sets CORS, registers error handlers, and mounts <code>/api/v1</code> and <code>/scalar</code>.</td></tr>
+        <tr><td><code>app/main.py</code></td><td>Runs <code>create_app</code> (reading version from <code>pyproject.toml</code>), checks production <code>JWT_SECRET_KEY</code>, manages async engine lifespan, sets CORS, registers error handlers, and mounts <code>/api/v1</code> plus Swagger/Scalar/OpenAPI docs (<code>/docs</code>, <code>/scalar</code>, <code>/openapi.json</code> and proxied <code>/api/*</code> paths) gated by <code>ENABLE_API_DOCS</code>.</td></tr>
         <tr><td><code>app/worker_main.py</code></td><td>Runs the standalone Sync worker polling loop and handles graceful shutdown signals.</td></tr>
         <tr><td><code>app/api/</code></td><td>Holds versioned FastAPI routers (<code>app/api/v1/*.py</code>), router aggregation (<code>router.py</code>), and shared dependencies (<code>deps.py</code>).</td></tr>
         <tr><td><code>app/core/</code></td><td>Holds typed settings (<code>config.py</code>), Argon2id/JWT/Fernet cipher helpers (<code>security.py</code>), auth guards (<code>auth.py</code>), structured exceptions (<code>exceptions.py</code>), and secret-redacting logging (<code>logging.py</code>).</td></tr>
@@ -902,8 +902,8 @@ sequenceDiagram
     <table>
       <thead><tr><th>File</th><th>What it defines</th></tr></thead>
       <tbody>
-        <tr><td><code>backend/docs/how-backend-works.md</code></td><td>Primary backend architecture overview (Last Updated: <code>2026-12-12 15:35:35</code>).</td></tr>
-        <tr><td><code>backend/app/main.py</code></td><td>FastAPI app factory (<code>create_app</code>), lifespan, CORS, Scalar docs, and production JWT guard call.</td></tr>
+        <tr><td><code>backend/docs/how-backend-works.md</code></td><td>Primary backend architecture overview (Last Updated: <code>2026-12-15 14:01:00</code>).</td></tr>
+        <tr><td><code>backend/app/main.py</code></td><td>FastAPI app factory (<code>create_app</code>), version resolver, lifespan, CORS, <code>ENABLE_API_DOCS</code> Swagger/Scalar docs, and production JWT guard call.</td></tr>
         <tr><td><code>backend/app/core/config.py</code></td><td>Typed <code>Settings</code>, <code>DEFAULT_JWT_SECRET_KEY</code>, <code>MIN_PRODUCTION_JWT_SECRET_LENGTH</code>, and <code>MAX_REPORT_DAYS</code>.</td></tr>
         <tr><td><code>backend/app/core/security.py</code></td><td>Argon2id hashing, HS256 JWT helpers, production key validation, and <code>CredentialCipher</code>.</td></tr>
         <tr><td><code>backend/app/core/auth.py</code> &amp; <code>exceptions.py</code> &amp; <code>logging.py</code></td><td>Bearer/cookie extraction, <code>ensure_admin</code>, JSON error envelope, and <code>redact_secrets()</code>.</td></tr>

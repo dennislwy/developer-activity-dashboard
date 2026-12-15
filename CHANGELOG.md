@@ -6,7 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15
+
 ### Added
+
+- Hover-expand overlay on the collapsed desktop sidebar, unclipped `z-30` toggle button, and smooth width/opacity/grid-row transitions (`AppShell`).
+- **Sync & Activity** notification menu displays 5 recent commits initially with a compact **View more** button loading 5 more commits at a time up to 20.
+- Proxied API documentation endpoints `/api/docs` (Swagger UI), `/api/scalar` (Scalar UI), and `/api/openapi.json` behind Nginx in Docker Compose, controlled together by `ENABLE_API_DOCS` (`enable_api_docs`).
 
 - Developer management for admins: create, edit, deactivate/reactivate and delete developers, with colour and Git author email identities.
 - Unmapped authors panel on the Developers page, with quick actions to create a developer or map an email to an existing one.
@@ -53,6 +59,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Unmapped authors panel is collapsed by default, and developer cards with zero commits are hidden.
 - The Integrations page shows the official GitLab logo.
 - Backend and frontend READMEs and docs now match the code.
+- Side-navigation and route transitions reset viewport scroll to the top (`AppShell`).
+- Removed host port exposure (`API_PORT`) from the Docker Compose `api` service; traffic routes through `frontend` Nginx on port `8080`.
+- Aligned backend (`pyproject.toml`, `app/main.py`, `uv.lock`) and frontend (`package.json`) package versions to `1.0.0`.
 
 ### Removed
 
