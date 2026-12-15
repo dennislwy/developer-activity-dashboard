@@ -280,6 +280,7 @@ describe("DevelopersPage comparison sorting", () => {
     renderAt("/developers/dev-1");
 
     await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Activity matrix" })).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Code activity (Daily)" })).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Project distribution" })).toBeInTheDocument();
       expect(
@@ -290,6 +291,18 @@ describe("DevelopersPage comparison sorting", () => {
       expect(screen.getByRole("heading", { name: "Recent commits" })).toBeInTheDocument();
       expect(screen.getByText("Asia/Kuala_Lumpur")).toBeInTheDocument();
     });
+
+    // Activity matrix sits directly after the FilterBar and before the KPI cards.
+    const filterDateButton = screen.getByRole("button", { name: "Select date range" });
+    const activityMatrixHeading = screen.getByRole("heading", { name: "Activity matrix" });
+    const kpiLabel = screen.getByText(/Total lines changed/i);
+    expect(
+      filterDateButton.compareDocumentPosition(activityMatrixHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      activityMatrixHeading.compareDocumentPosition(kpiLabel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     // Project distribution places the count badge top-right with a full-width search bar below, paged at 4 repos.
     const repoCountBadge = screen.getByText("6 repos");
@@ -333,6 +346,31 @@ describe("DevelopersPage comparison sorting", () => {
       expect(screen.getByRole("heading", { name: "Code activity (Weekly)" })).toBeInTheDocument();
     });
 
+    // Clicking a day cell inside the activity matrix filters the page date range to that single day.
+    const matrixSection = screen.getByRole("region", { name: "Activity matrix" });
+    const dayCell = matrixSection.querySelector<HTMLButtonElement>("button[data-date]");
+    expect(dayCell).not.toBeNull();
+    const clickedDate = dayCell!.getAttribute("data-date")!;
+    await user.click(dayCell!);
+    await waitFor(() => {
+      expect(
+        requestedUrls.some(
+          (u) =>
+            u.includes("/analytics/summary") &&
+            u.includes(`from=${clickedDate}`) &&
+            u.includes(`to=${clickedDate}`),
+        ),
+      ).toBe(true);
+    });
+    expect(
+      requestedUrls.some(
+        (u) =>
+          u.includes("/analytics/daily") &&
+          u.includes("stack_by=developer") &&
+          u.includes("developer_ids=dev-1"),
+      ),
+    ).toBe(true);
+
     expect(
       requestedUrls.some(
         (u) =>
@@ -341,7 +379,7 @@ describe("DevelopersPage comparison sorting", () => {
           u.includes("developer_ids=dev-1"),
       ),
     ).toBe(true);
-  });
+  }, 30000);
 
   it("allows admins to triage unmapped authors and create a new developer", async () => {
     const user = userEvent.setup();

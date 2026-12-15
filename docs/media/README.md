@@ -18,7 +18,7 @@ All static screenshots are captured at **`1920 × 1440`** (4:3 high-resolution d
 | `project-group-detail.png` | `1920 × 1440` | Light | Individual product group page (`Cloud Platform`): **Extends exclusion rules** badge, **File exclusion rules** action, KPIs, **Lines changed**, and **Developer contribution** |
 | `project-detail.png` | `1920 × 1440` | Light | Individual project page (`Core API`): KPIs, **Code activity (Daily)**, **Developer contribution**, and **Code activity (Weekly)** |
 | `developers-overview.png` | `1920 × 1440` | Light | Developers page: **Developer summary cards** (3 photo avatars + 3 initials avatars) and stacked **Developer contributions** |
-| `developer-detail.png` | `1920 × 1440` | Light | Individual developer page (`Dennis Lee`): photo avatar header, KPIs, **Code activity (Daily)**, searchable 4-per-page **Project distribution**, and **Code activity (Weekly)** |
+| `developer-detail.png` | `1920 × 1440` | Light | Individual developer page (`Dennis Lee`): photo avatar header, 12-month **Activity matrix** (**Commits / Lines** toggle, click-to-filter days), KPIs, **Code activity (Daily)**, and searchable 4-per-page **Project distribution** |
 | `commits-modal.png` | `1920 × 1440` | Light | **Commit activity** explorer with the **Commit detail** modal open (raw vs. counted lines, excluded generated file badge, SHA copy, branch tag, clickable links) |
 | `sync-file-exclusions.png` | `1920 × 1440` | Light | **Sync** page with **File exclusion rules** expanded (41 default glob patterns, GitLab generated-file toggle, indexed commit coverage, and synced repository table) |
 | `avatars/*.png` | `192 × 192` | — | Fictional studio portraits (`dennis-lee.png`, `maya-lin.png`, `sofia-reyes.png`, each `< 50 KB`) loaded into the demo DB |
@@ -73,7 +73,7 @@ backend\.venv\Scripts\python.exe docs\media\generate_assets.py --port 19000 --sk
      - Photo avatars (`docs/media/avatars/*.png`): `Dennis Lee`, `Maya Lin`, `Sofia Reyes`.
      - Initials avatars: `Liam Patel` (`LP`), `Noah Kim` (`NK`), `Hannah Osei` (`HO`).
    - **GitLab hierarchy**: 1 root group (`acme`) + 3 product groups (`Cloud Platform` with group-level `extend` exclusion rules, `Vision & AI`, `Developer Tools`) containing 10 repositories with succeeded sync runs.
-   - **Commit history**: 90 days of indexed commits with per-file stats (including excluded generated files such as `openapi.json`) spread across weekdays, working hours (`Asia/Kuala_Lumpur`), and branches (`main`, `develop`, `feat/reporting-v2`, `fix/sync-stability`).
+   - **Commit history**: 365 days of indexed commits with per-file stats (including excluded generated files such as `openapi.json`) spread across weekdays, working hours (`Asia/Kuala_Lumpur`), and branches (`main`, `develop`, `feat/reporting-v2`, `fix/sync-stability`) so the 12-month **Activity matrix** fills across all 52 weeks.
 3. **Self-contained server**: Mounts `frontend/dist` onto `create_app(settings)` and runs Uvicorn in a background thread on `127.0.0.1:<port>`.
 4. **Headless capture**: Authenticates via `POST /api/v1/auth/login`, injects `dad_access_token` into `localStorage` via `agent-browser --session docs-media-generator eval -b <base64>` (base64 encoding avoids Windows `cmd.exe` quoting issues), selects `Last 30 days`, blurs button focus rings, and saves all 10 PNGs into `docs/media/`.
 5. **GIF assembly**: Runs two-pass `ffmpeg` (`xfade` + `palettegen` + `paletteuse` with `dither=sierra2_4a`) over `SHOWCASE_SEQUENCE` to write `docs/media/dashboard-showcase.gif`.

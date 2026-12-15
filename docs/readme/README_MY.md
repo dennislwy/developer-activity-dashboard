@@ -18,7 +18,7 @@
 
 <br />
 
-<img src="../media/dashboard-showcase.gif" alt="Pratonton animasi Developer Activity Dashboard yang memaparkan mod cerah dan gelap, pecahan repositori, trend aktiviti harian dan mingguan, kumpulan GitLab, profil pembangun, pengecualian fail komit, dan peraturan pengecualian global" width="100%" />
+<img src="../media/dashboard-showcase.gif" alt="Pratonton animasi Developer Activity Dashboard yang memaparkan mod cerah dan gelap, pecahan repositori, trend aktiviti harian dan mingguan, kumpulan GitLab, profil pembangun dengan matriks aktiviti 12 bulan, pengecualian fail komit, dan peraturan pengecualian global" width="100%" />
 
 </div>
 
@@ -45,8 +45,8 @@ Developer Activity Dashboard menyedut sejarah komit dan statistik perubahan bari
 
 |                                                          Ringkasan Pembangun                                                          |                                                                     Profil Pembangun Individu                                                                      |
 | :-----------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------: |
-| ![Halaman ringkasan pembangun dengan kad avatar foto dan inisial serta carta bertindih Developer contributions](../media/developers-overview.png) | ![Profil pembangun individu dengan carta aktiviti Harian dan Mingguan serta kad Project distribution yang boleh dicari dan berhalaman](../media/developer-detail.png) |
-|                   *Bandingkan hasil kerja kejuruteraan menggunakan avatar foto tersuai dan paparan inisial automatik.*                   |           *Semak hasil kerja setiap jurutera, **Code activity (Weekly)**, **Project distribution** yang boleh dicari, dan corak waktu bekerja.*            |
+| ![Halaman ringkasan pembangun dengan kad avatar foto dan inisial serta carta bertindih Developer contributions](../media/developers-overview.png) | ![Profil pembangun individu dengan Activity matrix 12 bulan, carta aktiviti Harian, dan Project distribution yang boleh dicari dan berhalaman](../media/developer-detail.png) |
+|                   *Bandingkan hasil kerja kejuruteraan menggunakan avatar foto tersuai dan paparan inisial automatik.*                   |           *Teliti **Activity matrix** 12 bulan (togol **Commits / Lines**, klik mana-mana hari untuk menapis), **Project distribution**, dan trend.*           |
 
 |                                                  Peneroka Komit & Pecahan Fail Dikecualikan                                                   |                                                        Kesihatan Penyegerakan & Peraturan Pengecualian Fail                                                        |
 | :-------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------: |
@@ -58,7 +58,7 @@ Developer Activity Dashboard menyedut sejarah komit dan statistik perubahan bari
 ### Analitik & Wawasan
 - **KPI eksekutif & trend bertindih** — Pantau jumlah baris berubah, ditambah, dipadam, dan komit merentasi paparan Dashboard, Kumpulan, Projek, dan Pembangun.
 - **Paparan fleksibel & carta interaktif** — Tukar antara paparan **By developer** dan **By repository**, klik item legenda untuk togol paparan siri secara langsung, paparkan **Code activity (Weekly)** pada julat 14+ hari, serta gabungkan **Daily → Monthly** secara automatik melebihi 2 bulan.
-- **Keterlihatan corak kerja** — Kenal pasti corak pengekodan melalui carta **Weekday** dan **Hour** tempatan yang dilaraskan mengikut zon waktu pelayar setiap pengguna.
+- **Keterlihatan corak kerja** — Kenal pasti corak pengekodan dengan **Activity matrix** pembangun 12 bulan (togol **Commits / Lines** dan klik hari untuk menapis), serta carta **Weekday** dan **Hour** tempatan yang dilaraskan mengikut zon waktu pelayar setiap pengguna.
 - **Penapisan global pantas** — Tapis setiap halaman menggunakan 11 pratetap kalendar serta penapis berbilang pilihan Pembangun dan Projek yang kekal.
 
 ### Penyegerakan & Organisasi GitLab

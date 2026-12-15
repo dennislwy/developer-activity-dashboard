@@ -18,7 +18,7 @@
 
 <br />
 
-<img src="docs/media/dashboard-showcase.gif" alt="Animated walkthrough of Developer Activity Dashboard showcasing light and dark modes, repository breakdown, daily and weekly activity trends, GitLab groups, developer profiles, commit file exclusions, and global exclusion rules" width="100%" />
+<img src="docs/media/dashboard-showcase.gif" alt="Animated walkthrough of Developer Activity Dashboard showcasing light and dark modes, repository breakdown, daily and weekly activity trends, GitLab groups, developer profiles with 12-month activity matrix, commit file exclusions, and global exclusion rules" width="100%" />
 
 </div>
 
@@ -33,32 +33,32 @@ Developer Activity Dashboard ingests commit history and line-change statistics f
 | ![Dashboard overview showing KPI cards, Lines changed stacked bar chart, and Developer contribution with photo and initials avatars](docs/media/dashboard-overview.png) | ![Dashboard in dark mode showing the vertical-flow 3-column Repository breakdown with active developer avatar stacks and Lines changed chart](docs/media/dashboard-dark.png) |
 |                                           *Track code volume, additions/deletions, and ranked developer output side by side.*                                           |                      *Toggle to **By repository** (persisted per page) for a searchable 3-column repository breakdown and per-developer stacked chart.*                      |
 
-|                                              Daily, Weekly, Weekday & Hourly Trends                                               |                                                   GitLab Groups & Project Comparison                                                   |
-| :-------------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------: |
-| ![Daily, Weekly, Weekday, and Hour code activity stacked charts in local timezone](docs/media/activity-trends.png)                | ![Projects page showing Active product groups with avatar stacks and expanded Project comparison tree](docs/media/projects-groups.png) |
-| *Zero-filled timelines add **Code activity (Weekly)** for 14+ day ranges and auto-roll **Daily → Monthly** beyond 2 months.*      |                    *Explore nested GitLab groups, active repo counts, avatar stacks, and collapsible group trees.*                     |
+|                                            Daily, Weekly, Weekday & Hourly Trends                                            |                                                   GitLab Groups & Project Comparison                                                   |
+| :--------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------: |
+|      ![Daily, Weekly, Weekday, and Hour code activity stacked charts in local timezone](docs/media/activity-trends.png)      | ![Projects page showing Active product groups with avatar stacks and expanded Project comparison tree](docs/media/projects-groups.png) |
+| *Zero-filled timelines add **Code activity (Weekly)** for 14+ day ranges and auto-roll **Daily → Monthly** beyond 2 months.* |                    *Explore nested GitLab groups, active repo counts, avatar stacks, and collapsible group trees.*                     |
 
-|                                            Product Group Analytics & Exclusion Cascade                                            |                                                    Individual Project Analytics                                                     |
-| :-------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------: |
+|                                                    Product Group Analytics & Exclusion Cascade                                                     |                                                         Individual Project Analytics                                                          |
+| :------------------------------------------------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------------------------------: |
 | ![Individual product group page showing Cloud Platform KPIs, group exclusion rules badge, and stacked charts](docs/media/project-group-detail.png) | ![Individual project page showing Core API KPIs, Daily and Weekly activity charts, and Developer contribution](docs/media/project-detail.png) |
-| *Roll up nested repositories with **By developer / By repository** views, weekly trends, and group-level exclusion overrides.*    |              *Drill into any repository for daily/monthly, weekly, weekday, and hourly trends plus ranked contributors.*            |
+|           *Roll up nested repositories with **By developer / By repository** views, weekly trends, and group-level exclusion overrides.*           |                  *Drill into any repository for daily/monthly, weekly, weekday, and hourly trends plus ranked contributors.*                  |
 
-|                                                        Developers Overview                                                        |                                                    Individual Developer Profile                                                     |
-| :-------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------: |
-| ![Developers overview showing photo and initials avatar summary cards and stacked Developer contributions](docs/media/developers-overview.png) | ![Individual developer profile with Daily and Weekly activity charts and searchable paged Project distribution](docs/media/developer-detail.png) |
-|               *Compare engineering output across custom photo avatars and automatic initials fallbacks.*                          |            *Inspect per-engineer output, **Code activity (Weekly)**, searchable **Project distribution**, and working-hour rhythms.* |
+|                                                              Developers Overview                                                               |                                                           Individual Developer Profile                                                           |
+| :--------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------: |
+| ![Developers overview showing photo and initials avatar summary cards and stacked Developer contributions](docs/media/developers-overview.png) | ![Individual developer profile with 12-month Activity matrix, Daily activity chart, and searchable paged Project distribution](docs/media/developer-detail.png) |
+|                           *Compare engineering output across custom photo avatars and automatic initials fallbacks.*                           |         *Inspect a 12-month **Activity matrix** (**Commits / Lines** toggle, click any day to filter), **Project distribution**, and trends.*          |
 
-|                                              Commit Explorer & Excluded File Breakdown                                            |                                                   Sync Health & File Exclusion Rules                                                |
-| :-------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------: |
+|                                                     Commit Explorer & Excluded File Breakdown                                                     |                                                           Sync Health & File Exclusion Rules                                                           |
+| :-----------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------: |
 | ![Commit explorer with Commit detail modal showing counted and excluded generated files, SHA copy, and branch tags](docs/media/commits-modal.png) | ![Sync page with global File exclusion rules expanded, GitLab generated-file toggle, and synced repository table](docs/media/sync-file-exclusions.png) |
-|      *Inspect counted vs. excluded generated files per commit, copy SHAs, view branch tags, and export formula-safe CSVs.*        |   *Configure global glob patterns, toggle GitLab generated-file exclusion, recalculate locally, and monitor repository sync runs.*  |
+|               *Inspect counted vs. excluded generated files per commit, copy SHAs, view branch tags, and export formula-safe CSVs.*               |            *Configure global glob patterns, toggle GitLab generated-file exclusion, recalculate locally, and monitor repository sync runs.*            |
 
 ## Features
 
 ### Analytics & Insights
 - **Executive KPIs & stacked trends** — Track lines changed, additions, deletions, and commits across Dashboard, Group, Project, and Developer views.
 - **Flexible slicing & interactive charts** — Switch between **By developer** and **By repository** views, click chart legend items to toggle series on or off, reveal **Code activity (Weekly)** on 14+ day ranges, and auto-roll **Daily → Monthly** beyond 2 months.
-- **Work-rhythm visibility** — Spot coding patterns with **Weekday** and local-**Hour** charts adjusted to each viewer's browser timezone.
+- **Work-rhythm visibility** — Spot coding patterns with a 12-month developer **Activity matrix** (**Commits / Lines** toggle and click-to-filter days), plus **Weekday** and local-**Hour** charts adjusted to each viewer's browser timezone.
 - **Fast global filtering** — Slice every page with 11 calendar presets and persistent multi-select Developer and Project filters.
 
 ### GitLab Sync & Organization
@@ -149,8 +149,8 @@ docker compose run --rm api python -m app.db.seed --admin-only
 | ---------- | ------------------------------------------------------------ | ------------------------ |
 | `frontend` | Nginx serves the React bundle and proxies `/api` to `api`    | `FRONTEND_PORT` (`8080`) |
 | `api`      | Runs `alembic upgrade head`, then serves FastAPI             | —                        |
-| `worker`   | Runs the GitLab sync worker after `api` passes health checks | —                                |
-| `postgres` | Optional PostgreSQL 17 service (`--profile postgres`)        | —                                |
+| `worker`   | Runs the GitLab sync worker after `api` passes health checks | —                        |
+| `postgres` | Optional PostgreSQL 17 service (`--profile postgres`)        | —                        |
 
 ### Optional: Use PostgreSQL in Docker
 
@@ -233,22 +233,22 @@ Open <http://localhost:5173>. The Vite dev server proxies `/api/*` requests to `
 - **Local backend**: [`backend/.env.example`](backend/.env.example) (copied to `backend/.env`), which lists all 29 backend settings and defaults.
 - **Frontend**: [`frontend/.env.example`](frontend/.env.example) (`VITE_API_BASE_URL`, defaults to `/api/v1`).
 
-| Variable                     | Default                             | Description                                                                                      |
-| ---------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `APP_ENV`                    | `development`                       | `development`, `test`, or `production` (Docker defaults to `production`)                         |
-| `DATABASE_URL`               | `sqlite+aiosqlite:///./data/app.db` | Async SQLAlchemy URL (`sqlite+aiosqlite://` or `postgresql+asyncpg://`)                          |
-| `JWT_SECRET_KEY`             | *(dev placeholder)*                 | Signing secret for HS256 JWTs — **required in production** (`>= 32` chars, non-placeholder)      |
-| `CREDENTIAL_ENCRYPTION_KEY`  | `""`                                | Fernet key for GitLab tokens — **required in production**                                        |
-| `REPORTING_TIMEZONE`         | `Asia/Kuala_Lumpur`                 | Default IANA timezone used when syncing `report_date` and as fallback when no `?tz=` is provided |
-| `EXCLUDE_MERGE_COMMITS`      | `true`                              | Exclude commits with `parent_count > 1` from reports                                             |
-| `UNKNOWN_AUTHOR_POLICY`      | `exclude`                           | `exclude` or `include_unknown` for commits without a mapped developer                            |
-| `MAX_REPORT_DAYS`            | `366`                               | Maximum allowed reporting window length in days                                                  |
-| `SYNC_INTERVAL_SECONDS`      | `900`                               | Interval between scheduled sync runs per active project                                          |
-| `SYNC_INITIAL_BACKFILL_DAYS` | `90`                                | Initial lookback window on a project's first sync                                                |
-| `GITLAB_SYNC_ALL_REFS`       | `true`                              | Sync commits across all repository branches instead of default branch only                       |
-| `GITLAB_COLLECT_BRANCH_REFS` | `true`                              | Fetch and record branch names per commit                                                         |
+| Variable                     | Default                             | Description                                                                                       |
+| ---------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                    | `development`                       | `development`, `test`, or `production` (Docker defaults to `production`)                          |
+| `DATABASE_URL`               | `sqlite+aiosqlite:///./data/app.db` | Async SQLAlchemy URL (`sqlite+aiosqlite://` or `postgresql+asyncpg://`)                           |
+| `JWT_SECRET_KEY`             | *(dev placeholder)*                 | Signing secret for HS256 JWTs — **required in production** (`>= 32` chars, non-placeholder)       |
+| `CREDENTIAL_ENCRYPTION_KEY`  | `""`                                | Fernet key for GitLab tokens — **required in production**                                         |
+| `REPORTING_TIMEZONE`         | `Asia/Kuala_Lumpur`                 | Default IANA timezone used when syncing `report_date` and as fallback when no `?tz=` is provided  |
+| `EXCLUDE_MERGE_COMMITS`      | `true`                              | Exclude commits with `parent_count > 1` from reports                                              |
+| `UNKNOWN_AUTHOR_POLICY`      | `exclude`                           | `exclude` or `include_unknown` for commits without a mapped developer                             |
+| `MAX_REPORT_DAYS`            | `366`                               | Maximum allowed reporting window length in days                                                   |
+| `SYNC_INTERVAL_SECONDS`      | `900`                               | Interval between scheduled sync runs per active project                                           |
+| `SYNC_INITIAL_BACKFILL_DAYS` | `90`                                | Initial lookback window on a project's first sync                                                 |
+| `GITLAB_SYNC_ALL_REFS`       | `true`                              | Sync commits across all repository branches instead of default branch only                        |
+| `GITLAB_COLLECT_BRANCH_REFS` | `true`                              | Fetch and record branch names per commit                                                          |
 | `ENABLE_API_DOCS`            | `true`                              | Enable Swagger UI (`/api/docs`), Scalar (`/api/scalar`), and OpenAPI schema (`/api/openapi.json`) |
-| `VITE_API_BASE_URL`          | `/api/v1`                           | Frontend API base path (build arg in Docker, env var in Vite)                                    |
+| `VITE_API_BASE_URL`          | `/api/v1`                           | Frontend API base path (build arg in Docker, env var in Vite)                                     |
 
 ## Testing & Code Quality
 

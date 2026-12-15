@@ -26,6 +26,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -271,16 +272,25 @@ async def seed_demo_db(settings: Settings) -> tuple[str, str, str]:
             )
             projects.append(proj)
 
-        # Deterministic, varied commits over the last 90 days across working hours.
-        dev_weights = [1.65, 1.4, 1.25, 1.0, 0.85, 0.7]
+        # Deterministic, varied commits over the last 365 days across working hours so the
+        # 12-month Activity matrix on the Developer detail page is populated across all 52 weeks.
+        dev_weights = [1.85, 1.4, 1.25, 1.0, 0.85, 0.7]
         proj_weights = [1.85, 1.4, 1.15, 0.95, 1.5, 1.25, 0.8, 1.65, 0.85, 0.65]
         hour_pool = [9, 10, 10, 11, 11, 12, 14, 14, 15, 15, 16, 16, 17, 18, 20]
 
         commit_counter = 0
-        for days_ago in range(89, -1, -1):
+        commits_batch: list[Commit] = []
+        files_batch: list[CommitFile] = []
+        branches_batch: list[CommitBranch] = []
+        for days_ago in range(364, -1, -1):
             day_dt = now_utc - timedelta(days=days_ago)
             weekday = day_dt.weekday()
-            base_commits = rng.randint(5, 10) if weekday < 5 else rng.randint(1, 3)
+            # Keep natural quiet gaps on some weekends/days and busier sprint waves across the year.
+            if weekday < 5:
+                sprint_wave = 1.45 if ((days_ago // 14) % 3 == 0) else 0.9
+                base_commits = max(0, int(round(rng.randint(3, 10) * sprint_wave)))
+            else:
+                base_commits = rng.choices([0, 1, 2, 3], weights=[4, 3, 2, 1], k=1)[0]
 
             for _ in range(base_commits):
                 commit_counter += 1
@@ -304,32 +314,34 @@ async def seed_demo_db(settings: Settings) -> tuple[str, str, str]:
 
                 excluded_add = rng.randint(120, 480) if (days_ago == 0 or commit_counter % 5 == 0) else 0
                 excluded_del = rng.randint(40, 180) if excluded_add > 0 else 0
-                commit = Commit(
-                    project_id=proj.id,
-                    sha=sha,
-                    author_name=dev.display_name,
-                    author_email=email,
-                    developer_id=dev.id,
-                    authored_at=committed_at - timedelta(minutes=rng.randint(1, 25)),
-                    committed_at=committed_at,
-                    report_date=(committed_at + timedelta(hours=8)).date(),
-                    title=title,
-                    message=f"{title}\n\nIncludes unit tests and updated query metrics.",
-                    parent_count=1,
-                    additions=additions,
-                    deletions=deletions,
-                    raw_additions=additions + excluded_add,
-                    raw_deletions=deletions + excluded_del,
-                    files_indexed=True,
-                    stats_complete=True,
-                    web_url=f"{proj.web_url}/-/commit/{sha}",
+                commit_id = uuid.uuid4()
+                commits_batch.append(
+                    Commit(
+                        id=commit_id,
+                        project_id=proj.id,
+                        sha=sha,
+                        author_name=dev.display_name,
+                        author_email=email,
+                        developer_id=dev.id,
+                        authored_at=committed_at - timedelta(minutes=rng.randint(1, 25)),
+                        committed_at=committed_at,
+                        report_date=(committed_at + timedelta(hours=8)).date(),
+                        title=title,
+                        message=f"{title}\n\nIncludes unit tests and updated query metrics.",
+                        parent_count=1,
+                        additions=additions,
+                        deletions=deletions,
+                        raw_additions=additions + excluded_add,
+                        raw_deletions=deletions + excluded_del,
+                        files_indexed=True,
+                        stats_complete=True,
+                        web_url=f"{proj.web_url}/-/commit/{sha}",
+                    )
                 )
-                session.add(commit)
-                await session.flush()
 
-                session.add(
+                files_batch.append(
                     CommitFile(
-                        commit_id=commit.id,
+                        commit_id=commit_id,
                         file_path=f"src/{proj.name.lower().replace(' ', '_')}/service.py",
                         additions=additions,
                         deletions=deletions,
@@ -338,9 +350,9 @@ async def seed_demo_db(settings: Settings) -> tuple[str, str, str]:
                     )
                 )
                 if excluded_add > 0:
-                    session.add(
+                    files_batch.append(
                         CommitFile(
-                            commit_id=commit.id,
+                            commit_id=commit_id,
                             file_path="openapi.json",
                             additions=excluded_add,
                             deletions=excluded_del,
@@ -350,13 +362,17 @@ async def seed_demo_db(settings: Settings) -> tuple[str, str, str]:
                     )
 
                 branch_name = BRANCHES[(commit_counter + dev_idx) % len(BRANCHES)]
-                session.add(
+                branches_batch.append(
                     CommitBranch(
-                        commit_id=commit.id,
+                        commit_id=commit_id,
                         branch_name=branch_name,
                         observed_at=committed_at,
                     )
                 )
+
+        session.add_all(commits_batch)
+        session.add_all(files_batch)
+        session.add_all(branches_batch)
 
         await session.commit()
         dennis_id = str(devs[0][0].id)

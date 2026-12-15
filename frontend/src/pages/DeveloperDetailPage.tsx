@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Mail, Pencil, Search, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -10,11 +10,12 @@ import {
   useAnalyticsTimeDistribution,
 } from "@/hooks/useAnalytics";
 import { useCommits, type CommitSortColumn } from "@/hooks/useCommits";
-import { isDateRangeAtLeastDays } from "@/lib/dates";
+import { isDateRangeAtLeastDays, shiftIsoDate } from "@/lib/dates";
 import type { CommitListItem } from "@/types/api";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { KpiGrid } from "@/components/reports/KpiGrid";
 import { DeveloperAvatar } from "@/components/reports/DeveloperAvatar";
+import { ActivityMatrixChart } from "@/components/charts/ActivityMatrixChart";
 import { DailyActivityChart } from "@/components/charts/DailyActivityChart";
 import { BucketedActivityChart } from "@/components/charts/BucketedActivityChart";
 import {
@@ -43,7 +44,7 @@ import { Input } from "@/components/ui/input";
 export function DeveloperDetailPage() {
   const { developerId } = useParams<{ developerId: string }>();
   const { isAdmin } = useAuth();
-  const { buildParams } = useFilters();
+  const { buildParams, setDateRange } = useFilters();
   const developersQuery = useDevelopers(true);
   const projectsQuery = useProjects();
 
@@ -102,8 +103,38 @@ export function DeveloperDetailPage() {
     }
   }
 
+  const [matrixAnchorEnd, setMatrixAnchorEnd] = useState(filterParams.to);
+  const lastClickedDayRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (
+      lastClickedDayRef.current &&
+      filterParams.from === lastClickedDayRef.current &&
+      filterParams.to === lastClickedDayRef.current
+    ) {
+      return;
+    }
+    lastClickedDayRef.current = null;
+    setMatrixAnchorEnd(filterParams.to);
+  }, [filterParams.from, filterParams.to]);
+
+  const matrixParams = useMemo(
+    () => ({
+      ...filterParams,
+      from: shiftIsoDate(matrixAnchorEnd, -364),
+      to: matrixAnchorEnd,
+    }),
+    [filterParams, matrixAnchorEnd],
+  );
+
+  function handleSelectMatrixDay(isoDate: string) {
+    lastClickedDayRef.current = isoDate;
+    setDateRange({ from: isoDate, to: isoDate });
+  }
+
   const summaryQuery = useAnalyticsSummary(filterParams, Boolean(developerId));
   const dailyQuery = useAnalyticsDaily(filterParams, "project", Boolean(developerId));
+  const matrixQuery = useAnalyticsDaily(matrixParams, "developer", Boolean(developerId));
   const timeDistQuery = useAnalyticsTimeDistribution(filterParams, "project", Boolean(developerId));
   const commitsQuery = useCommits(
     {
@@ -273,6 +304,16 @@ export function DeveloperDetailPage() {
         projects={projects}
         lockedDeveloperName={developer?.display_name ?? "Selected developer"}
         dataAsOf={summaryQuery.data?.data_as_of}
+      />
+
+      <ActivityMatrixChart
+        windowFrom={matrixParams.from}
+        windowTo={matrixParams.to}
+        days={matrixQuery.data?.days ?? []}
+        selectedFrom={filterParams.from}
+        selectedTo={filterParams.to}
+        isLoading={matrixQuery.isLoading}
+        onSelectDay={handleSelectMatrixDay}
       />
 
       <KpiGrid
