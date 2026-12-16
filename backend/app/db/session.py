@@ -46,17 +46,18 @@ def create_engine_from_url(database_url: str, *, echo: bool = False) -> AsyncEng
 
     if is_sqlite:
         is_file_backed = _prepare_sqlite_path(database_url)
-        engine_kwargs["connect_args"] = {"timeout": 15}
+        engine_kwargs["connect_args"] = {"timeout": 30}
         engine = create_async_engine(database_url, **engine_kwargs)
 
         @event.listens_for(engine.sync_engine, "connect")
         def _set_sqlite_pragmas(dbapi_connection: Any, _connection_record: Any) -> None:
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
-            cursor.execute("PRAGMA busy_timeout=5000")
-            # WAL improves concurrent API reads while the sync worker writes short batches.
+            cursor.execute("PRAGMA busy_timeout=30000")
+            # WAL + NORMAL synchronous improves concurrent API/worker writes on SQLite.
             if is_file_backed:
                 cursor.execute("PRAGMA journal_mode=WAL")
+                cursor.execute("PRAGMA synchronous=NORMAL")
             cursor.close()
 
         return engine

@@ -6,12 +6,19 @@ from datetime import timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.exceptions import ConflictError, NotFoundError, UnauthorizedError
+from app.core.exceptions import (
+    ConflictError,
+    NotFoundError,
+    UnauthorizedError,
+    ValidationAppError,
+)
 from app.core.security import create_access_token, hash_password, verify_password
 from app.db.base import utc_now
 from app.domains.auth.models import User
 from app.domains.auth.repository import UserRepository
 from app.domains.auth.schemas import (
+    ChangePasswordRequest,
+    ChangePasswordResponse,
     LoginRequest,
     LoginResponse,
     UserAdminResponse,
@@ -79,6 +86,31 @@ class AuthService:
         if user is None or not user.is_active:
             raise UnauthorizedError("User account not found or inactive")
         return user
+
+    async def change_password(
+        self,
+        user: User,
+        payload: ChangePasswordRequest,
+    ) -> ChangePasswordResponse:
+        """Verify the current password and update the signed-in user's password hash.
+
+        Raises:
+            ValidationAppError: If the current password is wrong or unchanged.
+        """
+        if not verify_password(payload.current_password, user.password_hash):
+            raise ValidationAppError(
+                "Current password is incorrect.",
+                code="invalid_current_password",
+            )
+        if payload.current_password == payload.new_password:
+            raise ValidationAppError(
+                "New password must be different from your current password.",
+                code="password_unchanged",
+            )
+
+        user.password_hash = hash_password(payload.new_password)
+        await self._session.commit()
+        return ChangePasswordResponse()
 
 
 class UserAdminService:

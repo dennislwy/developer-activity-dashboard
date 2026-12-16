@@ -254,3 +254,66 @@ def test_jwt_secret_key_production_guard(test_settings: Settings) -> None:
     )
     dev_token, _ = create_access_token("user-1", "admin", dev_settings)
     assert decode_access_token(dev_token, dev_settings)["sub"] == "user-1"
+
+
+async def test_self_service_change_password(
+    api_client: httpx.AsyncClient,
+    seeded_users: dict[str, dict[str, str]],
+) -> None:
+    """Any signed-in user (including viewers) can self-service update their password."""
+    # Unauthenticated request is rejected.
+    unauth = await api_client.post(
+        "/api/v1/me/password",
+        json={"current_password": "ViewerPass123!", "new_password": "NewViewerPass456!"},
+    )
+    assert unauth.status_code == 401
+
+    viewer_headers = seeded_users["viewer"]
+
+    # Wrong current password returns 422 without invalidating the session.
+    wrong_current = await api_client.post(
+        "/api/v1/me/password",
+        headers=viewer_headers,
+        json={"current_password": "WrongPassword!", "new_password": "NewViewerPass456!"},
+    )
+    assert wrong_current.status_code == 422
+    assert wrong_current.json()["error"]["code"] == "invalid_current_password"
+
+    # Reusing the same password is rejected.
+    unchanged = await api_client.post(
+        "/api/v1/me/password",
+        headers=viewer_headers,
+        json={"current_password": "ViewerPass123!", "new_password": "ViewerPass123!"},
+    )
+    assert unchanged.status_code == 422
+    assert unchanged.json()["error"]["code"] == "password_unchanged"
+
+    # Short passwords (< 8 characters) fail schema validation.
+    too_short = await api_client.post(
+        "/api/v1/me/password",
+        headers=viewer_headers,
+        json={"current_password": "ViewerPass123!", "new_password": "short"},
+    )
+    assert too_short.status_code == 422
+
+    # Valid update succeeds and updates credentials for future logins.
+    updated = await api_client.post(
+        "/api/v1/me/password",
+        headers=viewer_headers,
+        json={"current_password": "ViewerPass123!", "new_password": "NewViewerPass456!"},
+    )
+    assert updated.status_code == 200
+    assert updated.json() == {"status": "password_updated"}
+
+    old_login = await api_client.post(
+        "/api/v1/auth/login",
+        json={"email": "viewer@acme.com", "password": "ViewerPass123!"},
+    )
+    assert old_login.status_code == 401
+
+    new_login = await api_client.post(
+        "/api/v1/auth/login",
+        json={"email": "viewer@acme.com", "password": "NewViewerPass456!"},
+    )
+    assert new_login.status_code == 200
+    assert new_login.json()["user"]["username"] == "acmeviewer"

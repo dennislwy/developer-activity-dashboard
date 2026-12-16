@@ -3,7 +3,14 @@
 from fastapi import APIRouter, Response
 
 from app.api.deps import AppSettings, CurrentUser, DbSession
-from app.domains.auth.schemas import LoginRequest, LoginResponse, LogoutResponse, UserResponse
+from app.domains.auth.schemas import (
+    ChangePasswordRequest,
+    ChangePasswordResponse,
+    LoginRequest,
+    LoginResponse,
+    LogoutResponse,
+    UserResponse,
+)
 from app.domains.auth.service import AuthService
 
 router = APIRouter(tags=["auth"])
@@ -31,3 +38,15 @@ async def logout(response: Response, _user: CurrentUser) -> LogoutResponse:
 async def get_me(user: CurrentUser) -> UserResponse:
     """Return the authenticated user's profile."""
     return UserResponse.model_validate(user)
+
+
+@router.post("/me/password", response_model=ChangePasswordResponse)
+async def change_my_password(
+    payload: ChangePasswordRequest,
+    user: CurrentUser,
+    session: DbSession,
+    settings: AppSettings,
+) -> ChangePasswordResponse:
+    """Allow the signed-in user to change their own password."""
+    service = AuthService(session, settings)
+    return await service.change_password(user, payload)

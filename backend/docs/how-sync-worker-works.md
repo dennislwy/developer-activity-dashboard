@@ -1,6 +1,6 @@
 # How the Sync Worker Works
 
-> Last Updated: 2026-12-12 16:07:00
+> Last Updated: 2026-12-16 11:16:15
 
 This document explains how the GitLab sync worker collects commits from configured GitLab instances and stores them in SQLite or PostgreSQL for the Developer Activity Dashboard.
 
@@ -42,8 +42,8 @@ On startup, it creates a unique `worker_id` (`<hostname>-<8-char-hex>`), registe
 
 1. **Refresh GitLab groups & project metadata (`sync_all_active_connections_metadata`)**:
    - Runs on worker startup and once every `SYNC_INTERVAL_SECONDS` (default: 15 minutes) for each active GitLab connection.
-   - Syncs `gitlab_groups` from `GET /api/v4/groups` and updates GitLab-owned fields (`repository_path`, `web_url`, `default_branch`, `gitlab_group_id`, `archived`, `marked_for_deletion`) when repositories are moved or renamed, preserving admin-edited `name`, `color`, and `is_active`.
-   - Individual sync runs (`execute_run`) also perform a best-effort single-project metadata refresh via `GET /api/v4/projects/{gitlab_project_id}?simple=true` before collecting commits.
+   - Syncs `gitlab_groups` from `GET /api/v4/groups` and updates GitLab-owned fields (`repository_path`, `web_url`, `default_branch`, `gitlab_group_id`, `archived`, `marked_for_deletion`) when repositories are moved or renamed, preserving admin-edited `name`, `color`, and `is_active`. All GitLab HTTP requests complete before opening a database write transaction so SQLite write locks are never held during network I/O.
+   - Individual sync runs (`execute_run`) also perform a best-effort single-project metadata refresh via `GET /api/v4/projects/{gitlab_project_id}` before collecting commits, committing any metadata changes prior to listing commits.
 2. **Enqueue due scheduled runs (`enqueue_due_scheduled_runs`)**:
    - Reads all active projects (`projects.is_active = true`) alongside their `project_sync_state` row.
    - Skips any project that already has an open (`queued` or `running`) record in `sync_runs`.
@@ -122,19 +122,20 @@ sequenceDiagram
             end
         end
     end
-    loop Batches of 50 commits
-        opt New or unindexed non-merge commit & GITLAB_COLLECT_FILE_DIFFS=true
-            W->>GL: GET /projects/{id}/repository/commits/{sha}/diff (all pages)
-            GL-->>W: Per-file diffs & generated_file / too_large flags
-            W->>W: Apply global + project file-exclusion rules
+    loop Batches of 20 commits (fetch-then-write)
+        loop Each commit in batch (HTTP only, no DB write lock)
+            opt New or unindexed non-merge commit & GITLAB_COLLECT_FILE_DIFFS=true
+                W->>GL: GET /projects/{id}/repository/commits/{sha}/diff (all pages)
+                GL-->>W: Per-file diffs & generated_file / too_large flags
+                W->>W: Apply global + group + project file-exclusion rules
+            end
+            opt GITLAB_COLLECT_BRANCH_REFS=true
+                W->>GL: GET /projects/{id}/repository/commits/{sha}/refs?type=branch
+                GL-->>W: Branch names
+            end
         end
-        W->>DB: Upsert commit by (project_id, sha) & replace commit_files
-        opt GITLAB_COLLECT_BRANCH_REFS=true
-            W->>GL: GET /projects/{id}/repository/commits/{sha}/refs?type=branch
-            GL-->>W: Branch names
-            W->>DB: Upsert commit_branches by (commit_id, branch_name)
-        end
-        W->>DB: Commit batch transaction
+        W->>DB: Upsert commits, replace commit_files, upsert commit_branches
+        W->>DB: Commit batch transaction (milliseconds)
     end
     W->>DB: Advance project_sync_state watermark & mark SyncRun succeeded
 ```
@@ -164,10 +165,9 @@ sequenceDiagram
    - For each **new or unindexed non-merge** commit when `GITLAB_COLLECT_FILE_DIFFS=true`, the worker calls `GET /api/v4/projects/{id}/repository/commits/{sha}/diff`, parses hunk additions/deletions per file, saves rows into `commit_files` (without storing patch text), and sums non-excluded files into `commits.additions`/`deletions` while preserving full GitLab counts in `raw_additions`/`raw_deletions`.
    - Summing non-excluded files ensures huge generated files omitted by GitLab (`too_large: true`) cleanly contribute `0`. If no file in a commit is excluded but a real source file is `too_large`, the commit falls back to `raw_additions`/`raw_deletions`.
    - Already-indexed commits (`files_indexed = true`) skip `/diff` on overlapping or repeated syncs and preserve their filtered `additions`/`deletions`. Transient `/diff` lookup failures are logged (with secrets redacted) and fall back to raw stats with `files_indexed = false` so a later backfill can retry.
-7. **Idempotent batched upserts:**
-   - Upserts commits via dialect-aware `ON CONFLICT (project_id, sha) DO UPDATE` (`app/db/base.py:dialect_upsert`).
+7. **Idempotent fetch-then-write batched upserts:**
+   - Processes commits in batches of **20** (`_COMMIT_BATCH_SIZE = 20`). For each batch, the worker completes all GitLab `/diff` and `/refs` HTTP requests *first* before writing to the database, then upserts commits (`ON CONFLICT (project_id, sha) DO UPDATE` via `app/db/base.py:dialect_upsert`), replaces `commit_files`, upserts `commit_branches`, and commits in one short transaction (milliseconds). This ensures SQLite write locks are never held across GitLab network I/O when the API and worker share a SQLite volume.
    - Tracks `commits_imported` (new SHAs) and `commits_updated` (existing SHAs). Re-syncing or overlapping windows never inflate commit totals.
-   - Commits every **50 commits** (`_COMMIT_BATCH_SIZE = 50`) so SQLite write transactions remain short.
 8. **Branch membership collection (optional):**
    - When `GITLAB_COLLECT_BRANCH_REFS=true`, fetches `GET /api/v4/projects/{id}/repository/commits/{sha}/refs?type=branch` and upserts into `commit_branches` keyed by `(commit_id, branch_name)`.
    - Non-fatal branch lookup errors are logged (with secrets redacted) and skipped so commit ingestion still succeeds.

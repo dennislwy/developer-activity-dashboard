@@ -380,30 +380,29 @@ class IntegrationService:
         proj_repo = ProjectRepository(self._session)
 
         remote_groups = await client.list_groups()
-        groups_synced = await proj_repo.upsert_groups(connection.id, remote_groups)
-
         tracked_projects = await proj_repo.list_projects_by_connection(connection.id)
-        if not tracked_projects:
-            await self._session.commit()
-            return GitLabMetadataSyncResponse(
-                connection_id=connection.id,
-                groups_synced=groups_synced,
-                projects_updated=0,
-                projects_moved=0,
-            )
 
-        remote_projects = await client.list_projects(max_pages=50)
-        remote_by_id: dict[int, GitLabProjectData] = {
-            item.gitlab_project_id: item for item in remote_projects
-        }
+        # Complete all GitLab HTTP lookups before opening a SQLite write transaction so
+        # concurrent API requests (such as tracking groups) are never blocked on network I/O.
+        resolved_remotes: dict[uuid.UUID, GitLabProjectData] = {}
+        if tracked_projects:
+            remote_projects = await client.list_projects(max_pages=50)
+            remote_by_id: dict[int, GitLabProjectData] = {
+                item.gitlab_project_id: item for item in remote_projects
+            }
+            for project in tracked_projects:
+                remote = remote_by_id.get(project.gitlab_project_id)
+                if remote is None:
+                    remote = await client.get_project(project.gitlab_project_id)
+                if remote is not None:
+                    resolved_remotes[project.id] = remote
 
+        groups_synced = await proj_repo.upsert_groups(connection.id, remote_groups)
         updated_count = 0
         moved_count = 0
         moved_project_ids: list[uuid.UUID] = []
         for project in tracked_projects:
-            remote = remote_by_id.get(project.gitlab_project_id)
-            if remote is None:
-                remote = await client.get_project(project.gitlab_project_id)
+            remote = resolved_remotes.get(project.id)
             if remote is None:
                 continue
 

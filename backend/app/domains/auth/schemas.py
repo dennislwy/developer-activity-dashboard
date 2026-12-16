@@ -120,3 +120,16 @@ class LogoutResponse(BaseModel):
     """Confirmation payload returned after sign-out."""
 
     status: str = "signed_out"
+
+
+class ChangePasswordRequest(BaseModel):
+    """Payload submitted by a signed-in user to change their own password."""
+
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
+class ChangePasswordResponse(BaseModel):
+    """Confirmation payload returned after a successful self-service password change."""
+
+    status: str = "password_updated"

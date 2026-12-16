@@ -241,3 +241,177 @@ async def test_failed_sync_does_not_advance_watermark_and_claim_is_exclusive(
         ).scalar_one()
         assert state.watermark_at is None
         assert state.last_success_at is None
+
+
+async def test_sqlite_concurrent_writes_succeed_during_worker_gitlab_http_calls(
+    tmp_path: object,
+    test_settings: Settings,
+) -> None:
+    """Worker must never hold a SQLite write lock across GitLab HTTP requests."""
+    import sqlite3
+    import uuid
+    from pathlib import Path
+
+    from sqlalchemy import text
+
+    from app.db.base import Base
+    from app.db.session import create_engine_from_url, create_session_factory
+    from app.domains.integrations.service import IntegrationService
+
+    assert isinstance(tmp_path, Path)
+    db_file = tmp_path / "concurrent_portainer.db"
+    db_url = f"sqlite+aiosqlite:///{db_file.as_posix()}"
+
+    worker_engine = create_engine_from_url(db_url)
+    api_engine = create_engine_from_url(db_url)
+    try:
+        async with worker_engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+
+        # Verify SQLite pragmas are tuned for concurrent API/worker access.
+        async with api_engine.connect() as conn:
+            busy_timeout = (await conn.execute(text("PRAGMA busy_timeout"))).scalar_one()
+            journal_mode = (await conn.execute(text("PRAGMA journal_mode"))).scalar_one()
+            assert int(busy_timeout) == 30000
+            assert str(journal_mode).lower() == "wal"
+
+        worker_factory = create_session_factory(worker_engine)
+        async with worker_factory() as session:
+            connection, project, _ = await _setup_project_and_developers(session, test_settings)
+
+        probe_writes: list[str] = []
+
+        def assert_db_unlocked(stage: str) -> None:
+            """Insert a project row with timeout=0; fails immediately if any write lock is held."""
+            raw = sqlite3.connect(str(db_file), timeout=0.0)
+            try:
+                raw.execute("PRAGMA busy_timeout=0")
+                raw.execute(
+                    "INSERT INTO projects "
+                    "(id, connection_id, gitlab_project_id, name, repository_path, web_url, "
+                    "default_branch, color, is_active, archived, marked_for_deletion, "
+                    "file_exclusion_mode, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, 'main', '#0284c7', 1, 0, 0, 'inherit', "
+                    "'2026-12-16 00:00:00', '2026-12-16 00:00:00')",
+                    (
+                        uuid.uuid4().hex,
+                        connection.id.hex,
+                        5000 + len(probe_writes),
+                        f"Probe {stage}",
+                        f"acme/probe-{len(probe_writes)}",
+                        f"https://gitlab.com/acme/probe-{len(probe_writes)}",
+                    ),
+                )
+                raw.commit()
+                probe_writes.append(stage)
+            finally:
+                raw.close()
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            path = request.url.path
+            if path.endswith("/groups"):
+                return httpx.Response(
+                    200,
+                    json=[
+                        {
+                            "id": 42,
+                            "name": "ACME",
+                            "path": "acme",
+                            "full_path": "acme",
+                            "web_url": "https://gitlab.com/acme",
+                        }
+                    ],
+                )
+            if path.endswith("/projects"):
+                # Must not be locked during metadata sync's project listing.
+                assert_db_unlocked("metadata_list_projects")
+                return httpx.Response(200, json=[])
+            if path.endswith("/projects/900"):
+                return httpx.Response(
+                    200,
+                    json={
+                        "id": 900,
+                        "name": "Face Recognition",
+                        "path_with_namespace": "acme/fr-processing-worker",
+                        "web_url": "https://gitlab.com/acme/fr-processing-worker",
+                        "default_branch": "main",
+                        "namespace": {"id": 42, "kind": "group"},
+                    },
+                )
+            if path.endswith("/repository/branches"):
+                return httpx.Response(200, json=[{"name": "main"}])
+            if path.endswith("/repository/commits"):
+                return httpx.Response(
+                    200,
+                    json=[
+                        {
+                            "id": "a" * 40,
+                            "title": "Commit 1",
+                            "message": "Commit 1",
+                            "author_name": "Dennis",
+                            "author_email": "dennis@acme.com",
+                            "authored_date": "2026-12-15T04:00:00Z",
+                            "committed_date": "2026-12-15T04:00:00Z",
+                            "parent_ids": ["0" * 40],
+                            "stats": {"additions": 10, "deletions": 2},
+                        },
+                        {
+                            "id": "b" * 40,
+                            "title": "Commit 2",
+                            "message": "Commit 2",
+                            "author_name": "Dennis",
+                            "author_email": "dennis@acme.com",
+                            "authored_date": "2026-12-15T05:00:00Z",
+                            "committed_date": "2026-12-15T05:00:00Z",
+                            "parent_ids": ["a" * 40],
+                            "stats": {"additions": 15, "deletions": 3},
+                        },
+                    ],
+                )
+            if path.endswith("/diff"):
+                assert_db_unlocked(f"commit_diff_{path.split('/')[-2][:4]}")
+                return httpx.Response(
+                    200,
+                    json=[
+                        {
+                            "old_path": "app.py",
+                            "new_path": "app.py",
+                            "diff": "@@ -1 +1,2 @@\n+print('ok')\n",
+                        }
+                    ],
+                )
+            if path.endswith("/refs"):
+                assert_db_unlocked(f"commit_refs_{path.split('/')[-2][:4]}")
+                return httpx.Response(200, json=[{"type": "branch", "name": "main"}])
+            return httpx.Response(404, json={"message": "not found"})
+
+        transport = httpx.MockTransport(handler)
+        client_factory = lambda conn, token, cfg: GitLabClient(  # noqa: E731
+            base_url=conn.base_url,
+            access_token=token,
+            backoff_base_seconds=0.0,
+            transport=transport,
+        )
+
+        # 1. Metadata sync must leave DB unlocked during /projects HTTP request.
+        async with worker_factory() as session:
+            int_service = IntegrationService(session, test_settings, client_factory=client_factory)
+            await int_service.sync_connection_metadata(connection.id)
+
+        # 2. Commit sync must leave DB unlocked during per-commit /diff and /refs HTTP requests.
+        async with worker_factory() as session:
+            sync_service = SyncService(session, test_settings, client_factory=client_factory)
+            batch = await sync_service.enqueue_runs(
+                SyncRunCreateRequest(project_ids=[project.id], trigger="manual")
+            )
+            result = await sync_service.execute_run(batch.runs[0].id, worker_id="w-concurrent")
+            assert result is not None
+            assert result.status == "succeeded"
+            assert result.commits_imported == 2
+
+        assert "metadata_list_projects" in probe_writes
+        assert any(stage.startswith("commit_diff_") for stage in probe_writes)
+        assert any(stage.startswith("commit_refs_") for stage in probe_writes)
+    finally:
+        await api_engine.dispose()
+        await worker_engine.dispose()

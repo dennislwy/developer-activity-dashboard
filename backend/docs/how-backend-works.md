@@ -1,6 +1,6 @@
 # How the Backend Works
 
-> Last Updated: 2026-12-15 14:01:00
+> Last Updated: 2026-12-16 11:16:15
 
 This document explains the architecture, request flow, security model, dual-database persistence layer, and reporting engine of the Developer Activity Dashboard backend.
 
@@ -81,7 +81,7 @@ API request/response Pydantic schemas stay strictly separated from SQLAlchemy OR
 
 ### Authentication and Authorization
 
-- Passwords use **Argon2id** via `pwdlib`.
+- Passwords use **Argon2id** via `pwdlib`. Any signed-in user (admin or viewer) can self-service change their password via `POST /api/v1/me/password` (verifying `current_password`, enforcing 8–128 chars, and returning HTTP `422` on mismatch so a typo does not invalidate the session).
 - Sessions use signed **HS256 JWT** access tokens (`pyjwt`) carrying `sub` (user UUID), `role` (`admin` or `viewer`), `iat`, and `exp`.
 - In `APP_ENV=production`, `create_app`, `create_access_token`, and `decode_access_token` enforce a non-placeholder `JWT_SECRET_KEY` with at least 32 characters (`DEFAULT_JWT_SECRET_KEY` is rejected).
 - Standard login tokens expire after `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` (default: 480 minutes / 8 hours); `remember_me=true` extends token lifetime to 7 days.
@@ -104,7 +104,7 @@ Both **SQLite (`sqlite+aiosqlite://...`)** and **PostgreSQL (`postgresql+asyncpg
 | --- | --- |
 | **UUID keys** | Portable SQLAlchemy `Uuid(as_uuid=True)` |
 | **UTC timestamps** | Custom `UTCDateTime` `TypeDecorator` (`app/db/base.py`) normalises writes to UTC and re-attaches `timezone.utc` when reading naive timestamps from SQLite |
-| **SQLite durability & FKs** | Engine `connect` listener enables `PRAGMA foreign_keys=ON`, `PRAGMA busy_timeout=5000`, and `PRAGMA journal_mode=WAL` for file-backed SQLite databases; parent directories are created with `pathlib.Path` |
+| **SQLite durability & concurrency** | Engine `connect_args={"timeout": 30}` and `connect` listener enable `PRAGMA foreign_keys=ON`, `PRAGMA busy_timeout=30000`, `PRAGMA journal_mode=WAL`, and `PRAGMA synchronous=NORMAL` for file-backed SQLite databases; parent directories are created with `pathlib.Path`, and worker sync routines complete all GitLab HTTP calls before opening write transactions |
 | **PostgreSQL pooling** | Enables `pool_pre_ping=True` on `asyncpg` engines |
 | **Alembic migrations** | Explicit constraint `NAMING_CONVENTION` on `Base.metadata` and `render_as_batch=True` in `alembic/env.py` when targeting SQLite |
 | **Idempotent upserts** | `dialect_upsert(dialect_name, table)` selects SQLite or PostgreSQL `INSERT ... ON CONFLICT DO UPDATE` |

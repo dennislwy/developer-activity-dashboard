@@ -60,6 +60,21 @@ export interface LoginRequest {
 }
 
 /**
+ * Payload sent to `POST /api/v1/me/password` for self-service password updates.
+ */
+export interface ChangePasswordRequest {
+  current_password: string;
+  new_password: string;
+}
+
+/**
+ * Confirmation returned by `POST /api/v1/me/password`.
+ */
+export interface ChangePasswordResponse {
+  status: string;
+}
+
+/**
  * Response returned by `POST /api/v1/auth/login`.
  */
 export interface LoginResponse {
