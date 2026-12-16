@@ -246,6 +246,7 @@ class SyncService:
                 until=run.window_to,
                 all_refs=self._settings.gitlab_sync_all_refs,
                 ref_name=None if self._settings.gitlab_sync_all_refs else project.default_branch,
+                default_branch=project.default_branch,
             )
 
             email_map = await self._dev_repo.get_email_map()
@@ -310,18 +311,21 @@ class SyncService:
 
                     branches: list[str] = []
                     if self._settings.gitlab_collect_branch_refs:
-                        try:
-                            branches = await client.list_commit_branches(
-                                project.gitlab_project_id,
-                                item.sha,
-                            )
-                        except Exception as branch_exc:
-                            logger.warning(
-                                "Branch lookup failed for commit %s: %s",
-                                item.sha[:12],
-                                redact_secrets(str(branch_exc)),
-                            )
-                            branches = []
+                        if self._settings.gitlab_sync_all_refs and item.branches:
+                            branches = list(item.branches)
+                        else:
+                            try:
+                                branches = await client.list_commit_branches(
+                                    project.gitlab_project_id,
+                                    item.sha,
+                                )
+                            except Exception as branch_exc:
+                                logger.warning(
+                                    "Branch lookup failed for commit %s: %s",
+                                    item.sha[:12],
+                                    redact_secrets(str(branch_exc)),
+                                )
+                                branches = []
 
                     prepared_batch.append(
                         _PreparedCommitWrite(

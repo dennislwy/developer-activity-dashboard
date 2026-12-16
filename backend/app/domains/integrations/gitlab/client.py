@@ -3,7 +3,9 @@
 import asyncio
 import logging
 import re
-from datetime import datetime
+import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
@@ -28,6 +30,22 @@ logger = logging.getLogger(__name__)
 
 _LINK_NEXT_RE = re.compile(r'<([^>]+)>;\s*rel="next"')
 _RETRYABLE_STATUS_CODES: frozenset[int] = frozenset({429, 500, 502, 503, 504})
+_MAX_RETRY_DELAY_SECONDS = 60.0
+_RATE_LIMIT_LOW_THRESHOLD = 10
+_RATE_LIMIT_PAUSE_THRESHOLD = 2
+_BRANCH_SKIP_BUFFER = timedelta(hours=24)
+
+# Monotonic next-request timestamps per GitLab host so consecutive sync runs share cooldowns.
+_HOST_NEXT_REQUEST_AT: dict[str, float] = {}
+
+
+@dataclass(slots=True)
+class _GitLabBranchInfo:
+    """Branch metadata extracted from GitLab's branches listing for stale-branch pruning."""
+
+    name: str
+    is_default: bool
+    committed_at: datetime | None
 
 
 def _extract_next_link(link_header: str | None) -> str | None:
@@ -56,6 +74,7 @@ class GitLabClient:
         max_retries: int = 4,
         max_concurrency: int = 4,
         backoff_base_seconds: float = 0.5,
+        min_request_interval_seconds: float = 0.0,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         """Initialize the GitLab HTTP client.
@@ -67,6 +86,7 @@ class GitLabClient:
             max_retries: Maximum retry attempts on 429, 5xx, or transport failures.
             max_concurrency: Maximum concurrent in-flight requests to this host.
             backoff_base_seconds: Base delay for exponential retry backoff.
+            min_request_interval_seconds: Minimum spacing between request starts.
             transport: Optional custom httpx transport (used in tests with MockTransport).
         """
         self._base_url = base_url.rstrip("/")
@@ -74,6 +94,8 @@ class GitLabClient:
         self._timeout = timeout_seconds
         self._max_retries = max_retries
         self._backoff_base = backoff_base_seconds
+        self._min_request_interval = max(0.0, min_request_interval_seconds)
+        self._local_next_request_at = 0.0
         self._semaphore = asyncio.Semaphore(max(1, max_concurrency))
         self._transport = transport
 
@@ -89,6 +111,70 @@ class GitLabClient:
             transport=self._transport,
         )
 
+    def _get_next_allowed_at(self) -> float:
+        """Return monotonic timestamp before which the next request should wait."""
+        if self._transport is not None:
+            return self._local_next_request_at
+        return _HOST_NEXT_REQUEST_AT.get(self._base_url, 0.0)
+
+    def _advance_next_allowed_at(self, target_mono: float) -> None:
+        """Advance the per-host (or test-local) cooldown floor monotonically."""
+        if self._transport is not None:
+            self._local_next_request_at = max(self._local_next_request_at, target_mono)
+            return
+        prev = _HOST_NEXT_REQUEST_AT.get(self._base_url, 0.0)
+        if target_mono > prev:
+            _HOST_NEXT_REQUEST_AT[self._base_url] = target_mono
+
+    async def _pace_before_request(self) -> None:
+        """Wait for any active host cooldown or minimum inter-request spacing."""
+        now = time.monotonic()
+        next_allowed = self._get_next_allowed_at()
+        if self._min_request_interval > 0:
+            slot = max(now, next_allowed)
+            self._advance_next_allowed_at(slot + self._min_request_interval)
+        wait = next_allowed - now
+        if wait > 0:
+            await asyncio.sleep(wait)
+
+    def _observe_rate_limit_headers(self, response: httpx.Response) -> None:
+        """Slow down proactively when GitLab reports low RateLimit-Remaining quota."""
+        raw_remaining = response.headers.get("RateLimit-Remaining")
+        if raw_remaining is None:
+            return
+        try:
+            remaining = int(float(raw_remaining))
+        except ValueError:
+            return
+        if remaining > _RATE_LIMIT_LOW_THRESHOLD:
+            return
+
+        reset_wait: float | None = None
+        raw_reset = response.headers.get("RateLimit-Reset")
+        if raw_reset is not None:
+            try:
+                reset_epoch = float(raw_reset)
+                reset_wait = max(0.0, reset_epoch - time.time())
+            except ValueError:
+                reset_wait = None
+
+        if remaining <= _RATE_LIMIT_PAUSE_THRESHOLD:
+            wait = min(reset_wait, _MAX_RETRY_DELAY_SECONDS) if reset_wait is not None else 1.0
+            if wait > 0:
+                self._advance_next_allowed_at(time.monotonic() + wait)
+                logger.warning(
+                    "GitLab RateLimit-Remaining=%d for %s; pausing host for %.1fs",
+                    remaining,
+                    self._base_url,
+                    wait,
+                )
+            return
+
+        if reset_wait is not None and reset_wait > 0:
+            delay = min(reset_wait / remaining, 5.0)
+            if delay > 0:
+                self._advance_next_allowed_at(time.monotonic() + delay)
+
     async def _request(
         self,
         client: httpx.AsyncClient,
@@ -97,9 +183,10 @@ class GitLabClient:
         *,
         params: dict[str, Any] | None = None,
     ) -> httpx.Response:
-        """Execute an HTTP request with bounded concurrency and retry/backoff."""
+        """Execute an HTTP request with bounded concurrency, pacing, and retry/backoff."""
         last_error: str = "Unknown GitLab transport error"
         for attempt in range(self._max_retries + 1):
+            await self._pace_before_request()
             try:
                 async with self._semaphore:
                     response = await client.request(method, url, params=params)
@@ -110,10 +197,21 @@ class GitLabClient:
                     continue
                 raise UpstreamError(last_error, code="gitlab_transport_error") from exc
 
+            self._observe_rate_limit_headers(response)
+
             if response.status_code in _RETRYABLE_STATUS_CODES:
                 last_error = f"GitLab returned HTTP {response.status_code}"
                 if attempt < self._max_retries:
                     retry_after = self._retry_delay(response, attempt)
+                    if response.status_code == 429:
+                        self._advance_next_allowed_at(time.monotonic() + retry_after)
+                        logger.warning(
+                            "GitLab returned HTTP 429 for %s (attempt %d/%d); waiting %.1fs",
+                            url,
+                            attempt + 1,
+                            self._max_retries + 1,
+                            retry_after,
+                        )
                     await asyncio.sleep(retry_after)
                     continue
                 error_code = (
@@ -143,11 +241,11 @@ class GitLabClient:
         raw_retry = response.headers.get("Retry-After")
         if raw_retry:
             try:
-                return min(float(raw_retry), 30.0)
+                return min(float(raw_retry), _MAX_RETRY_DELAY_SECONDS)
             except ValueError:
                 pass
         delay: float = self._backoff_base * float(2**attempt)
-        return min(delay, 30.0)
+        return min(delay, _MAX_RETRY_DELAY_SECONDS)
 
     async def test_connection(self) -> GitLabAuthTestResult:
         """Verify reachability and read authorization against the GitLab instance."""
@@ -374,12 +472,14 @@ class GitLabClient:
         until: datetime | None = None,
         all_refs: bool = True,
         ref_name: str | None = None,
+        default_branch: str | None = None,
     ) -> list[GitLabCommitData]:
-        """Fetch commits with statistics across all pages for a GitLab project.
+        """Fetch commits with statistics across active branches for a GitLab project.
 
-        With ``all_refs`` the commits of every branch are fetched one branch at a
-        time and de-duplicated by SHA. Otherwise only ``ref_name`` is fetched, or
-        the project's default branch when ``ref_name`` is None.
+        With ``all_refs`` enabled, walks each non-stale branch (skipping non-default
+        branches whose head commit is older than ``since - 24h``), records observed
+        branch memberships directly, and deduplicates commits by SHA. Otherwise
+        fetches only ``ref_name`` or the project's default branch.
 
         Missing statistics on list entries trigger a single-commit fallback fetch.
 
@@ -387,28 +487,54 @@ class GitLabClient:
             gitlab_project_id: Numeric GitLab project ID.
             since: Only return commits committed at or after this time.
             until: Only return commits committed at or before this time.
-            all_refs: Fetch the commits of all branches instead of one ref.
+            all_refs: Fetch the commits of all active branches instead of one ref.
             ref_name: Branch or tag to fetch when ``all_refs`` is False.
+            default_branch: Optional fallback default branch name to always inspect.
 
         Returns:
-            Unique commits with line statistics.
+            Unique commits with line statistics and sorted observed branches.
 
         Raises:
             UpstreamError: GitLab fails, returns an unexpected payload, or a commit
                 still has no statistics after the fallback fetch. Missing stats are
                 never silently recorded as zero.
         """
-        commits: list[GitLabCommitData] = []
-        seen_shas: set[str] = set()
+        commits_by_sha: dict[str, GitLabCommitData] = {}
 
         async with self._build_client() as client:
             # GitLab's `all=true` commit listing ignores `page` and repeats the first
-            # page, so all-refs sync walks each branch, where pagination works.
-            refs: list[str | None] = (
-                list(await self._list_branch_names(client, gitlab_project_id))
-                if all_refs
-                else [ref_name]
-            )
+            # page, so all-refs sync walks each active branch, where pagination works.
+            refs: list[str | None]
+            if all_refs:
+                branch_infos = await self._list_branches(client, gitlab_project_id)
+                if since is not None:
+                    branch_cutoff = ensure_utc(since) - _BRANCH_SKIP_BUFFER
+                    refs = []
+                    skipped = 0
+                    for branch in branch_infos:
+                        is_default = branch.is_default or (
+                            default_branch is not None and branch.name == default_branch
+                        )
+                        if (
+                            not is_default
+                            and branch.committed_at is not None
+                            and branch.committed_at < branch_cutoff
+                        ):
+                            skipped += 1
+                            continue
+                        refs.append(branch.name)
+                    if skipped:
+                        logger.debug(
+                            "Skipped %d stale branch(es) for GitLab project %d before %s",
+                            skipped,
+                            gitlab_project_id,
+                            branch_cutoff.isoformat(),
+                        )
+                else:
+                    refs = [branch.name for branch in branch_infos]
+            else:
+                refs = [ref_name]
+
             for ref in refs:
                 await self._collect_ref_commits(
                     client,
@@ -416,32 +542,23 @@ class GitLabClient:
                     ref=ref,
                     since=since,
                     until=until,
-                    seen_shas=seen_shas,
-                    commits=commits,
+                    commits_by_sha=commits_by_sha,
                 )
 
+        commits = list(commits_by_sha.values())
+        for commit in commits:
+            commit.branches.sort()
         return commits
 
-    async def _list_branch_names(
+    async def _list_branches(
         self,
         client: httpx.AsyncClient,
         gitlab_project_id: int,
-    ) -> list[str]:
-        """List every branch name of a GitLab project across all pages.
-
-        Args:
-            client: Open HTTP client for this GitLab host.
-            gitlab_project_id: Numeric GitLab project ID.
-
-        Returns:
-            Branch names in GitLab order. Empty for a repository without branches.
-
-        Raises:
-            UpstreamError: GitLab fails or returns an unexpected payload.
-        """
+    ) -> list[_GitLabBranchInfo]:
+        """List every branch of a GitLab project with default flag and head timestamp."""
         base_path = f"/api/v4/projects/{gitlab_project_id}/repository/branches"
         params: dict[str, Any] = {"per_page": 100}
-        names: list[str] = []
+        branches: list[_GitLabBranchInfo] = []
 
         next_url: str | None = base_path
         next_params: dict[str, Any] | None = params
@@ -450,15 +567,31 @@ class GitLabClient:
             payload = response.json()
             if not isinstance(payload, list):
                 raise UpstreamError("Unexpected GitLab branches response format")
-            names.extend(
-                str(item["name"]) for item in payload if isinstance(item, dict) and item.get("name")
-            )
+            for item in payload:
+                if not isinstance(item, dict) or not item.get("name"):
+                    continue
+                committed_at: datetime | None = None
+                commit_obj = item.get("commit")
+                if isinstance(commit_obj, dict):
+                    raw_dt = commit_obj.get("committed_date") or commit_obj.get("created_at")
+                    if isinstance(raw_dt, str) and raw_dt.strip():
+                        try:
+                            committed_at = _parse_iso_datetime(raw_dt.strip())
+                        except ValueError:
+                            committed_at = None
+                branches.append(
+                    _GitLabBranchInfo(
+                        name=str(item["name"]),
+                        is_default=bool(item.get("default", False)),
+                        committed_at=committed_at,
+                    )
+                )
             next_url, next_params = self._advance_page(
                 response=response,
                 base_path=base_path,
                 base_params=params,
             )
-        return names
+        return branches
 
     async def _collect_ref_commits(
         self,
@@ -468,10 +601,9 @@ class GitLabClient:
         ref: str | None,
         since: datetime | None,
         until: datetime | None,
-        seen_shas: set[str],
-        commits: list[GitLabCommitData],
+        commits_by_sha: dict[str, GitLabCommitData],
     ) -> None:
-        """Append the not-yet-seen commits of one ref to ``commits``.
+        """Append the not-yet-seen commits of one ref and record observed branch names.
 
         Args:
             client: Open HTTP client for this GitLab host.
@@ -479,8 +611,7 @@ class GitLabClient:
             ref: Branch or tag name, or None for the default branch.
             since: Only return commits committed at or after this time.
             until: Only return commits committed at or before this time.
-            seen_shas: SHAs already collected. Updated in place.
-            commits: Collected commits. Updated in place.
+            commits_by_sha: Unique commits keyed by SHA. Updated in place.
 
         Raises:
             UpstreamError: GitLab fails, returns an unexpected payload, or a commit
@@ -511,9 +642,11 @@ class GitLabClient:
                 if not isinstance(raw, dict) or not raw.get("id"):
                     continue
                 sha = str(raw["id"])
-                if sha in seen_shas:
+                existing = commits_by_sha.get(sha)
+                if existing is not None:
+                    if ref and ref not in existing.branches:
+                        existing.branches.append(ref)
                     continue
-                seen_shas.add(sha)
 
                 record = raw
                 stats = record.get("stats")
@@ -532,20 +665,19 @@ class GitLabClient:
                 committed_raw = str(record.get("committed_date") or record.get("created_at") or "")
                 authored_raw = str(record.get("authored_date") or committed_raw)
 
-                commits.append(
-                    GitLabCommitData(
-                        sha=sha,
-                        author_name=str(record.get("author_name") or "Unknown"),
-                        author_email=str(record.get("author_email") or ""),
-                        authored_at=_parse_iso_datetime(authored_raw),
-                        committed_at=_parse_iso_datetime(committed_raw),
-                        title=str(record.get("title") or "").strip() or sha[:7],
-                        message=str(record.get("message") or record.get("title") or ""),
-                        parent_count=parent_count,
-                        additions=int(stats["additions"]),
-                        deletions=int(stats["deletions"]),
-                        web_url=str(record.get("web_url") or ""),
-                    )
+                commits_by_sha[sha] = GitLabCommitData(
+                    sha=sha,
+                    author_name=str(record.get("author_name") or "Unknown"),
+                    author_email=str(record.get("author_email") or ""),
+                    authored_at=_parse_iso_datetime(authored_raw),
+                    committed_at=_parse_iso_datetime(committed_raw),
+                    title=str(record.get("title") or "").strip() or sha[:7],
+                    message=str(record.get("message") or record.get("title") or ""),
+                    parent_count=parent_count,
+                    additions=int(stats["additions"]),
+                    deletions=int(stats["deletions"]),
+                    web_url=str(record.get("web_url") or ""),
+                    branches=[ref] if ref else [],
                 )
 
             next_url, next_params = self._advance_page(

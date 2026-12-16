@@ -1,5 +1,8 @@
 """Tests for GitLab integrations API and async GitLabClient using httpx.MockTransport."""
 
+import asyncio
+from datetime import UTC, datetime, timedelta
+
 import httpx
 import pytest
 
@@ -203,6 +206,11 @@ async def test_gitlab_client_all_refs_pages_each_branch_and_deduplicates() -> No
 
     assert [c.sha[0] for c in commits] == ["a", "b", "c", "d"]
     assert commit_requests == [("main", None), ("main", "2"), ("feature/x", None)]
+    by_sha = {c.sha: c for c in commits}
+    assert by_sha["a" * 40].branches == ["main"]
+    assert by_sha["b" * 40].branches == ["feature/x", "main"]
+    assert by_sha["c" * 40].branches == ["main"]
+    assert by_sha["d" * 40].branches == ["feature/x"]
 
 
 async def test_gitlab_client_single_ref_skips_branch_listing() -> None:
@@ -634,3 +642,105 @@ async def test_gitlab_client_omits_simple_so_archived_and_deletion_fields_are_pa
 
     get_call = next(params for path, params in captured_params if path == "/api/v4/projects/802")
     assert "simple" not in get_call
+
+
+async def test_gitlab_client_skips_stale_non_default_branches() -> None:
+    """Branches whose head commit is older than since - 24h are skipped unless default."""
+    since = datetime(2026, 12, 16, 0, 0, tzinfo=UTC)
+    requested_refs: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/repository/branches"):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "name": "main",
+                        "default": True,
+                        "commit": {"committed_date": "2026-11-01T00:00:00Z"},
+                    },
+                    {
+                        "name": "feature/active",
+                        "default": False,
+                        "commit": {"committed_date": "2026-12-15T12:00:00Z"},
+                    },
+                    {
+                        "name": "feature/stale",
+                        "default": False,
+                        "commit": {"committed_date": "2026-12-05T00:00:00Z"},
+                    },
+                    {
+                        "name": "feature/unknown",
+                        "default": False,
+                    },
+                ],
+            )
+        if path.endswith("/repository/commits"):
+            ref = request.url.params.get("ref_name")
+            requested_refs.append(ref)
+            if ref == "feature/active":
+                return httpx.Response(200, json=[_commit_payload("f" * 40)])
+            return httpx.Response(200, json=[])
+        return httpx.Response(404)
+
+    client = GitLabClient(
+        base_url="https://gitlab.example.com",
+        access_token="glpat-test",
+        transport=httpx.MockTransport(handler),
+    )
+    commits = await client.list_commits(
+        101,
+        since=since,
+        until=since + timedelta(days=1),
+        all_refs=True,
+        default_branch="main",
+    )
+
+    assert requested_refs == ["main", "feature/active", "feature/unknown"]
+    assert len(commits) == 1
+    assert commits[0].branches == ["feature/active"]
+
+
+async def test_gitlab_client_proactive_rate_limit_pacing_and_60s_retry_after(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """RateLimit-Remaining <= 2 pauses proactively and Retry-After honors up to 60 seconds."""
+    import time
+
+    sleep_calls: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        sleep_calls.append(seconds)
+
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+
+    call_count = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            return httpx.Response(
+                200,
+                headers={
+                    "RateLimit-Remaining": "1",
+                    "RateLimit-Reset": str(int(time.time()) + 8),
+                },
+                json={"version": "17.6.0"},
+            )
+        return httpx.Response(200, json=[])
+
+    client = GitLabClient(
+        base_url="https://gitlab.example.com",
+        access_token="glpat-test",
+        transport=httpx.MockTransport(handler),
+    )
+    assert client._retry_delay(httpx.Response(429, headers={"Retry-After": "45"}), 0) == 45.0
+    assert client._retry_delay(httpx.Response(429, headers={"Retry-After": "120"}), 0) == 60.0
+
+    async with client._build_client() as http_client:
+        await client._request(http_client, "GET", "/api/v4/version")
+        await client._request(http_client, "GET", "/api/v4/projects")
+
+    assert any(delay > 1.0 for delay in sleep_calls)

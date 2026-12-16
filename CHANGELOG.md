@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ### Changed
 
+- Reduced GitLab API rate-limit bursts (`HTTP 429`) in `GitLabClient` and `SyncService`: pruned stale non-default branches older than `since - 24h` during `all_refs` sync, recorded walked branch memberships directly instead of calling `/commits/{sha}/refs` per commit when `GITLAB_SYNC_ALL_REFS=true`, added proactive `RateLimit-Remaining` / `RateLimit-Reset` throttling plus `GITLAB_MIN_REQUEST_INTERVAL_SECONDS` (`0.05s`) host pacing, and raised the `Retry-After` cap to `60s`.
 - Prioritized `manual` sync runs (**Sync now**) ahead of queued `backfill` and `scheduled` runs in `SyncRepository.list_queued_run_ids`, and updated `SyncService.process_queued_runs` to re-query the queue between jobs so manual requests run immediately after the active repository finishes.
 - Enforced an **8–16 character** password policy (at least one letter and one number, symbols allowed, no spaces) on user creation, password resets, and self-service password changes while still allowing legacy passwords on sign-in and as `current_password`.
 - Tuned file-backed SQLite pragmas (`busy_timeout=30000`, `connect_args timeout=30`, `synchronous=NORMAL` alongside WAL) and switched sync worker ingestion to fetch-then-write 20-commit batches.

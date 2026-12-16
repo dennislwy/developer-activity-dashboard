@@ -1,6 +1,6 @@
 # How the Sync Worker Works
 
-> Last Updated: 2026-12-16 15:11:00
+> Last Updated: 2026-12-16 19:16:00
 
 This document explains how the GitLab sync worker collects commits from configured GitLab instances and stores them in SQLite or PostgreSQL for the Developer Activity Dashboard.
 
@@ -110,9 +110,9 @@ sequenceDiagram
     W->>DB: Load Project, IntegrationConnection & Developer email map
     opt GITLAB_SYNC_ALL_REFS=true
         W->>GL: GET /projects/{id}/repository/branches (all pages)
-        GL-->>W: Branch names
+        GL-->>W: Branch metadata + head committed_date
     end
-    loop Each branch (or the default branch only)
+    loop Active branches (default or committed_at >= since - 24h)
         W->>GL: GET /projects/{id}/repository/commits?with_stats=true&ref_name=...&since=...&until=...
         loop Until no Link rel="next" or x-next-page
             GL-->>W: Commit page (up to 100 commits)
@@ -129,7 +129,7 @@ sequenceDiagram
                 GL-->>W: Per-file diffs & generated_file / too_large flags
                 W->>W: Apply global + group + project file-exclusion rules
             end
-            opt GITLAB_COLLECT_BRANCH_REFS=true
+            opt GITLAB_COLLECT_BRANCH_REFS=true & GITLAB_SYNC_ALL_REFS=false
                 W->>GL: GET /projects/{id}/repository/commits/{sha}/refs?type=branch
                 GL-->>W: Branch names
             end
@@ -144,11 +144,11 @@ sequenceDiagram
 
 1. **Credential decryption:** Decrypts `integration_connections.encrypted_credential` in memory using Fernet (`CREDENTIAL_ENCRYPTION_KEY`) and passes it in the `PRIVATE-TOKEN` header. Tokens are never logged or returned by the API.
 2. **Commit listing & pagination:**
-   - With `GITLAB_SYNC_ALL_REFS=true`, lists every branch with `GET /api/v4/projects/{gitlab_project_id}/repository/branches?per_page=100`, then fetches the commits of each branch one by one. With `GITLAB_SYNC_ALL_REFS=false`, fetches only `ref_name=<default_branch>`.
+   - With `GITLAB_SYNC_ALL_REFS=true`, lists branches via `GET /api/v4/projects/{gitlab_project_id}/repository/branches?per_page=100` (which includes `default` and each branch head's `commit.committed_date`). Always walks the default branch and any branch lacking a timestamp, while pruning non-default branches whose head commit is older than `since - 24h` so stale branches do not trigger redundant commit queries. With `GITLAB_SYNC_ALL_REFS=false`, fetches only `ref_name=<default_branch>`.
    - Each fetch queries `GET /api/v4/projects/{gitlab_project_id}/repository/commits` with `with_stats=true`, `per_page=100`, `since`, `until` and `ref_name`.
    - The worker does not use `all=true`. On gitlab.com, `all=true` ignores `page` and returns the same first page every time, so a run would store only the newest 100 commits.
    - Follows `Link` (`rel="next"`) or `x-next-page` headers until exhausted. Never relies on `x-total` or `x-total-pages`.
-   - Deduplicates SHAs within the same run. A commit that is on several branches is stored once.
+   - Deduplicates SHAs within the same run while merging every branch name where each SHA was seen (`GitLabCommitData.branches`). A commit present on several branches is stored once with all traversed branch names.
    - Commits that only a tag can reach (on no branch) are not fetched.
 3. **Missing statistics protection:**
    - If a commit entry lacks valid non-negative integer `stats.additions` and `stats.deletions`, `GitLabClient` fetches `GET /api/v4/projects/{gitlab_project_id}/repository/commits/{sha}`.
@@ -169,8 +169,8 @@ sequenceDiagram
    - Processes commits in batches of **20** (`_COMMIT_BATCH_SIZE = 20`). For each batch, the worker completes all GitLab `/diff` and `/refs` HTTP requests *first* before writing to the database, then upserts commits (`ON CONFLICT (project_id, sha) DO UPDATE` via `app/db/base.py:dialect_upsert`), replaces `commit_files`, upserts `commit_branches`, and commits in one short transaction (milliseconds). This ensures SQLite write locks are never held across GitLab network I/O when the API and worker share a SQLite volume.
    - Tracks `commits_imported` (new SHAs) and `commits_updated` (existing SHAs). Re-syncing or overlapping windows never inflate commit totals.
 8. **Branch membership collection (optional):**
-   - When `GITLAB_COLLECT_BRANCH_REFS=true`, fetches `GET /api/v4/projects/{id}/repository/commits/{sha}/refs?type=branch` and upserts into `commit_branches` keyed by `(commit_id, branch_name)`.
-   - Non-fatal branch lookup errors are logged (with secrets redacted) and skipped so commit ingestion still succeeds.
+   - When `GITLAB_COLLECT_BRANCH_REFS=true` and `GITLAB_SYNC_ALL_REFS=true`, the worker records the branch names observed during the active-branch walk directly into `commit_branches` keyed by `(commit_id, branch_name)` with zero extra `/refs` HTTP requests.
+   - When `GITLAB_SYNC_ALL_REFS=false` (or when branch traversal yielded no branch list), it falls back to `GET /api/v4/projects/{id}/repository/commits/{sha}/refs?type=branch` (non-fatal errors are logged with secrets redacted and skipped).
 
 ---
 
@@ -178,11 +178,12 @@ sequenceDiagram
 
 ### Request-Level Protection (`app/domains/integrations/gitlab/client.py`)
 
-- **Bounded concurrency:** Each `GitLabClient` guards in-flight HTTP calls with an `asyncio.Semaphore` sized to `GITLAB_MAX_CONCURRENCY_PER_HOST` (default: `4`).
-- **Retryable failures:** HTTP `429`, `500`, `502`, `503`, `504`, and `httpx.HTTPError` transport failures are retried up to `GITLAB_MAX_RETRIES` times (default: `4`).
+- **Bounded concurrency & request pacing:** Each `GitLabClient` guards in-flight HTTP calls with an `asyncio.Semaphore` sized to `GITLAB_MAX_CONCURRENCY_PER_HOST` (default: `4`) and spaces request starts by at least `GITLAB_MIN_REQUEST_INTERVAL_SECONDS` (default: `0.05`s) via a shared per-host cooldown clock.
+- **Proactive header throttling:** Inspects `RateLimit-Remaining` and `RateLimit-Reset` on every response. When remaining quota drops to `3–10`, spaces requests evenly until reset (capped at `5s`); when remaining drops to `<= 2`, pauses the host until `RateLimit-Reset` (capped at `60s`) before sending the next request.
+- **Retryable failures:** HTTP `429`, `500`, `502`, `503`, `504`, and `httpx.HTTPError` transport failures are retried up to `GITLAB_MAX_RETRIES` times (default: `4`). HTTP `429` also advances the shared host cooldown clock so consecutive runs respect the wait.
 - **Backoff calculation:**
-  - If GitLab returns a numeric `Retry-After` header, the client waits `min(Retry-After, 30.0)` seconds.
-  - Otherwise it uses exponential backoff: `min(0.5 * 2^attempt, 30.0)` seconds.
+  - If GitLab returns a numeric `Retry-After` header, the client waits `min(Retry-After, 60.0)` seconds.
+  - Otherwise it uses exponential backoff: `min(0.5 * 2^attempt, 60.0)` seconds.
 - **Auth errors:** HTTP `401` and `403` fail immediately with `UpstreamError(code="gitlab_auth_error")` without retrying.
 
 ### Run-Level Failure Behavior (`app/domains/sync/service.py`)
@@ -192,9 +193,8 @@ sequenceDiagram
 
 ### Known Operational Trade-offs
 
-- With `GITLAB_COLLECT_BRANCH_REFS=true`, the worker performs one branch-ref API request per synced commit, which increases request volume during large initial backfills across many repositories.
+- Because `GITLAB_COLLECT_BRANCH_REFS=true` records branch names traversed during the active-branch walk, branch badges reflect branches active in that sync window rather than retroactively tagging older commits merged into a new branch later (unless re-synced or backfilled).
 - With `GITLAB_COLLECT_FILE_DIFFS=true`, the worker performs one `/commits/{sha}/diff` request per new or unindexed non-merge commit; once indexed (`files_indexed = true`), subsequent incremental syncs skip `/diff` and rule changes recalculate locally from `commit_files` with zero GitLab calls.
-- `GitLabClient` currently caps `Retry-After` at 30 seconds and does not proactively pause on `RateLimit-Remaining` / `RateLimit-Reset` headers.
 - Failed runs are not automatically re-queued immediately using `max_attempts`; they recover on the next scheduled interval or manual trigger.
 
 ---
@@ -231,6 +231,7 @@ All settings are loaded from `backend/.env` via `app/core/config.py`:
 | `GITLAB_REQUEST_TIMEOUT_SECONDS` | `30.0` | Per-request HTTP timeout to GitLab |
 | `GITLAB_MAX_CONCURRENCY_PER_HOST` | `4` | Max concurrent requests per GitLab client instance |
 | `GITLAB_MAX_RETRIES` | `4` | Max retries for HTTP `429`, `5xx`, and transport errors |
+| `GITLAB_MIN_REQUEST_INTERVAL_SECONDS` | `0.05` | Minimum spacing (seconds) between GitLab HTTP requests per host |
 | `SYNC_INTERVAL_SECONDS` | `900` | Minimum interval (seconds) between scheduled syncs per project (15 min) |
 | `SYNC_OVERLAP_SECONDS` | `3600` | Overlap window (seconds) subtracted from `watermark_at` on incremental syncs (1 hr) |
 | `SYNC_INITIAL_BACKFILL_DAYS` | `90` | Number of days fetched on a project's first sync or backfill |

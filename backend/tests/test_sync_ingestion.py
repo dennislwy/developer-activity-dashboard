@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.security import CredentialCipher
-from app.domains.commits.models import Commit
+from app.domains.commits.models import Commit, CommitBranch
 from app.domains.developers.schemas import DeveloperCreateRequest, DeveloperIdentityCreateRequest
 from app.domains.developers.service import DeveloperService
 from app.domains.integrations.gitlab.client import GitLabClient
@@ -341,6 +341,7 @@ async def test_sqlite_concurrent_writes_succeed_during_worker_gitlab_http_calls(
             if path.endswith("/repository/branches"):
                 return httpx.Response(200, json=[{"name": "main"}])
             if path.endswith("/repository/commits"):
+                assert_db_unlocked("list_commits")
                 return httpx.Response(
                     200,
                     json=[
@@ -410,8 +411,14 @@ async def test_sqlite_concurrent_writes_succeed_during_worker_gitlab_http_calls(
             assert result.commits_imported == 2
 
         assert "metadata_list_projects" in probe_writes
+        assert "list_commits" in probe_writes
         assert any(stage.startswith("commit_diff_") for stage in probe_writes)
-        assert any(stage.startswith("commit_refs_") for stage in probe_writes)
+        assert not any(stage.startswith("commit_refs_") for stage in probe_writes)
+
+        async with worker_factory() as session:
+            branch_rows = list((await session.execute(select(CommitBranch))).scalars().all())
+            assert len(branch_rows) == 2
+            assert {row.branch_name for row in branch_rows} == {"main"}
     finally:
         await api_engine.dispose()
         await worker_engine.dispose()

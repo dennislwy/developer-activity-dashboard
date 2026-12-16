@@ -68,6 +68,7 @@ def default_gitlab_client_factory(
         timeout_seconds=settings.gitlab_request_timeout_seconds,
         max_retries=settings.gitlab_max_retries,
         max_concurrency=settings.gitlab_max_concurrency_per_host,
+        min_request_interval_seconds=settings.gitlab_min_request_interval_seconds,
         transport=transport,
     )
 

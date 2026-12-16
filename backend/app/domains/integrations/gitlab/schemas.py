@@ -46,6 +46,7 @@ class GitLabCommitData(BaseModel):
     additions: int = Field(ge=0)
     deletions: int = Field(ge=0)
     web_url: str
+    branches: list[str] = Field(default_factory=list)
 
 
 class GitLabCommitDiffFile(BaseModel):

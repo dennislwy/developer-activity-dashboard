@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     gitlab_request_timeout_seconds: float = 30.0
     gitlab_max_concurrency_per_host: int = 4
     gitlab_max_retries: int = 4
+    gitlab_min_request_interval_seconds: float = Field(default=0.05, ge=0.0)
     sync_interval_seconds: int = 900
     sync_overlap_seconds: int = 3600
     sync_initial_backfill_days: int = 90
