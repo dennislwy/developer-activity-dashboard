@@ -26,8 +26,8 @@ function renderAt(path: string) {
   );
 }
 
-describe("AccountMenu self-service password change", () => {
-  it("allows any signed-in user to validate and update their password from the account menu", async () => {
+describe("AccountMenu & forced self-service password change", () => {
+  it("opens Change password only inside My account and enforces 8-16 alphanumeric policy", async () => {
     const user = userEvent.setup();
     storeToken("viewer-jwt", true);
 
@@ -47,6 +47,7 @@ describe("AccountMenu self-service password change", () => {
           display_name: "Viewer User",
           role: "viewer",
           is_active: true,
+          must_change_password: false,
         });
       }
       if (parsed.pathname.endsWith("/me/password") && method === "POST") {
@@ -94,15 +95,32 @@ describe("AccountMenu self-service password change", () => {
 
     renderAt("/dashboard");
 
+    // Outer account menu popover has My account, About, Sign out — NOT an outer Change password item.
     await user.click(await screen.findByRole("button", { name: /Open account menu/i }));
-    await user.click(screen.getByRole("button", { name: /Change password/i }));
+    expect(screen.queryByRole("button", { name: /Change password/i })).not.toBeInTheDocument();
+
+    // Opening My account reveals the Change password button.
+    await user.click(screen.getByRole("button", { name: /My account/i }));
+    const accountDialog = await screen.findByRole("dialog");
+    await user.click(within(accountDialog).getByRole("button", { name: /Change password/i }));
 
     const dialog = await screen.findByRole("dialog");
 
-    // Client-side mismatch blocks submission without hitting the backend.
+    // Policy rejects non-alphanumeric password (symbols) client-side.
     await user.type(within(dialog).getByLabelText("Current password"), "WrongPass123!");
-    await user.type(within(dialog).getByLabelText("New password"), "NewSecretPass123!");
-    await user.type(within(dialog).getByLabelText("Confirm new password"), "DifferentPass123!");
+    await user.type(within(dialog).getByLabelText("New password"), "NewSecret123!");
+    await user.type(within(dialog).getByLabelText("Confirm new password"), "NewSecret123!");
+    await user.click(within(dialog).getByRole("button", { name: /Update password/i }));
+
+    const policyAlert = await within(dialog).findByRole("alert");
+    expect(policyAlert).toHaveTextContent(/8–16 alphanumeric characters/i);
+    expect(passwordPayloads).toHaveLength(0);
+
+    // Mismatch blocks submission cleanly as well.
+    await user.clear(within(dialog).getByLabelText("New password"));
+    await user.type(within(dialog).getByLabelText("New password"), "NewSecret123");
+    await user.clear(within(dialog).getByLabelText("Confirm new password"));
+    await user.type(within(dialog).getByLabelText("Confirm new password"), "Different123");
     await user.click(within(dialog).getByRole("button", { name: /Update password/i }));
 
     expect(
@@ -110,15 +128,15 @@ describe("AccountMenu self-service password change", () => {
     ).toBeInTheDocument();
     expect(passwordPayloads).toHaveLength(0);
 
-    // Matching confirm password submits and displays backend 422 error without logging out.
+    // Matching valid alphanumeric password submits and surfaces backend 422 error.
     await user.clear(within(dialog).getByLabelText("Confirm new password"));
-    await user.type(within(dialog).getByLabelText("Confirm new password"), "NewSecretPass123!");
+    await user.type(within(dialog).getByLabelText("Confirm new password"), "NewSecret123");
     await user.click(within(dialog).getByRole("button", { name: /Update password/i }));
 
     expect(await within(dialog).findByText(/Current password is incorrect/i)).toBeInTheDocument();
     expect(passwordPayloads).toHaveLength(1);
 
-    // Correct current password updates successfully and shows confirmation state.
+    // Valid current password updates successfully and shows confirmation state.
     await user.clear(within(dialog).getByLabelText("Current password"));
     await user.type(within(dialog).getByLabelText("Current password"), "ViewerPass123!");
     await user.click(within(dialog).getByRole("button", { name: /Update password/i }));
@@ -128,13 +146,81 @@ describe("AccountMenu self-service password change", () => {
     });
     expect(passwordPayloads[1]).toEqual({
       current_password: "ViewerPass123!",
-      new_password: "NewSecretPass123!",
+      new_password: "NewSecret123",
     });
     expect(await within(dialog).findByText("Password updated")).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: /^Done$/i }));
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  }, 30000);
+
+  it("blocks Dashboard routes with ForcePasswordChangeGate when must_change_password is true", async () => {
+    const user = userEvent.setup();
+    storeToken("forced-jwt", true);
+
+    const requestedPaths: string[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const rawUrl =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const parsed = new URL(rawUrl, "http://127.0.0.1:5173");
+      const method = (init?.method ?? "GET").toUpperCase();
+      requestedPaths.push(`${method} ${parsed.pathname}`);
+
+      if (parsed.pathname.endsWith("/me") && method === "GET") {
+        return mockJson({
+          id: "viewer-2",
+          email: "reset@acme.com",
+          username: "resetuser",
+          display_name: "Reset User",
+          role: "viewer",
+          is_active: true,
+          must_change_password: true,
+        });
+      }
+      if (parsed.pathname.endsWith("/me/password") && method === "POST") {
+        return mockJson({ status: "password_updated" });
+      }
+      if (parsed.pathname.endsWith("/analytics/summary")) {
+        return mockJson({
+          from: "2026-11-26",
+          to: "2026-12-02",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: 0,
+            removed: 0,
+            total_lines: 0,
+            commits: 0,
+            active_projects: 0,
+            active_developers: 0,
+          },
+          developers: [],
+          projects: [],
+          data_as_of: null,
+        });
+      }
+      if (parsed.pathname.endsWith("/analytics/daily")) {
+        return mockJson({ stack_by: "developer", timezone: "Asia/Kuala_Lumpur", days: [] });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/dashboard");
+
+    // Non-dismissible forced password change screen appears without loading analytics first.
+    const gate = await screen.findByRole("region", { name: /Password change required/i });
+    expect(within(gate).getByText(/Reset User/)).toBeInTheDocument();
+    expect(requestedPaths.some((entry) => entry.includes("/analytics/"))).toBe(false);
+
+    await user.type(within(gate).getByLabelText("Temporary / current password"), "TempReset123");
+    await user.type(within(gate).getByLabelText("New password"), "FinalPass456");
+    await user.type(within(gate).getByLabelText("Confirm new password"), "FinalPass456");
+    await user.click(within(gate).getByRole("button", { name: /Set new password & continue/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: /^Dashboard$/i })).toBeInTheDocument();
     });
   });
 });

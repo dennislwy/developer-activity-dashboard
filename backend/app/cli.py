@@ -27,7 +27,7 @@ from app.domains.auth.service import UserAdminService
 
 def _prompt_password() -> str:
     """Read and confirm a password interactively without echoing characters."""
-    first = getpass.getpass("Password (min 8 chars): ")
+    first = getpass.getpass("Password (8-16 alphanumeric chars, letters & numbers): ")
     confirm = getpass.getpass("Confirm password: ")
     if first != confirm:
         raise ValueError("Passwords do not match")
@@ -62,7 +62,7 @@ def _build_parser() -> argparse.ArgumentParser:
     create_cmd.add_argument(
         "--password",
         default=None,
-        help="Account password (min 8 chars). Omit to enter securely via prompt.",
+        help="Account password (8-16 alphanumeric chars). Omit to enter securely via prompt.",
     )
     create_cmd.add_argument(
         "--inactive",
@@ -75,7 +75,7 @@ def _build_parser() -> argparse.ArgumentParser:
     pw_cmd.add_argument(
         "--password",
         default=None,
-        help="New password (min 8 chars). Omit to enter securely via prompt.",
+        help="New password (8-16 alphanumeric chars). Omit to enter securely via prompt.",
     )
 
     role_cmd = sub.add_parser("set-role", help="Change a user's role (admin or viewer).")

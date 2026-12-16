@@ -1,6 +1,6 @@
 # How the Frontend Works
 
-> Last Updated: 2026-12-16 11:16:15
+> Last Updated: 2026-12-16 12:40:00
 
 This document explains the architecture of the React frontend in `frontend/` and how it communicates with the FastAPI `/api/v1` backend.
 
@@ -19,6 +19,7 @@ This document explains the architecture of the React frontend in `frontend/` and
 frontend/
   src/
     components/
+      auth/         # ChangePasswordForm (shared by AccountMenu and ForcePasswordChangeGate)
       ui/           # Reusable Radix + Tailwind primitives (Button, Dialog, Popover, Checkbox, Input, Select, Skeleton)
       icons/        # Brand vector marks (GitLabLogo)
       layout/       # AppShell (collapsible sidebar + topbar), AccountMenu, NotificationMenu (Sync & Activity)
@@ -46,6 +47,7 @@ frontend/
       contributors.ts     # Per-project and per-group contributor aggregation for DeveloperAvatarStack
       dates.ts            # Monday-based UTC calendar math, 11 presets, >2-month detection, formatting
       gitlabDiscoveryTree.ts # Collapsible GitLab group/subgroup/repository discovery tree builder and filters
+      passwordPolicy.ts   # Shared 8-16 alphanumeric password validator and UI policy copy
       projectGroups.ts    # GitLab group/subgroup tree builder and breadcrumb resolution
       utils.ts            # Class merging, number/percent formatting, browser timezone, timestamp parts
     pages/
@@ -92,7 +94,7 @@ frontend/
 4. `apiRequest` attaches `Authorization: Bearer <token>` on every request. Any HTTP `401` on an authenticated call triggers `unauthorizedHandler`, clearing the token, resetting the React Query cache, and redirecting to `/login`.
 5. `AdminRoute` and `AppShell` hide the **System** navigation group (**Integrations**, **Sync**, and **Users**) for `viewer` accounts and redirect direct `/integrations`, `/sync`, and `/users` visits back to `/dashboard`.
 6. `ThemeProvider` manages `light`, `dark`, and `system` appearance preferences in `localStorage` (`dad_theme`), syncing `<html class="dark">` and listening for OS colour-scheme changes.
-7. `AccountMenu` provides a self-service **Change password** modal (accessible from the account popover and **My account** dialog) for both `admin` and `viewer` accounts, validating length/confirmation client-side and calling `POST /api/v1/me/password`.
+7. `AccountMenu` provides a self-service **Change password** modal inside the **My account** dialog for both `admin` and `viewer` accounts, enforcing the 8–16 alphanumeric policy and calling `POST /api/v1/me/password`. When an admin resets a user's password (`must_change_password: true`), `ProtectedRoute` renders `ForcePasswordChangeGate` before mounting dashboard routes or queries until the user sets a new password.
 
 ## 4. Global Filter State & Omitted-vs-Empty Query Contract
 
@@ -132,4 +134,4 @@ All server state is managed through TanStack Query hooks in `src/hooks/`:
 - **File Exclusion Rules (`/sync`, `/projects/groups/:groupKey`, `ProjectEditDialog`)**: Configure global glob/folder exclusion rules on **Sync** (with default presets, `.gitattributes` `generated_file` toggle, and local recalculation) and configure **Inherit / Extend / Override** cascades on individual project groups or repositories.
 - **Developers & Identities (`/developers`, `/developers/:developerId`)**: Create, edit, deactivate, and delete developers (including an in-modal **Delete developer** action inside **Edit developer & identities** with inline confirmation, `409` force-delete escalation, and redirect to `/developers` from the detail page); pick from 16 Okabe-Ito & Paul Tol color-blind-friendly chart colors; upload/remove custom avatars (ideal `192 × 192` px, max `200 KB`) or import avatars directly from GitLab; map multiple Git author emails with historical commit remapping; and triage unmapped Git authors from a collapsible panel.
 - **Sync (`/sync`)**: Monitor repository sync health (`GET /api/v1/sync/status`), trigger incremental `manual` or date-windowed `backfill` runs (`POST /api/v1/sync/runs`), and inspect live run telemetry with automatic polling while jobs are queued or running.
-- **Users (`/users`)**: View, filter, and search accounts (including **Last login** date & time), create `admin` or `viewer` users, edit profiles or reset passwords, and delete accounts with self-lockout and last-admin safeguards.
+- **Users (`/users`)**: View, filter, and search accounts (including **Last login** date & time and **Reset pending** status badges), create `admin` or `viewer` users, edit profiles or reset passwords (8–16 alphanumeric policy, flagging the account for mandatory password change on next login), and delete accounts with self-lockout and last-admin safeguards.

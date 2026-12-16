@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Self-service password change (`POST /api/v1/me/password`) accessible from **My account -> Change password** for all signed-in users (`admin` and `viewer`).
+- Forced password change on next login (`users.must_change_password`, Alembic migration `0007_user_must_change_password`) whenever an administrator or CLI resets another user's password, enforced by HTTP `403` (`password_change_required`) on non-auth API routes, a non-dismissible **Password change required** screen in the frontend, and a **Reset pending** status badge on the **Users** page.
+- Reusable database schema documentation template (`backend/docs/templates/database.template.md`) and structured **Automatic documentation update** rules in `backend/AGENTS.md` and `frontend/AGENTS.md`.
+
+### Changed
+
+- Enforced an **8–16 alphanumeric** password policy (letters and digits only, at least one letter and one number) on user creation, password resets, and self-service password changes while still allowing legacy passwords on sign-in and as `current_password`.
+- Tuned file-backed SQLite pragmas (`busy_timeout=30000`, `connect_args timeout=30`, `synchronous=NORMAL` alongside WAL) and switched sync worker ingestion to fetch-then-write 20-commit batches.
+
+### Fixed
+
+- Fixed `sqlite3.OperationalError: database is locked` when tracking groups or writing via the API while the sync worker runs on shared SQLite volumes by completing all GitLab HTTP requests before opening database write transactions in `SyncService.execute_run` and `IntegrationService.sync_connection_metadata`.
+- Fixed `handle_validation_error` (`backend/app/core/exceptions.py`) to serialize Pydantic `ValueError` validation context with `jsonable_encoder` so HTTP `422` responses never fail with a JSON serialization `TypeError`.
+
 ## [0.9.1] - 2026-12-16
 
 ### Added

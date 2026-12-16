@@ -8,6 +8,19 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 _USERNAME_RE = re.compile(r"^[a-zA-Z0-9._-]+$")
+PASSWORD_MIN_LENGTH = 8
+PASSWORD_MAX_LENGTH = 16
+_PASSWORD_ALNUM_RE = re.compile(r"^(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9]{8,16}$")
+PASSWORD_POLICY_ERROR = (
+    "Password must be 8-16 alphanumeric characters and include at least one letter and one number."
+)
+
+
+def _validate_password_policy(value: str) -> str:
+    """Enforce 8-16 alphanumeric characters with at least one letter and one number."""
+    if _PASSWORD_ALNUM_RE.match(value) is None:
+        raise ValueError(PASSWORD_POLICY_ERROR)
+    return value
 
 
 class LoginRequest(BaseModel):
@@ -29,6 +42,7 @@ class UserResponse(BaseModel):
     display_name: str
     role: str
     is_active: bool
+    must_change_password: bool = False
 
 
 class UserAdminResponse(UserResponse):
@@ -52,8 +66,14 @@ class UserCreateRequest(BaseModel):
     username: str = Field(..., min_length=2, max_length=64)
     display_name: str = Field(..., min_length=1, max_length=120)
     role: Literal["admin", "viewer"] = "viewer"
-    password: str = Field(..., min_length=8, max_length=128)
+    password: str = Field(..., min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
     is_active: bool = True
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: str) -> str:
+        """Enforce the 8-16 alphanumeric password policy."""
+        return _validate_password_policy(value)
 
     @field_validator("username")
     @classmethod
@@ -81,8 +101,18 @@ class UserUpdateRequest(BaseModel):
     username: str | None = Field(default=None, min_length=2, max_length=64)
     display_name: str | None = Field(default=None, min_length=1, max_length=120)
     role: Literal["admin", "viewer"] | None = None
-    password: str | None = Field(default=None, min_length=8, max_length=128)
+    password: str | None = Field(
+        default=None, min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH
+    )
     is_active: bool | None = None
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: str | None) -> str | None:
+        """Enforce the 8-16 alphanumeric password policy when resetting a password."""
+        if value is None:
+            return None
+        return _validate_password_policy(value)
 
     @field_validator("username")
     @classmethod
@@ -126,7 +156,13 @@ class ChangePasswordRequest(BaseModel):
     """Payload submitted by a signed-in user to change their own password."""
 
     current_password: str = Field(..., min_length=1, max_length=128)
-    new_password: str = Field(..., min_length=8, max_length=128)
+    new_password: str = Field(..., min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, value: str) -> str:
+        """Enforce the 8-16 alphanumeric password policy on new passwords."""
+        return _validate_password_policy(value)
 
 
 class ChangePasswordResponse(BaseModel):

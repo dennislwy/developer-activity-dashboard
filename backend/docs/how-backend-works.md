@@ -1,6 +1,6 @@
 # How the Backend Works
 
-> Last Updated: 2026-12-16 11:16:15
+> Last Updated: 2026-12-16 12:40:00
 
 This document explains the architecture, request flow, security model, dual-database persistence layer, and reporting engine of the Developer Activity Dashboard backend.
 
@@ -46,7 +46,7 @@ Each layer has one clear responsibility:
 | `app/core/` | Typed settings (`config.py`), password hashing/JWT/Fernet cipher (`security.py`), auth guards (`auth.py`), structured errors (`exceptions.py`), and secret-redacting logging (`logging.py`) |
 | `app/db/` | Declarative base, portable types & upsert helper (`base.py`), engine/session factories (`session.py`), ORM model registry (`models.py`), and idempotent dev seed (`seed.py`) |
 | `app/domains/` | Feature modules (`auth`, `integrations`, `developers`, `projects`, `commits`, `analytics`, `sync`), each encapsulating its own ORM models, Pydantic schemas, repositories, and services |
-| `alembic/` | Async Alembic environment (`env.py`) and portable schema migrations (`versions/0001_initial_schema.py` through `0006_group_file_exclusions.py`) |
+| `alembic/` | Async Alembic environment (`env.py`) and portable schema migrations (`versions/0001_initial_schema.py` through `0007_user_must_change_password.py`) |
 
 API request/response Pydantic schemas stay strictly separated from SQLAlchemy ORM models. Route handlers stay thin and delegate business rules to domain services.
 
@@ -60,7 +60,7 @@ API request/response Pydantic schemas stay strictly separated from SQLAlchemy OR
    - Configures CORS (`CORS_ORIGINS`), registers domain/validation JSON exception handlers, mounts `/api/v1`, and registers OpenAPI/Swagger (`/openapi.json`, `/api/openapi.json`, `/docs`, `/api/docs`) plus Scalar UI (`/scalar`, `/api/scalar`) when `ENABLE_API_DOCS=true`.
 2. **Per-request dependency injection (`app/api/deps.py`):**
    - `DbSession` yields an isolated `AsyncSession` scoped to the request.
-   - `CurrentUser` extracts the JWT from `Authorization: Bearer <token>` (or the `access_token` cookie), validates signature/expiry, and loads the active `User`.
+   - `CurrentUser` enforces active status and blocks requests with HTTP `403` (`password_change_required`) whenever `user.must_change_password` is `true` (while `AuthenticatedUser` allows `/api/v1/me`, `/api/v1/me/password`, and `/api/v1/auth/logout`).
    - `CurrentAdmin` enforces `user.role == "admin"` (returning HTTP `403` for non-admin users).
    - `ReportScopeDep` parses and validates shared date, developer, and project filters once before any analytics or commit query runs.
 3. **Structured error handling (`app/core/exceptions.py`):**
@@ -81,7 +81,7 @@ API request/response Pydantic schemas stay strictly separated from SQLAlchemy OR
 
 ### Authentication and Authorization
 
-- Passwords use **Argon2id** via `pwdlib`. Any signed-in user (admin or viewer) can self-service change their password via `POST /api/v1/me/password` (verifying `current_password`, enforcing 8–128 chars, and returning HTTP `422` on mismatch so a typo does not invalidate the session).
+- Passwords use **Argon2id** via `pwdlib`. All newly created or updated passwords must be **8–16 alphanumeric characters** containing at least one letter and one digit. When an administrator or CLI resets another user's password, `must_change_password` is set to `true`, blocking data/admin API endpoints (`403 password_change_required`) until the user completes `POST /api/v1/me/password` (verifying `current_password`, returning HTTP `422` on mismatch without invalidating the session).
 - Sessions use signed **HS256 JWT** access tokens (`pyjwt`) carrying `sub` (user UUID), `role` (`admin` or `viewer`), `iat`, and `exp`.
 - In `APP_ENV=production`, `create_app`, `create_access_token`, and `decode_access_token` enforce a non-placeholder `JWT_SECRET_KEY` with at least 32 characters (`DEFAULT_JWT_SECRET_KEY` is rejected).
 - Standard login tokens expire after `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` (default: 480 minutes / 8 hours); `remember_me=true` extends token lifetime to 7 days.

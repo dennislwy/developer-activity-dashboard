@@ -109,6 +109,7 @@ class AuthService:
             )
 
         user.password_hash = hash_password(payload.new_password)
+        user.must_change_password = False
         await self._session.commit()
         return ChangePasswordResponse()
 
@@ -226,6 +227,10 @@ class UserAdminService:
 
         if payload.password is not None:
             user.password_hash = hash_password(payload.password)
+            if acting_admin_id is None or user.id != acting_admin_id:
+                user.must_change_password = True
+            else:
+                user.must_change_password = False
 
         await self._session.commit()
         await self._session.refresh(user)

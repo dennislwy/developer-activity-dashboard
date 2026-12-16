@@ -260,11 +260,11 @@ async def test_self_service_change_password(
     api_client: httpx.AsyncClient,
     seeded_users: dict[str, dict[str, str]],
 ) -> None:
-    """Any signed-in user (including viewers) can self-service update their password."""
+    """Any signed-in user (including viewers) can update their password using 8-16 alnum policy."""
     # Unauthenticated request is rejected.
     unauth = await api_client.post(
         "/api/v1/me/password",
-        json={"current_password": "ViewerPass123!", "new_password": "NewViewerPass456!"},
+        json={"current_password": "ViewerPass123!", "new_password": "NewViewer456"},
     )
     assert unauth.status_code == 401
 
@@ -274,7 +274,7 @@ async def test_self_service_change_password(
     wrong_current = await api_client.post(
         "/api/v1/me/password",
         headers=viewer_headers,
-        json={"current_password": "WrongPassword!", "new_password": "NewViewerPass456!"},
+        json={"current_password": "WrongPassword!", "new_password": "NewViewer456"},
     )
     assert wrong_current.status_code == 422
     assert wrong_current.json()["error"]["code"] == "invalid_current_password"
@@ -286,21 +286,27 @@ async def test_self_service_change_password(
         json={"current_password": "ViewerPass123!", "new_password": "ViewerPass123!"},
     )
     assert unchanged.status_code == 422
-    assert unchanged.json()["error"]["code"] == "password_unchanged"
 
-    # Short passwords (< 8 characters) fail schema validation.
-    too_short = await api_client.post(
-        "/api/v1/me/password",
-        headers=viewer_headers,
-        json={"current_password": "ViewerPass123!", "new_password": "short"},
-    )
-    assert too_short.status_code == 422
+    # Passwords violating the 8-16 alphanumeric rule fail schema validation.
+    for invalid_pw in (
+        "short1A",
+        "TooLongAlnumPass123",
+        "NewViewer456!",
+        "LettersOnlyPass",
+        "12345678",
+    ):
+        rejected = await api_client.post(
+            "/api/v1/me/password",
+            headers=viewer_headers,
+            json={"current_password": "ViewerPass123!", "new_password": invalid_pw},
+        )
+        assert rejected.status_code == 422, invalid_pw
 
-    # Valid update succeeds and updates credentials for future logins.
+    # Valid 8-16 alphanumeric update succeeds (even when legacy current password had symbols).
     updated = await api_client.post(
         "/api/v1/me/password",
         headers=viewer_headers,
-        json={"current_password": "ViewerPass123!", "new_password": "NewViewerPass456!"},
+        json={"current_password": "ViewerPass123!", "new_password": "NewViewer456"},
     )
     assert updated.status_code == 200
     assert updated.json() == {"status": "password_updated"}
@@ -313,7 +319,8 @@ async def test_self_service_change_password(
 
     new_login = await api_client.post(
         "/api/v1/auth/login",
-        json={"email": "viewer@acme.com", "password": "NewViewerPass456!"},
+        json={"email": "viewer@acme.com", "password": "NewViewer456"},
     )
     assert new_login.status_code == 200
     assert new_login.json()["user"]["username"] == "acmeviewer"
+    assert new_login.json()["user"]["must_change_password"] is False

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Response
 
-from app.api.deps import AppSettings, CurrentUser, DbSession
+from app.api.deps import AppSettings, AuthenticatedUser, DbSession
 from app.domains.auth.schemas import (
     ChangePasswordRequest,
     ChangePasswordResponse,
@@ -28,14 +28,14 @@ async def login(
 
 
 @router.post("/auth/logout", response_model=LogoutResponse)
-async def logout(response: Response, _user: CurrentUser) -> LogoutResponse:
+async def logout(response: Response, _user: AuthenticatedUser) -> LogoutResponse:
     """Sign out the current session and clear any auth cookie."""
     response.delete_cookie("access_token")
     return LogoutResponse()
 
 
 @router.get("/me", response_model=UserResponse)
-async def get_me(user: CurrentUser) -> UserResponse:
+async def get_me(user: AuthenticatedUser) -> UserResponse:
     """Return the authenticated user's profile."""
     return UserResponse.model_validate(user)
 
@@ -43,7 +43,7 @@ async def get_me(user: CurrentUser) -> UserResponse:
 @router.post("/me/password", response_model=ChangePasswordResponse)
 async def change_my_password(
     payload: ChangePasswordRequest,
-    user: CurrentUser,
+    user: AuthenticatedUser,
     session: DbSession,
     settings: AppSettings,
 ) -> ChangePasswordResponse:

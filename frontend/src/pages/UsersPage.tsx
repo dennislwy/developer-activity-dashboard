@@ -23,6 +23,12 @@ import {
   useUsers,
 } from "@/hooks/useUsers";
 import { ApiError } from "@/lib/api";
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_POLICY_HINT,
+  validatePasswordPolicy,
+} from "@/lib/passwordPolicy";
 import { cn, deriveInitials, formatNumber, formatTimestampParts } from "@/lib/utils";
 import type { ManagedUser } from "@/types/api";
 import { Button } from "@/components/ui/button";
@@ -145,13 +151,19 @@ export function UsersPage() {
       setFormError("Display name, email, and username are required.");
       return;
     }
-    if (!editingUser && password.length < 8) {
-      setFormError("Password must be at least 8 characters long.");
-      return;
+    if (!editingUser) {
+      const policyError = validatePasswordPolicy(password);
+      if (policyError) {
+        setFormError(policyError);
+        return;
+      }
     }
-    if (editingUser && password.length > 0 && password.length < 8) {
-      setFormError("New password must be at least 8 characters long.");
-      return;
+    if (editingUser && password.length > 0) {
+      const policyError = validatePasswordPolicy(password);
+      if (policyError) {
+        setFormError(policyError);
+        return;
+      }
     }
 
     setFormError(null);
@@ -436,16 +448,23 @@ export function UsersPage() {
                         )}
                       </td>
                       <td className="px-3 py-3.5 whitespace-nowrap">
-                        {account.is_active ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#e6f5ee] px-2.5 py-0.5 text-[11px] font-semibold text-[#0e6746]">
-                            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                            Active
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center rounded-full bg-[#ffdad6] px-2.5 py-0.5 text-[11px] font-semibold text-[#93000a]">
-                            Disabled
-                          </span>
-                        )}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {account.is_active ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#e6f5ee] px-2.5 py-0.5 text-[11px] font-semibold text-[#0e6746]">
+                              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                              Active
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center rounded-full bg-[#ffdad6] px-2.5 py-0.5 text-[11px] font-semibold text-[#93000a]">
+                              Disabled
+                            </span>
+                          )}
+                          {account.must_change_password && (
+                            <span className="inline-flex items-center rounded-full bg-[#fff4e5] px-2 py-0.5 text-[11px] font-semibold text-[#9a5700]">
+                              Reset pending
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-3 py-3.5 text-xs whitespace-nowrap tabular-nums">
                         {lastLoginTs ? (
@@ -515,7 +534,7 @@ export function UsersPage() {
             </div>
           )}
 
-          <form onSubmit={handleSaveUser} className="space-y-3.5">
+          <form onSubmit={handleSaveUser} noValidate className="space-y-3.5">
             <div className="space-y-1">
               <label htmlFor="user-display-name" className="block text-xs font-medium text-[#191c21]">
                 Display name
@@ -596,10 +615,10 @@ export function UsersPage() {
                 Password{" "}
                 {editingUser ? (
                   <span className="font-normal text-[#777886]">
-                    (leave blank to keep existing password)
+                    (leave blank to keep existing)
                   </span>
                 ) : (
-                  <span className="font-normal text-[#777886]">(min 8 characters)</span>
+                  <span className="font-normal text-[#777886]">(8–16 alphanumeric characters)</span>
                 )}
               </label>
               <div className="relative">
@@ -607,7 +626,9 @@ export function UsersPage() {
                   id="user-password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="new-password"
-                  placeholder={editingUser ? "•••••••• (unchanged)" : "Minimum 8 characters"}
+                  minLength={PASSWORD_MIN_LENGTH}
+                  maxLength={PASSWORD_MAX_LENGTH}
+                  placeholder={editingUser ? "•••••••• (unchanged)" : "8–16 letters & numbers"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="pr-10"
@@ -625,6 +646,11 @@ export function UsersPage() {
                   )}
                 </button>
               </div>
+              <p className="text-[11px] text-[#777886]">
+                {editingUser
+                  ? `${PASSWORD_POLICY_HINT} Resetting another user's password requires them to change it on next login.`
+                  : PASSWORD_POLICY_HINT}
+              </p>
             </div>
 
             <DialogFooter className="pt-2">

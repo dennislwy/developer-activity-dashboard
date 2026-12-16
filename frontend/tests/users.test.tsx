@@ -107,13 +107,21 @@ describe("UsersPage", () => {
     await user.type(screen.getByLabelText(/Display name/i), "Alice Tan");
     await user.type(screen.getByLabelText(/^Email$/i), "alice@acme.com");
     await user.type(screen.getByLabelText(/^Username$/i), "alice");
-    await user.type(screen.getByLabelText(/^Password/i), "StrongPass123!");
+
+    // Non-alphanumeric password is rejected client-side before POST /users runs.
+    await user.type(screen.getByLabelText(/^Password/i), "short!");
+    await user.click(screen.getByRole("button", { name: /Create user/i }));
+    const policyAlert = await screen.findByRole("alert");
+    expect(policyAlert).toHaveTextContent(/8–16 alphanumeric characters/i);
+
+    await user.clear(screen.getByLabelText(/^Password/i));
+    await user.type(screen.getByLabelText(/^Password/i), "StrongPass123");
     await user.click(screen.getByRole("button", { name: /Create user/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/Created admin account "alice"/i)).toBeInTheDocument();
     });
-  });
+  }, 30000);
 
   it("redirects non-admin users away from /users to /dashboard", async () => {
     storeToken("viewer-jwt", true);

@@ -1,8 +1,8 @@
 # Backend Database Schema Reference
 
-> Last Updated: 2026-12-12 16:07:00
+> Last Updated: 2026-12-16 12:40:00
 
-Portable relational schema shared by **SQLite (`aiosqlite`)** and **PostgreSQL (`asyncpg`)** through SQLAlchemy 2.0 ORM models and Alembic migrations (`backend/alembic/versions/0001_initial_schema.py` through `0006_group_file_exclusions.py`).
+Portable relational schema shared by **SQLite (`aiosqlite`)** and **PostgreSQL (`asyncpg`)** through SQLAlchemy 2.0 ORM models and Alembic migrations (`backend/alembic/versions/0001_initial_schema.py` through `0007_user_must_change_password.py`).
 
 ## Conventions & Portability
 
@@ -53,6 +53,7 @@ Dashboard application accounts used for JWT login (`POST /api/v1/auth/login`), C
 | `role` | `TEXT` | No | `"viewer"` | Access role (`"admin"` or `"viewer"`). |
 | `password_hash` | `TEXT` | No | — | Argon2 password hash (`pwdlib`). |
 | `is_active` | `BOOLEAN` | No | `true` | Disabled accounts cannot authenticate. |
+| `must_change_password` | `BOOLEAN` | No | `false` | Forces the user to change their password on next login (set `true` after admin/CLI password resets). |
 | `last_login_at` | `UTCDateTime` | Yes | `NULL` | Most recent successful sign-in timestamp (UTC). |
 | `created_at` | `UTCDateTime` | No | `utc_now` | Account creation timestamp (UTC). |
 | `updated_at` | `UTCDateTime` | No | `utc_now` (on update) | Last modification timestamp (UTC). |

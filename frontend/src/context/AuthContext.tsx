@@ -31,6 +31,8 @@ export interface AuthContextValue {
   isAdmin: boolean;
   /** Authenticates credentials against `/api/v1/auth/login` and stores the bearer token. */
   login: (credentials: LoginRequest) => Promise<UserProfile>;
+  /** Clears the pending forced password-change flag after a successful self-service reset. */
+  clearMustChangePassword: () => void;
   /** Clears the stored bearer token and resets cached query state. */
   logout: () => void;
 }
@@ -112,6 +114,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
     [queryClient],
   );
 
+  const clearMustChangePassword = useCallback(() => {
+    setUser((prev) => (prev ? { ...prev, must_change_password: false } : prev));
+    queryClient.clear();
+  }, [queryClient]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -119,9 +126,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isAuthenticated: user !== null,
       isAdmin: user?.role === "admin",
       login,
+      clearMustChangePassword,
       logout,
     }),
-    [user, isLoading, login, logout],
+    [user, isLoading, login, clearMustChangePassword, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

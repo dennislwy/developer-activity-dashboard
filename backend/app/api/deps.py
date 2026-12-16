@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import BearerDependency, ensure_admin, resolve_current_user
 from app.core.config import Settings
+from app.core.exceptions import ForbiddenError
 from app.domains.analytics.filters import ReportFilterScope, build_report_filter_scope
 from app.domains.auth.models import User
 from app.domains.integrations.service import GitLabClientFactory
@@ -38,19 +39,34 @@ AppSettings = Annotated[Settings, Depends(get_app_settings)]
 GitLabFactoryDep = Annotated[GitLabClientFactory | None, Depends(get_gitlab_client_factory)]
 
 
-async def get_current_user(
+async def get_authenticated_user(
     request: Request,
     session: DbSession,
     settings: AppSettings,
     credentials: BearerDependency,
 ) -> User:
-    """Authenticate the caller via JWT bearer header or cookie."""
+    """Authenticate the caller via JWT bearer header or cookie without forced-reset guard."""
     return await resolve_current_user(
         request=request,
         session=session,
         settings=settings,
         credentials=credentials,
     )
+
+
+AuthenticatedUser = Annotated[User, Depends(get_authenticated_user)]
+
+
+async def get_current_user(
+    user: AuthenticatedUser,
+) -> User:
+    """Require an active user who does not have a pending forced password change."""
+    if user.must_change_password:
+        raise ForbiddenError(
+            "You must change your password before continuing.",
+            code="password_change_required",
+        )
+    return user
 
 
 async def get_current_admin(

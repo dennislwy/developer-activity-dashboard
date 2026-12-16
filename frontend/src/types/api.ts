@@ -8,6 +8,7 @@ export interface UserProfile {
   display_name: string;
   role: "admin" | "viewer" | string;
   is_active: boolean;
+  must_change_password?: boolean;
 }
 
 /**

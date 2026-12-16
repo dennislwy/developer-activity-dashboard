@@ -79,7 +79,7 @@ async def test_alembic_upgrade_and_downgrade_roundtrip(db_url: str) -> None:
         }.issubset(group_cols)
         assert {"raw_additions", "raw_deletions", "files_indexed"}.issubset(commit_cols)
         assert {"avatar_data", "avatar_content_type", "avatar_updated_at"}.issubset(developer_cols)
-        assert "last_login_at" in user_cols
+        assert {"last_login_at", "must_change_password"}.issubset(user_cols)
     finally:
         await engine.dispose()
 
