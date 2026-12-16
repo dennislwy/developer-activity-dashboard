@@ -260,7 +260,7 @@ async def test_self_service_change_password(
     api_client: httpx.AsyncClient,
     seeded_users: dict[str, dict[str, str]],
 ) -> None:
-    """Any signed-in user (including viewers) can update their password using 8-16 alnum policy."""
+    """Any signed-in user (including viewers) can update their password using 8-16 char policy."""
     # Unauthenticated request is rejected.
     unauth = await api_client.post(
         "/api/v1/me/password",
@@ -287,12 +287,12 @@ async def test_self_service_change_password(
     )
     assert unchanged.status_code == 422
 
-    # Passwords violating the 8-16 alphanumeric rule fail schema validation.
+    # Passwords violating the 8-16 char rule (length, missing letter/digit, or spaces) fail schema validation.
     for invalid_pw in (
         "short1A",
         "TooLongAlnumPass123",
-        "NewViewer456!",
-        "LettersOnlyPass",
+        "Space Pass12",
+        "LettersOnly!",
         "12345678",
     ):
         rejected = await api_client.post(
@@ -302,11 +302,11 @@ async def test_self_service_change_password(
         )
         assert rejected.status_code == 422, invalid_pw
 
-    # Valid 8-16 alphanumeric update succeeds (even when legacy current password had symbols).
+    # Valid 8-16 character password with letters, numbers, and symbols succeeds.
     updated = await api_client.post(
         "/api/v1/me/password",
         headers=viewer_headers,
-        json={"current_password": "ViewerPass123!", "new_password": "NewViewer456"},
+        json={"current_password": "ViewerPass123!", "new_password": "Q$PW2lF@nCl0ud"},
     )
     assert updated.status_code == 200
     assert updated.json() == {"status": "password_updated"}
@@ -319,7 +319,7 @@ async def test_self_service_change_password(
 
     new_login = await api_client.post(
         "/api/v1/auth/login",
-        json={"email": "viewer@acme.com", "password": "NewViewer456"},
+        json={"email": "viewer@acme.com", "password": "Q$PW2lF@nCl0ud"},
     )
     assert new_login.status_code == 200
     assert new_login.json()["user"]["username"] == "acmeviewer"

@@ -108,11 +108,11 @@ describe("UsersPage", () => {
     await user.type(screen.getByLabelText(/^Email$/i), "alice@acme.com");
     await user.type(screen.getByLabelText(/^Username$/i), "alice");
 
-    // Non-alphanumeric password is rejected client-side before POST /users runs.
+    // Password violating policy (too short and missing a number) is rejected client-side before POST /users runs.
     await user.type(screen.getByLabelText(/^Password/i), "short!");
     await user.click(screen.getByRole("button", { name: /Create user/i }));
     const policyAlert = await screen.findByRole("alert");
-    expect(policyAlert).toHaveTextContent(/8–16 alphanumeric characters/i);
+    expect(policyAlert).toHaveTextContent(/8–16 characters/i);
 
     await user.clear(screen.getByLabelText(/^Password/i));
     await user.type(screen.getByLabelText(/^Password/i), "StrongPass123");

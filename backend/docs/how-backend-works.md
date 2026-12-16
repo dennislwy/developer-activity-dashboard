@@ -1,6 +1,6 @@
 # How the Backend Works
 
-> Last Updated: 2026-12-16 12:40:00
+> Last Updated: 2026-12-16 14:33:00
 
 This document explains the architecture, request flow, security model, dual-database persistence layer, and reporting engine of the Developer Activity Dashboard backend.
 
@@ -81,7 +81,7 @@ API request/response Pydantic schemas stay strictly separated from SQLAlchemy OR
 
 ### Authentication and Authorization
 
-- Passwords use **Argon2id** via `pwdlib`. All newly created or updated passwords must be **8–16 alphanumeric characters** containing at least one letter and one digit. When an administrator or CLI resets another user's password, `must_change_password` is set to `true`, blocking data/admin API endpoints (`403 password_change_required`) until the user completes `POST /api/v1/me/password` (verifying `current_password`, returning HTTP `422` on mismatch without invalidating the session).
+- Passwords use **Argon2id** via `pwdlib`. All newly created or updated passwords must be **8–16 characters** containing at least one letter and one digit (symbols allowed, no spaces). When an administrator or CLI resets another user's password, `must_change_password` is set to `true`, blocking data/admin API endpoints (`403 password_change_required`) until the user completes `POST /api/v1/me/password` (verifying `current_password`, returning HTTP `422` on mismatch without invalidating the session).
 - Sessions use signed **HS256 JWT** access tokens (`pyjwt`) carrying `sub` (user UUID), `role` (`admin` or `viewer`), `iat`, and `exp`.
 - In `APP_ENV=production`, `create_app`, `create_access_token`, and `decode_access_token` enforce a non-placeholder `JWT_SECRET_KEY` with at least 32 characters (`DEFAULT_JWT_SECRET_KEY` is rejected).
 - Standard login tokens expire after `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` (default: 480 minutes / 8 hours); `remember_me=true` extends token lifetime to 7 days.

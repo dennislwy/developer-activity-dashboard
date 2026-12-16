@@ -618,7 +618,9 @@ export function UsersPage() {
                     (leave blank to keep existing)
                   </span>
                 ) : (
-                  <span className="font-normal text-[#777886]">(8–16 alphanumeric characters)</span>
+                  <span className="font-normal text-[#777886]">
+                    (8–16 characters, letters & numbers)
+                  </span>
                 )}
               </label>
               <div className="relative">
@@ -628,7 +630,7 @@ export function UsersPage() {
                   autoComplete="new-password"
                   minLength={PASSWORD_MIN_LENGTH}
                   maxLength={PASSWORD_MAX_LENGTH}
-                  placeholder={editingUser ? "•••••••• (unchanged)" : "8–16 letters & numbers"}
+                  placeholder={editingUser ? "•••••••• (unchanged)" : "8–16 chars, letters & numbers"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="pr-10"

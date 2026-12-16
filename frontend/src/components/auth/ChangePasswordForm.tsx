@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { ApiError, apiRequest } from "@/lib/api";
 import {
   PASSWORD_MAX_LENGTH,
@@ -31,8 +31,69 @@ export interface ChangePasswordFormProps {
   onBusyChange?: (busy: boolean) => void;
 }
 
+interface PasswordVisibilityInputProps {
+  id: string;
+  autoComplete: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+  visible: boolean;
+  onToggleVisible: () => void;
+  showLabel: string;
+  hideLabel: string;
+  minLength?: number;
+  maxLength?: number;
+}
+
+function PasswordVisibilityInput({
+  id,
+  autoComplete,
+  value,
+  onChange,
+  disabled,
+  visible,
+  onToggleVisible,
+  showLabel,
+  hideLabel,
+  minLength,
+  maxLength,
+}: PasswordVisibilityInputProps) {
+  const toggleLabel = visible ? hideLabel : showLabel;
+  return (
+    <div className="relative">
+      <Input
+        id={id}
+        type={visible ? "text" : "password"}
+        autoComplete={autoComplete}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        minLength={minLength}
+        maxLength={maxLength}
+        className="pr-10"
+        required
+      />
+      <button
+        type="button"
+        onClick={onToggleVisible}
+        disabled={disabled}
+        aria-label={toggleLabel}
+        aria-pressed={visible}
+        title={toggleLabel}
+        className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1 text-[#777886] transition-colors hover:bg-[#f2f3ff] hover:text-[#4d15c9] disabled:pointer-events-none disabled:opacity-50"
+      >
+        {visible ? (
+          <EyeOff className="h-4 w-4" aria-hidden="true" />
+        ) : (
+          <Eye className="h-4 w-4" aria-hidden="true" />
+        )}
+      </button>
+    </div>
+  );
+}
+
 /**
- * Reusable password-change form enforcing the 8-16 alphanumeric policy and calling
+ * Reusable password-change form enforcing the 8-16 character password policy and calling
  * `POST /api/v1/me/password`.
  *
  * @param props - Lifecycle callbacks and button/label customization.
@@ -50,6 +111,9 @@ export function ChangePasswordForm({
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -93,6 +157,9 @@ export function ChangePasswordForm({
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      setShowCurrentPassword(false);
+      setShowNewPassword(false);
+      setShowConfirmPassword(false);
       onBusyChange?.(false);
       onSuccess();
     } catch (err) {
@@ -121,14 +188,16 @@ export function ChangePasswordForm({
         >
           {currentPasswordLabel}
         </label>
-        <Input
+        <PasswordVisibilityInput
           id="change-current-password"
-          type="password"
           autoComplete="current-password"
           value={currentPassword}
-          onChange={(e) => setCurrentPassword(e.target.value)}
+          onChange={setCurrentPassword}
           disabled={submitting}
-          required
+          visible={showCurrentPassword}
+          onToggleVisible={() => setShowCurrentPassword((prev) => !prev)}
+          showLabel="Show current password"
+          hideLabel="Hide current password"
         />
       </div>
 
@@ -139,16 +208,18 @@ export function ChangePasswordForm({
         >
           New password
         </label>
-        <Input
+        <PasswordVisibilityInput
           id="change-new-password"
-          type="password"
           autoComplete="new-password"
           value={newPassword}
-          onChange={(e) => setNewPassword(e.target.value)}
+          onChange={setNewPassword}
           disabled={submitting}
+          visible={showNewPassword}
+          onToggleVisible={() => setShowNewPassword((prev) => !prev)}
+          showLabel="Show new password"
+          hideLabel="Hide new password"
           minLength={PASSWORD_MIN_LENGTH}
           maxLength={PASSWORD_MAX_LENGTH}
-          required
         />
         <p className="mt-1 text-[11px] text-[#777886]">{PASSWORD_POLICY_HINT}</p>
       </div>
@@ -160,16 +231,18 @@ export function ChangePasswordForm({
         >
           Confirm new password
         </label>
-        <Input
+        <PasswordVisibilityInput
           id="change-confirm-password"
-          type="password"
           autoComplete="new-password"
           value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)}
+          onChange={setConfirmPassword}
           disabled={submitting}
+          visible={showConfirmPassword}
+          onToggleVisible={() => setShowConfirmPassword((prev) => !prev)}
+          showLabel="Show confirm new password"
+          hideLabel="Hide confirm new password"
           minLength={PASSWORD_MIN_LENGTH}
           maxLength={PASSWORD_MAX_LENGTH}
-          required
         />
       </div>
 

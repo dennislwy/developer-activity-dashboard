@@ -27,7 +27,7 @@ function renderAt(path: string) {
 }
 
 describe("AccountMenu & forced self-service password change", () => {
-  it("opens Change password only inside My account and enforces 8-16 alphanumeric policy", async () => {
+  it("opens Change password only inside My account and enforces 8-16 character policy", async () => {
     const user = userEvent.setup();
     storeToken("viewer-jwt", true);
 
@@ -106,21 +106,51 @@ describe("AccountMenu & forced self-service password change", () => {
 
     const dialog = await screen.findByRole("dialog");
 
-    // Policy rejects non-alphanumeric password (symbols) client-side.
+    const currentInput = within(dialog).getByLabelText("Current password");
+    const newInput = within(dialog).getByLabelText("New password");
+    const confirmInput = within(dialog).getByLabelText("Confirm new password");
+
+    // All three password fields start masked and toggle independently via their eye buttons.
+    expect(currentInput).toHaveAttribute("type", "password");
+    expect(newInput).toHaveAttribute("type", "password");
+    expect(confirmInput).toHaveAttribute("type", "password");
+
+    await user.click(within(dialog).getByRole("button", { name: "Show current password" }));
+    expect(currentInput).toHaveAttribute("type", "text");
+    expect(newInput).toHaveAttribute("type", "password");
+    expect(confirmInput).toHaveAttribute("type", "password");
+    await user.click(within(dialog).getByRole("button", { name: "Hide current password" }));
+    expect(currentInput).toHaveAttribute("type", "password");
+
+    await user.click(within(dialog).getByRole("button", { name: "Show new password" }));
+    expect(currentInput).toHaveAttribute("type", "password");
+    expect(newInput).toHaveAttribute("type", "text");
+    expect(confirmInput).toHaveAttribute("type", "password");
+    await user.click(within(dialog).getByRole("button", { name: "Hide new password" }));
+    expect(newInput).toHaveAttribute("type", "password");
+
+    await user.click(within(dialog).getByRole("button", { name: "Show confirm new password" }));
+    expect(currentInput).toHaveAttribute("type", "password");
+    expect(newInput).toHaveAttribute("type", "password");
+    expect(confirmInput).toHaveAttribute("type", "text");
+    await user.click(within(dialog).getByRole("button", { name: "Hide confirm new password" }));
+    expect(confirmInput).toHaveAttribute("type", "password");
+
+    // Policy rejects missing number or whitespace client-side while allowing symbols.
     await user.type(within(dialog).getByLabelText("Current password"), "WrongPass123!");
-    await user.type(within(dialog).getByLabelText("New password"), "NewSecret123!");
-    await user.type(within(dialog).getByLabelText("Confirm new password"), "NewSecret123!");
+    await user.type(within(dialog).getByLabelText("New password"), "LettersOnly!");
+    await user.type(within(dialog).getByLabelText("Confirm new password"), "LettersOnly!");
     await user.click(within(dialog).getByRole("button", { name: /Update password/i }));
 
     const policyAlert = await within(dialog).findByRole("alert");
-    expect(policyAlert).toHaveTextContent(/8–16 alphanumeric characters/i);
+    expect(policyAlert).toHaveTextContent(/8–16 characters/i);
     expect(passwordPayloads).toHaveLength(0);
 
     // Mismatch blocks submission cleanly as well.
     await user.clear(within(dialog).getByLabelText("New password"));
-    await user.type(within(dialog).getByLabelText("New password"), "NewSecret123");
+    await user.type(within(dialog).getByLabelText("New password"), "Q$PW2lF@nCl0ud");
     await user.clear(within(dialog).getByLabelText("Confirm new password"));
-    await user.type(within(dialog).getByLabelText("Confirm new password"), "Different123");
+    await user.type(within(dialog).getByLabelText("Confirm new password"), "Different123!");
     await user.click(within(dialog).getByRole("button", { name: /Update password/i }));
 
     expect(
@@ -128,9 +158,9 @@ describe("AccountMenu & forced self-service password change", () => {
     ).toBeInTheDocument();
     expect(passwordPayloads).toHaveLength(0);
 
-    // Matching valid alphanumeric password submits and surfaces backend 422 error.
+    // Matching valid password (including symbols) submits and surfaces backend 422 error.
     await user.clear(within(dialog).getByLabelText("Confirm new password"));
-    await user.type(within(dialog).getByLabelText("Confirm new password"), "NewSecret123");
+    await user.type(within(dialog).getByLabelText("Confirm new password"), "Q$PW2lF@nCl0ud");
     await user.click(within(dialog).getByRole("button", { name: /Update password/i }));
 
     expect(await within(dialog).findByText(/Current password is incorrect/i)).toBeInTheDocument();
@@ -146,7 +176,7 @@ describe("AccountMenu & forced self-service password change", () => {
     });
     expect(passwordPayloads[1]).toEqual({
       current_password: "ViewerPass123!",
-      new_password: "NewSecret123",
+      new_password: "Q$PW2lF@nCl0ud",
     });
     expect(await within(dialog).findByText("Password updated")).toBeInTheDocument();
 

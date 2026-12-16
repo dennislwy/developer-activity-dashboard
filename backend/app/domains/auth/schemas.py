@@ -10,15 +10,15 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 _USERNAME_RE = re.compile(r"^[a-zA-Z0-9._-]+$")
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 16
-_PASSWORD_ALNUM_RE = re.compile(r"^(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9]{8,16}$")
+_PASSWORD_POLICY_RE = re.compile(r"^(?=.*[A-Za-z])(?=.*\d)[\x21-\x7E]{8,16}$")
 PASSWORD_POLICY_ERROR = (
-    "Password must be 8-16 alphanumeric characters and include at least one letter and one number."
+    "Password must be 8-16 characters and include at least one letter and one number (symbols allowed, no spaces)."
 )
 
 
 def _validate_password_policy(value: str) -> str:
-    """Enforce 8-16 alphanumeric characters with at least one letter and one number."""
-    if _PASSWORD_ALNUM_RE.match(value) is None:
+    """Enforce 8-16 printable non-space characters with at least one letter and one number."""
+    if _PASSWORD_POLICY_RE.match(value) is None:
         raise ValueError(PASSWORD_POLICY_ERROR)
     return value
 
@@ -72,7 +72,7 @@ class UserCreateRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def validate_password(cls, value: str) -> str:
-        """Enforce the 8-16 alphanumeric password policy."""
+        """Enforce the 8-16 character password policy."""
         return _validate_password_policy(value)
 
     @field_validator("username")
@@ -109,7 +109,7 @@ class UserUpdateRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def validate_password(cls, value: str | None) -> str | None:
-        """Enforce the 8-16 alphanumeric password policy when resetting a password."""
+        """Enforce the 8-16 character password policy when resetting a password."""
         if value is None:
             return None
         return _validate_password_policy(value)
@@ -161,7 +161,7 @@ class ChangePasswordRequest(BaseModel):
     @field_validator("new_password")
     @classmethod
     def validate_new_password(cls, value: str) -> str:
-        """Enforce the 8-16 alphanumeric password policy on new passwords."""
+        """Enforce the 8-16 character password policy on new passwords."""
         return _validate_password_policy(value)
 
 
