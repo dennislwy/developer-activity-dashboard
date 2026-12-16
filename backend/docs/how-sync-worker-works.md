@@ -1,6 +1,6 @@
 # How the Sync Worker Works
 
-> Last Updated: 2026-12-16 11:16:15
+> Last Updated: 2026-12-16 15:11:00
 
 This document explains how the GitLab sync worker collects commits from configured GitLab instances and stores them in SQLite or PostgreSQL for the Developer Activity Dashboard.
 
@@ -50,8 +50,8 @@ On startup, it creates a unique `worker_id` (`<hostname>-<8-char-hex>`), registe
    - Skips any project whose `last_success_at` is newer than `now - SYNC_INTERVAL_SECONDS` (default: 15 minutes).
    - Inserts a `scheduled` row into `sync_runs` for every remaining due project.
 3. **Process queued runs (`process_queued_runs`)**:
-   - Selects up to 20 `queued` runs ordered oldest-first (`requested_at ASC`).
-   - Executes each run sequentially via `SyncService.execute_run(run_id, worker_id=worker_id)`.
+   - Re-queries `queued` runs before each job (`limit` up to 20 per worker cycle), ordered by trigger priority (`manual` > `backfill` > `scheduled`), then oldest-first (`requested_at ASC`, `id ASC`).
+   - Executes each claimed run via `SyncService.execute_run(run_id, worker_id=worker_id)` and re-queries the queue immediately afterward so clicking **Sync now** jumps ahead of any remaining queued `backfill` or `scheduled` runs as soon as the active repository finishes.
 4. **Sleep**:
    - Waits `WORKER_POLL_INTERVAL_SECONDS` (default: 5 seconds) or exits immediately if shutdown was requested.
 

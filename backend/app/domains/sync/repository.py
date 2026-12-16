@@ -1,11 +1,11 @@
 """Database repository for sync state, atomic run claiming, and commit upserts."""
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import date, datetime
 from typing import Any, cast
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import case, delete, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -81,14 +81,26 @@ class SyncRepository:
         )
         return (await self._session.execute(stmt)).scalar_one_or_none() is not None
 
-    async def list_queued_run_ids(self, *, limit: int = 20) -> list[uuid.UUID]:
-        """Return queued sync run IDs ordered oldest-first."""
-        stmt = (
-            select(SyncRun.id)
-            .where(SyncRun.status == "queued")
-            .order_by(SyncRun.requested_at.asc())
-            .limit(limit)
+    async def list_queued_run_ids(
+        self,
+        *,
+        limit: int = 20,
+        exclude_ids: Collection[uuid.UUID] | None = None,
+    ) -> list[uuid.UUID]:
+        """Return queued sync run IDs ordered by trigger priority then oldest-first."""
+        trigger_priority = case(
+            (SyncRun.trigger == "manual", 0),
+            (SyncRun.trigger == "backfill", 1),
+            else_=2,
         )
+        stmt = select(SyncRun.id).where(SyncRun.status == "queued")
+        if exclude_ids:
+            stmt = stmt.where(SyncRun.id.notin_(exclude_ids))
+        stmt = stmt.order_by(
+            trigger_priority.asc(),
+            SyncRun.requested_at.asc(),
+            SyncRun.id.asc(),
+        ).limit(limit)
         result = await self._session.execute(stmt)
         return [row[0] for row in result.all()]
 

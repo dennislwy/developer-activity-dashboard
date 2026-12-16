@@ -418,13 +418,28 @@ class SyncService:
     async def process_queued_runs(
         self, *, worker_id: str, limit: int = 20
     ) -> list[SyncRunResponse]:
-        """Claim and process currently queued sync runs."""
-        run_ids = await self._repo.list_queued_run_ids(limit=limit)
+        """Claim and process queued sync runs, re-querying for higher-priority runs between jobs."""
         completed: list[SyncRunResponse] = []
-        for run_id in run_ids:
-            result = await self.execute_run(run_id, worker_id=worker_id)
-            if result is not None:
-                completed.append(result)
+        skipped_ids: set[uuid.UUID] = set()
+        for _ in range(limit):
+            candidate_ids = await self._repo.list_queued_run_ids(
+                limit=limit,
+                exclude_ids=skipped_ids,
+            )
+            if not candidate_ids:
+                break
+
+            claimed_any = False
+            for run_id in candidate_ids:
+                result = await self.execute_run(run_id, worker_id=worker_id)
+                if result is not None:
+                    completed.append(result)
+                    claimed_any = True
+                    break
+                skipped_ids.add(run_id)
+
+            if not claimed_any:
+                break
         return completed
 
     async def sync_all_active_connections_metadata(self) -> int:

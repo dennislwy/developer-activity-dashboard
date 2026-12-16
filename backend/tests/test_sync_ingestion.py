@@ -1,6 +1,6 @@
 """Tests for sync ingestion idempotency, identity aliases, job claiming, and watermarks."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from sqlalchemy import func, select
@@ -415,3 +415,159 @@ async def test_sqlite_concurrent_writes_succeed_during_worker_gitlab_http_calls(
     finally:
         await api_engine.dispose()
         await worker_engine.dispose()
+
+
+async def test_sync_queue_prioritizes_manual_and_preempts_mid_batch(
+    session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+) -> None:
+    """Manual runs jump ahead of queued backfill/scheduled runs and preempt mid-batch."""
+    async with session_factory() as session:
+        conn, proj_a, _ = await _setup_project_and_developers(session, test_settings)
+        proj_repo = ProjectRepository(session)
+        proj_b = await proj_repo.create(
+            connection_id=conn.id,
+            gitlab_project_id=901,
+            name="Service B",
+            repository_path="acme/service-b",
+            description=None,
+            web_url="https://gitlab.com/acme/service-b",
+            default_branch="main",
+            color="#3572a5",
+            is_active=True,
+        )
+        proj_c = await proj_repo.create(
+            connection_id=conn.id,
+            gitlab_project_id=902,
+            name="Service C",
+            repository_path="acme/service-c",
+            description=None,
+            web_url="https://gitlab.com/acme/service-c",
+            default_branch="main",
+            color="#0e6746",
+            is_active=True,
+        )
+        proj_d = await proj_repo.create(
+            connection_id=conn.id,
+            gitlab_project_id=903,
+            name="Service D",
+            repository_path="acme/service-d",
+            description=None,
+            web_url="https://gitlab.com/acme/service-d",
+            default_branch="main",
+            color="#b86b00",
+            is_active=True,
+        )
+        await session.commit()
+
+        # 1. Static queue ordering: manual -> backfill -> scheduled, FIFO within each tier.
+        repo = SyncRepository(session)
+        base_time = datetime(2026, 12, 16, 6, 0, tzinfo=UTC)
+        sched_old = await repo.create_run(
+            project_id=proj_a.id,
+            trigger="scheduled",
+            window_from=base_time - timedelta(days=1),
+            window_to=base_time,
+        )
+        sched_old.requested_at = base_time
+        backfill_mid = await repo.create_run(
+            project_id=proj_b.id,
+            trigger="backfill",
+            window_from=base_time - timedelta(days=1),
+            window_to=base_time,
+        )
+        backfill_mid.requested_at = base_time + timedelta(seconds=10)
+        manual_first = await repo.create_run(
+            project_id=proj_c.id,
+            trigger="manual",
+            window_from=base_time - timedelta(days=1),
+            window_to=base_time,
+        )
+        manual_first.requested_at = base_time + timedelta(seconds=20)
+        manual_second = await repo.create_run(
+            project_id=proj_d.id,
+            trigger="manual",
+            window_from=base_time - timedelta(days=1),
+            window_to=base_time,
+        )
+        manual_second.requested_at = base_time + timedelta(seconds=30)
+        await session.commit()
+
+        ordered_ids = await repo.list_queued_run_ids(limit=10)
+        assert ordered_ids == [
+            manual_first.id,
+            manual_second.id,
+            backfill_mid.id,
+            sched_old.id,
+        ]
+        assert await repo.list_queued_run_ids(limit=10, exclude_ids={manual_first.id}) == [
+            manual_second.id,
+            backfill_mid.id,
+            sched_old.id,
+        ]
+
+        # Clear initial test rows before verifying mid-batch preemption.
+        for run in (sched_old, backfill_mid, manual_first, manual_second):
+            await session.delete(run)
+        await session.commit()
+
+    # 2. Mid-batch preemption: enqueue 3 scheduled runs (A, B, C). While A is running,
+    #    enqueue a manual run for D; D must execute second before B and C.
+    executed_project_ids: list[int] = []
+    manual_enqueued = False
+
+    # Inject a manual SyncRun into the DB mid-batch when project A runs.
+    class PreemptionTransport(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            nonlocal manual_enqueued
+            path = request.url.path
+            parts = path.split("/")
+            # /api/v4/projects/{gitlab_project_id}/repository/commits
+            if "/projects/" in path and path.endswith("/repository/commits"):
+                proj_idx = parts.index("projects") + 1
+                gitlab_project_id = int(parts[proj_idx])
+                executed_project_ids.append(gitlab_project_id)
+                if gitlab_project_id == 900 and not manual_enqueued:
+                    manual_enqueued = True
+                    async with session_factory() as trigger_session:
+                        trigger_service = SyncService(
+                            trigger_session,
+                            test_settings,
+                            client_factory=client_factory,
+                        )
+                        await trigger_service.enqueue_runs(
+                            SyncRunCreateRequest(project_ids=[proj_d.id], trigger="manual")
+                        )
+                return httpx.Response(200, json=[])
+            if path.endswith("/repository/branches"):
+                return httpx.Response(200, json=[{"name": "main"}])
+            return httpx.Response(404)
+
+    transport = PreemptionTransport()
+    client_factory = lambda connection, token, cfg: GitLabClient(  # noqa: E731
+        base_url=connection.base_url,
+        access_token=token,
+        backoff_base_seconds=0.0,
+        transport=transport,
+    )
+
+    async with session_factory() as session:
+        repo = SyncRepository(session)
+        t0 = datetime(2026, 12, 16, 6, 30, tzinfo=UTC)
+        for idx, proj in enumerate((proj_a, proj_b, proj_c)):
+            queued = await repo.create_run(
+                project_id=proj.id,
+                trigger="scheduled",
+                window_from=t0 - timedelta(days=1),
+                window_to=t0,
+            )
+            queued.requested_at = t0 + timedelta(seconds=idx)
+        await session.commit()
+
+        sync_service = SyncService(session, test_settings, client_factory=client_factory)
+        results = await sync_service.process_queued_runs(worker_id="w-prio", limit=10)
+
+    assert manual_enqueued is True
+    assert len(results) == 4
+    assert executed_project_ids == [900, 903, 901, 902]
+    assert [r.trigger for r in results] == ["scheduled", "manual", "scheduled", "scheduled"]
