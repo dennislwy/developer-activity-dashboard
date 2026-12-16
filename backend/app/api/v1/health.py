@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from app.api.deps import AppSettings, DbSession
+from app.core.version import get_build_version
 
 router = APIRouter(tags=["health"])
 
@@ -15,6 +16,7 @@ class HealthResponse(BaseModel):
     status: str
     database: str
     timezone: str
+    version: str
 
 
 @router.get("/healthz", response_model=HealthResponse)
@@ -26,4 +28,5 @@ async def healthz(session: DbSession, settings: AppSettings) -> HealthResponse:
         status="ok",
         database=db_backend,
         timezone=settings.reporting_timezone,
+        version=get_build_version(),
     )

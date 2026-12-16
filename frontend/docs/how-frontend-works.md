@@ -1,6 +1,6 @@
 # How the Frontend Works
 
-> Last Updated: 2026-12-16 14:33:00
+> Last Updated: 2026-12-16 17:50:00
 
 This document explains the architecture of the React frontend in `frontend/` and how it communicates with the FastAPI `/api/v1` backend.
 
@@ -50,6 +50,7 @@ frontend/
       passwordPolicy.ts   # Shared 8-16 character password validator (letters, numbers, optional symbols) and UI policy copy
       projectGroups.ts    # GitLab group/subgroup tree builder and breadcrumb resolution
       utils.ts            # Class merging, number/percent formatting, browser timezone, timestamp parts
+      version.ts          # Build-time `<semver>-<short-sha>` formatter and FRONTEND_VERSION constant
     pages/
       LoginPage.tsx
       DashboardPage.tsx
@@ -94,7 +95,7 @@ frontend/
 4. `apiRequest` attaches `Authorization: Bearer <token>` on every request. Any HTTP `401` on an authenticated call triggers `unauthorizedHandler`, clearing the token, resetting the React Query cache, and redirecting to `/login`.
 5. `AdminRoute` and `AppShell` hide the **System** navigation group (**Integrations**, **Sync**, and **Users**) for `viewer` accounts and redirect direct `/integrations`, `/sync`, and `/users` visits back to `/dashboard`.
 6. `ThemeProvider` manages `light`, `dark`, and `system` appearance preferences in `localStorage` (`dad_theme`), syncing `<html class="dark">` and listening for OS colour-scheme changes.
-7. `AccountMenu` provides a self-service **Change password** modal inside the **My account** dialog for both `admin` and `viewer` accounts via `ChangePasswordForm` (with per-field show/hide password toggles, enforcing the 8–16 character policy with letters & numbers and optional symbols, calling `POST /api/v1/me/password`). When an admin resets a user's password (`must_change_password: true`), `ProtectedRoute` renders `ForcePasswordChangeGate` before mounting dashboard routes or queries until the user sets a new password.
+7. `AccountMenu` provides a self-service **Change password** modal inside the **My account** dialog for both `admin` and `viewer` accounts via `ChangePasswordForm` (with per-field show/hide password toggles, enforcing the 8–16 character policy with letters & numbers and optional symbols, calling `POST /api/v1/me/password`), and an **About Developer Activity** modal displaying build-time `Frontend` (`__APP_VERSION__` + `__APP_GIT_SHA__`) and live `Backend` (`GET /api/v1/healthz`) `<semver>-<short-sha>` versions. When an admin resets a user's password (`must_change_password: true`), `ProtectedRoute` renders `ForcePasswordChangeGate` before mounting dashboard routes or queries until the user sets a new password.
 
 ## 4. Global Filter State & Omitted-vs-Empty Query Contract
 

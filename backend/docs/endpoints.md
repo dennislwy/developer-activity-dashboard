@@ -1,6 +1,6 @@
 # Backend API Endpoints Reference
 
-> Last Updated: 2026-12-16 14:33:00
+> Last Updated: 2026-12-16 17:50:00
 
 Base prefix: `/api/v1`
 
@@ -43,7 +43,7 @@ Used by `/analytics/summary`, `/analytics/breakdown`, `/analytics/daily`, `/anal
 
 | Method | Path              | Auth   | Description                                                             |
 | ------ | ----------------- | ------ | ----------------------------------------------------------------------- |
-| `GET`  | `/api/v1/healthz` | Public | Verify service liveness, database connectivity, and reporting timezone. |
+| `GET`  | `/api/v1/healthz` | Public | Verify service liveness, database connectivity, reporting timezone, and build `version` (`<semver>-<short-sha>`). |
 
 ---
 

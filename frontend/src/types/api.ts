@@ -1,4 +1,14 @@
 /**
+ * Service liveness and build version metadata returned by `GET /api/v1/healthz`.
+ */
+export interface HealthResponse {
+  status: string;
+  database: string;
+  timezone: string;
+  version: string;
+}
+
+/**
  * Authenticated user profile returned by `/api/v1/auth/login` and `/api/v1/me`.
  */
 export interface UserProfile {

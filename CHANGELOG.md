@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ### Added
 
+- Build-time `<semver>-<short-sha>` frontend and backend version reporting in `GET /api/v1/healthz` and the **About Developer Activity** dialog (`APP_GIT_SHA` / `VITE_GIT_SHA` build args with local git SHA fallback).
 - Self-service password change (`POST /api/v1/me/password`) accessible from **My account -> Change password** for all signed-in users (`admin` and `viewer`), including per-field show/hide password toggles (`Eye` / `EyeOff`) in `ChangePasswordForm`.
 - Forced password change on next login (`users.must_change_password`, Alembic migration `0007_user_must_change_password`) whenever an administrator or CLI resets another user's password, enforced by HTTP `403` (`password_change_required`) on non-auth API routes, a non-dismissible **Password change required** screen in the frontend, and a **Reset pending** status badge on the **Users** page.
 - Reusable database schema documentation template (`backend/docs/templates/database.template.md`) and structured **Automatic documentation update** rules in `backend/AGENTS.md` and `frontend/AGENTS.md`.

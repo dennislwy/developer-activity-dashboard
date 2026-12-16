@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppRoutes } from "@/App";
 import { storeToken } from "@/lib/api";
+import { FRONTEND_VERSION } from "@/lib/version";
 
 function mockJson(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -252,5 +253,68 @@ describe("AccountMenu & forced self-service password change", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /^Dashboard$/i })).toBeInTheDocument();
     });
+  });
+
+  it("displays frontend and backend build versions in About Developer Activity", async () => {
+    const user = userEvent.setup();
+    storeToken("viewer-jwt", true);
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const rawUrl =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const parsed = new URL(rawUrl, "http://127.0.0.1:5173");
+
+      if (parsed.pathname.endsWith("/me")) {
+        return mockJson({
+          id: "viewer-1",
+          email: "viewer@acme.com",
+          username: "acmeviewer",
+          display_name: "Viewer User",
+          role: "viewer",
+          is_active: true,
+          must_change_password: false,
+        });
+      }
+      if (parsed.pathname.endsWith("/healthz")) {
+        return mockJson({
+          status: "ok",
+          database: "sqlite",
+          timezone: "Asia/Kuala_Lumpur",
+          version: "0.9.1-593a55a",
+        });
+      }
+      if (parsed.pathname.endsWith("/analytics/summary")) {
+        return mockJson({
+          from: "2026-11-26",
+          to: "2026-12-02",
+          timezone: "Asia/Kuala_Lumpur",
+          totals: {
+            added: 0,
+            removed: 0,
+            total_lines: 0,
+            commits: 0,
+            active_projects: 0,
+            active_developers: 0,
+          },
+          developers: [],
+          projects: [],
+          data_as_of: null,
+        });
+      }
+      if (parsed.pathname.endsWith("/analytics/daily")) {
+        return mockJson({ stack_by: "developer", timezone: "Asia/Kuala_Lumpur", days: [] });
+      }
+      return mockJson({ items: [] });
+    });
+
+    renderAt("/dashboard");
+
+    await user.click(await screen.findByRole("button", { name: /Open account menu/i }));
+    await user.click(screen.getByRole("button", { name: /^About$/i }));
+
+    const dialog = await screen.findByRole("dialog", { name: /About Developer Activity/i });
+    expect(FRONTEND_VERSION).toMatch(/^\d+\.\d+\.\d+(-[0-9a-f]{7})?$/i);
+    expect(within(dialog).getByText(FRONTEND_VERSION)).toBeInTheDocument();
+    expect(await within(dialog).findByText("0.9.1-593a55a")).toBeInTheDocument();
   });
 });
