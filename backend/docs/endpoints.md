@@ -1,6 +1,6 @@
 # Backend API Endpoints Reference
 
-> Last Updated: 2026-12-16 17:50:00
+**Last Updated: 2026-12-16 17:50:00**
 
 Base prefix: `/api/v1`
 

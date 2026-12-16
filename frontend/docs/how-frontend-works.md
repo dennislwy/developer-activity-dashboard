@@ -1,6 +1,6 @@
 # How the Frontend Works
 
-> Last Updated: 2026-12-16 17:50:00
+**Last Updated: 2026-12-16 17:50:00**
 
 This document explains the architecture of the React frontend in `frontend/` and how it communicates with the FastAPI `/api/v1` backend.
 

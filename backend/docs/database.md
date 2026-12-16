@@ -1,6 +1,6 @@
 # Backend Database Schema Reference
 
-> Last Updated: 2026-12-16 12:40:00
+**Last Updated: 2026-12-16 12:40:00**
 
 Portable relational schema shared by **SQLite (`aiosqlite`)** and **PostgreSQL (`asyncpg`)** through SQLAlchemy 2.0 ORM models and Alembic migrations (`backend/alembic/versions/0001_initial_schema.py` through `0007_user_must_change_password.py`).
 
