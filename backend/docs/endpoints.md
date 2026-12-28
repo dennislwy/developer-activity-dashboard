@@ -1,6 +1,6 @@
 # Backend API Endpoints Reference
 
-**Last Updated: 2026-12-16 17:50:00**
+**Last Updated: 2026-12-28 23:28:00**
 
 Base prefix: `/api/v1`
 
@@ -159,3 +159,11 @@ All analytics endpoints query stored commits using the shared filter and qualifi
 | `GET`  | `/api/v1/settings/file-exclusions`             | User  | Return active global file-exclusion glob `patterns`, shipped `default_patterns`, `exclude_gitlab_generated` flag, and commit file-indexing coverage (`indexed_commits`, `total_commits`).                                                                        |
 | `PUT`  | `/api/v1/settings/file-exclusions`             | Admin | Save global file-exclusion `patterns` and `exclude_gitlab_generated`; when `recalculate` is `true` (default), immediately recalculates `commit_files.is_excluded` and `commits.additions`/`deletions` locally across all indexed commits without calling GitLab. |
 | `POST` | `/api/v1/settings/file-exclusions/recalculate` | Admin | Re-evaluate effective commit line counts locally from stored `commit_files` for one optional `project_id` or all projects.                                                                                                                                       |
+
+---
+
+## System Logs (System -> System logs)
+
+| Method | Path                   | Auth  | Description                                                                                                                                                                                                                                                                                                   |
+| ------ | ---------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/api/v1/system/logs`  | Admin | Searchable (`?q=`), filterable (`?level=INFO\|WARNING\|ERROR`, `?category=auth\|users\|sync\|integrations\|system`, `?source=api\|worker`, optional `?from=`/`?to=`/`?tz=`), paginated (`?page=1&page_size=25`, max 100) system logs with severity summary `counts` (`total`, `info`, `warning`, `error`). |

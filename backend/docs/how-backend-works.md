@@ -1,6 +1,6 @@
 # How the Backend Works
 
-**Last Updated: 2026-12-16 14:33:00**
+**Last Updated: 2026-12-28 23:28:00**
 
 This document explains the architecture, request flow, security model, dual-database persistence layer, and reporting engine of the Developer Activity Dashboard backend.
 
@@ -45,8 +45,8 @@ Each layer has one clear responsibility:
 | `app/api/`           | Versioned FastAPI routers (`app/api/v1/*.py`), router aggregation (`router.py`), and shared request dependencies (`deps.py`)                                                                |
 | `app/core/`          | Typed settings (`config.py`), password hashing/JWT/Fernet cipher (`security.py`), auth guards (`auth.py`), structured errors (`exceptions.py`), and secret-redacting logging (`logging.py`) |
 | `app/db/`            | Declarative base, portable types & upsert helper (`base.py`), engine/session factories (`session.py`), ORM model registry (`models.py`), and idempotent dev seed (`seed.py`)                |
-| `app/domains/`       | Feature modules (`auth`, `integrations`, `developers`, `projects`, `commits`, `analytics`, `sync`), each encapsulating its own ORM models, Pydantic schemas, repositories, and services     |
-| `alembic/`           | Async Alembic environment (`env.py`) and portable schema migrations (`versions/0001_initial_schema.py` through `0007_user_must_change_password.py`)                                         |
+| `app/domains/`       | Feature modules (`auth`, `integrations`, `developers`, `projects`, `commits`, `analytics`, `sync`, `logs`), each encapsulating its own ORM models, Pydantic schemas, repositories, and services     |
+| `alembic/`           | Async Alembic environment (`env.py`) and portable schema migrations (`versions/0001_initial_schema.py` through `0008_system_logs.py`)                                                              |
 
 API request/response Pydantic schemas stay strictly separated from SQLAlchemy ORM models. Route handlers stay thin and delegate business rules to domain services.
 

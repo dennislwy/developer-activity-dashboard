@@ -10,6 +10,7 @@ import {
   Menu,
   Moon,
   RefreshCw,
+  ScrollText,
   Sun,
   UserCog,
   Users,
@@ -48,6 +49,9 @@ function getPageHeading(pathname: string): string {
   }
   if (pathname.startsWith("/users")) {
     return "Users";
+  }
+  if (pathname.startsWith("/logs")) {
+    return "System logs";
   }
   return "Dashboard";
 }
@@ -205,6 +209,7 @@ export function AppShell() {
             {renderNavItem("/integrations", "Integrations", Blocks, isCollapsed)}
             {renderNavItem("/sync", "Sync", RefreshCw, isCollapsed)}
             {renderNavItem("/users", "Users", UserCog, isCollapsed)}
+            {renderNavItem("/logs", "System logs", ScrollText, isCollapsed)}
           </div>
         )}
       </nav>

@@ -8,6 +8,51 @@ export interface HealthResponse {
   version: string;
 }
 
+/** Severity level stored on a persisted system log entry. */
+export type SystemLogLevel = "INFO" | "WARNING" | "ERROR";
+
+/** Functional category stored on a persisted system log entry. */
+export type SystemLogCategory = "auth" | "users" | "sync" | "integrations" | "system";
+
+/** Process source that emitted a persisted system log entry. */
+export type SystemLogSource = "api" | "worker";
+
+/** Single system log record returned by `GET /api/v1/system/logs`. */
+export interface SystemLogItem {
+  id: string;
+  created_at: string;
+  level: SystemLogLevel;
+  category: SystemLogCategory;
+  event: string;
+  message: string;
+  actor_user_id: string | null;
+  actor_label: string | null;
+  source: SystemLogSource;
+  request_method: string | null;
+  request_path: string | null;
+  status_code: number | null;
+  ip_address: string | null;
+  details: Record<string, unknown>;
+}
+
+/** Severity counts computed across the active non-level system log filters. */
+export interface SystemLogSummaryCounts {
+  total: number;
+  info: number;
+  warning: number;
+  error: number;
+}
+
+/** Paginated response returned by `GET /api/v1/system/logs`. */
+export interface SystemLogListResponse {
+  items: SystemLogItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  counts: SystemLogSummaryCounts;
+}
+
 /**
  * Authenticated user profile returned by `/api/v1/auth/login` and `/api/v1/me`.
  */

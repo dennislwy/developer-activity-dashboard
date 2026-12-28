@@ -18,6 +18,7 @@ from app.domains.developers.repository import DeveloperRepository, normalize_ema
 from app.domains.integrations.gitlab.schemas import GitLabCommitData, GitLabCommitDiffFile
 from app.domains.integrations.models import IntegrationConnection
 from app.domains.integrations.service import GitLabClientFactory, IntegrationService
+from app.domains.logs.service import SystemLogService
 from app.domains.projects.models import Project
 from app.domains.sync.models import SyncRun
 from app.domains.sync.repository import SyncRepository
@@ -415,6 +416,21 @@ class SyncService:
                 failed_run.status = "failed"
                 failed_run.finished_at = utc_now()
                 failed_run.error_message = sanitized_error
+                await SystemLogService(self._session, self._settings).record(
+                    level="ERROR",
+                    category="sync",
+                    event="sync.run.failed",
+                    source="worker",
+                    actor_label="worker",
+                    message=(
+                        f"Sync run failed for project {failed_run.project_id}: {sanitized_error}"
+                    ),
+                    details={
+                        "run_id": str(run_id),
+                        "project_id": str(failed_run.project_id),
+                    },
+                    commit=False,
+                )
                 await self._session.commit()
                 return SyncRunResponse.model_validate(failed_run)
             return None
@@ -467,9 +483,30 @@ class SyncService:
                 )
             except Exception as exc:
                 await self._session.rollback()
+                sanitized_error = redact_secrets(str(exc))
                 logger.warning(
                     "Metadata sync failed for GitLab connection '%s': %s",
                     connection.name,
-                    redact_secrets(str(exc)),
+                    sanitized_error,
                 )
+                try:
+                    await SystemLogService(self._session, self._settings).record(
+                        level="WARNING",
+                        category="sync",
+                        event="sync.metadata.failed",
+                        source="worker",
+                        actor_label="worker",
+                        message=(
+                            f"Metadata sync failed for GitLab connection '{connection.name}': "
+                            f"{sanitized_error}"
+                        ),
+                        details={
+                            "connection_id": str(connection.id),
+                            "connection_name": connection.name,
+                        },
+                        commit=True,
+                    )
+                except Exception:
+                    await self._session.rollback()
+                    logger.debug("Failed to persist sync.metadata.failed system log", exc_info=True)
         return synced

@@ -10,8 +10,9 @@ import uuid
 
 import app.db.models  # noqa: F401
 from app.core.config import Settings, get_settings
-from app.core.logging import configure_logging
+from app.core.logging import configure_logging, redact_secrets
 from app.db.session import create_engine_from_url, create_session_factory
+from app.domains.logs.service import SystemLogService, record_system_log_safely
 from app.domains.sync.service import SyncService
 
 logger = logging.getLogger(__name__)
@@ -66,13 +67,28 @@ async def run_worker_loop(settings: Settings) -> None:
                         or now_mono - last_metadata_sync >= settings.sync_interval_seconds
                     ):
                         await service.sync_all_active_connections_metadata()
+                        pruned = await SystemLogService(session, settings).prune_expired(
+                            settings.system_log_retention_days
+                        )
+                        if pruned:
+                            logger.info("Pruned %d expired system log record(s)", pruned)
                         last_metadata_sync = now_mono
                     await service.enqueue_due_scheduled_runs()
                     results = await service.process_queued_runs(worker_id=worker_id)
                     if results:
                         logger.info("Processed %d sync run(s)", len(results))
-            except Exception:
+            except Exception as exc:
                 logger.exception("Unhandled error in worker cycle")
+                await record_system_log_safely(
+                    session_factory,
+                    level="ERROR",
+                    category="sync",
+                    event="sync.worker.error",
+                    source="worker",
+                    actor_label="worker",
+                    message=f"Unhandled error in worker cycle: {redact_secrets(str(exc))}",
+                    details={"error_type": type(exc).__name__},
+                )
 
             try:
                 await asyncio.wait_for(

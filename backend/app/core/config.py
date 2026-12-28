@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     sync_overlap_seconds: int = 3600
     sync_initial_backfill_days: int = 90
     worker_poll_interval_seconds: int = 5
+    system_log_retention_days: int = Field(default=90, ge=1)
 
     @field_validator("reporting_timezone")
     @classmethod

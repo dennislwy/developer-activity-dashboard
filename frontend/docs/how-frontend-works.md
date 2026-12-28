@@ -1,6 +1,6 @@
 # How the Frontend Works
 
-**Last Updated: 2026-12-16 17:50:00**
+**Last Updated: 2026-12-28 23:28:00**
 
 This document explains the architecture of the React frontend in `frontend/` and how it communicates with the FastAPI `/api/v1` backend.
 
@@ -11,7 +11,7 @@ This document explains the architecture of the React frontend in `frontend/` and
 - **Data Fetching & Caching:** TanStack Query v5 (`@tanstack/react-query`)
 - **Routing:** `react-router-dom` v7
 - **Charts:** Recharts (`BarChart`, `ResponsiveContainer`, custom tooltips, collapsible legends, two-line date ticks)
-- **Testing:** Vitest + Testing Library + jsdom (16 test files)
+- **Testing:** Vitest + Testing Library + jsdom (17 test files)
 
 ## 2. Directory Layout
 
@@ -41,6 +41,7 @@ frontend/
       useCommits.ts         # /commits, /projects/{id}/commits/{sha}
       useDevelopersAdmin.ts # Admin developer CRUD, identity mapping, avatar upload/GitLab import, unmapped authors
       useIntegrations.ts    # /integrations/*, GitLab groups & projects discovery, /projects & /sync/* mutations, /sync/status polling
+      useSystemLogs.ts      # /system/logs searchable/filterable/paginated logs (admin-only)
       useUsers.ts           # /users CRUD (admin-only)
     lib/
       api.ts              # Fetch client, ApiError, token storage, asset URL resolver, CSV blob download
@@ -62,6 +63,7 @@ frontend/
       CommitsPage.tsx
       IntegrationsPage.tsx
       SyncPage.tsx
+      SystemLogsPage.tsx
       UsersPage.tsx
     types/
       api.ts              # Typed DTOs matching backend/docs/endpoints.md
@@ -83,6 +85,7 @@ frontend/
     project-groups.test.ts
     projects.test.tsx
     sync.test.tsx
+    system-logs.test.tsx
     theme.test.tsx
     users.test.tsx
 ```
@@ -93,7 +96,7 @@ frontend/
 2. `storeToken` saves the returned JWT bearer token in `localStorage` (`dad_access_token`) when **Remember me** is checked, or `sessionStorage` when unchecked.
 3. On application load, `AuthProvider` checks for a stored token and calls `GET /api/v1/me` to validate the session and populate `user` and `isAdmin`.
 4. `apiRequest` attaches `Authorization: Bearer <token>` on every request. Any HTTP `401` on an authenticated call triggers `unauthorizedHandler`, clearing the token, resetting the React Query cache, and redirecting to `/login`.
-5. `AdminRoute` and `AppShell` hide the **System** navigation group (**Integrations**, **Sync**, and **Users**) for `viewer` accounts and redirect direct `/integrations`, `/sync`, and `/users` visits back to `/dashboard`.
+5. `AdminRoute` and `AppShell` hide the **System** navigation group (**Integrations**, **Sync**, **Users**, and **System logs**) for `viewer` accounts and redirect direct `/integrations`, `/sync`, `/users`, and `/logs` visits back to `/dashboard`.
 6. `ThemeProvider` manages `light`, `dark`, and `system` appearance preferences in `localStorage` (`dad_theme`), syncing `<html class="dark">` and listening for OS colour-scheme changes.
 7. `AccountMenu` provides a self-service **Change password** modal inside the **My account** dialog for both `admin` and `viewer` accounts via `ChangePasswordForm` (with per-field show/hide password toggles, enforcing the 8–16 character policy with letters & numbers and optional symbols, calling `POST /api/v1/me/password`), and an **About Developer Activity** modal displaying build-time `Frontend` (`__APP_VERSION__` + `__APP_GIT_SHA__`) and live `Backend` (`GET /api/v1/healthz`) `<semver>-<short-sha>` versions. When an admin resets a user's password (`must_change_password: true`), `ProtectedRoute` renders `ForcePasswordChangeGate` before mounting dashboard routes or queries until the user sets a new password.
 
@@ -136,3 +139,4 @@ All server state is managed through TanStack Query hooks in `src/hooks/`:
 - **Developers & Identities (`/developers`, `/developers/:developerId`)**: Create, edit, deactivate, and delete developers (including an in-modal **Delete developer** action inside **Edit developer & identities** with inline confirmation, `409` force-delete escalation, and redirect to `/developers` from the detail page); pick from 16 Okabe-Ito & Paul Tol color-blind-friendly chart colors; upload/remove custom avatars (ideal `192 × 192` px, max `200 KB`) or import avatars directly from GitLab; map multiple Git author emails with historical commit remapping; and triage unmapped Git authors from a collapsible panel.
 - **Sync (`/sync`)**: Monitor repository sync health (`GET /api/v1/sync/status`), trigger incremental `manual` or date-windowed `backfill` runs (`POST /api/v1/sync/runs`), and inspect live run telemetry with automatic polling while jobs are queued or running.
 - **Users (`/users`)**: View, filter, and search accounts (including **Last login** date & time and **Reset pending** status badges), create `admin` or `viewer` users, edit profiles or reset passwords (8–16 character policy with letters, numbers, and optional symbols, flagging the account for mandatory password change on next login), and delete accounts with self-lockout and last-admin safeguards.
+- **System logs (`/logs`)**: Search, filter (severity tabs/KPI cards, category, source, date range), paginate, and inspect persisted auth, user administration, sync worker, and server error events with structured JSON details.
