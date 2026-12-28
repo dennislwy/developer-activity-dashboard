@@ -398,7 +398,7 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li><code>backend/docs/how-backend-works.md</code> (Last Updated: <code>2026-12-15 14:01:00</code>) and source files in <code>backend/app/main.py</code>, <code>backend/app/core/*</code>, <code>backend/app/api/*</code>, <code>backend/app/db/*</code>, <code>backend/app/domains/*</code>, and <code>backend/alembic/*</code>.</li>
+      <li><code>backend/docs/how-backend-works.md</code> (Last Updated: <code>2026-12-28 23:28:00</code>, commit <code>0a0cbb5</code>) and source files in <code>backend/app/main.py</code>, <code>backend/app/core/*</code>, <code>backend/app/api/*</code>, <code>backend/app/db/*</code>, <code>backend/app/domains/*</code>, and <code>backend/alembic/*</code>.</li>
       <li>This page does not list every REST route parameter (see <code>endpoints.md</code>) or sync worker polling details (see <code>how-sync-worker-works.md</code>).</li>
       <li>All constants, endpoints, error codes, and database tables on this page were verified by reading the current backend source files; automated test suites were not run during this documentation pass.</li>
     </ul>
@@ -416,6 +416,8 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
         <tr><td><b>Sync worker</b></td><td>The background process that polls sync schedules and ingests commits from GitLab.</td><td><code>app/worker_main.py</code></td></tr>
         <tr><td><b>JWT</b></td><td>The signed HS256 JSON Web Token carrying user ID and role claims.</td><td><code>create_access_token</code></td></tr>
         <tr><td><b>Fernet cipher</b></td><td>The symmetric encryption helper that protects stored GitLab tokens at rest.</td><td><code>CredentialCipher</code></td></tr>
+        <tr><td><b>AuthenticatedUser</b></td><td>The auth dependency that accepts any active signed-in user, including users with a pending password reset.</td><td><code>app/api/deps.py</code></td></tr>
+        <tr><td><b>CurrentUser</b></td><td>The auth dependency that blocks users with <code>must_change_password=true</code> using HTTP <code>403 password_change_required</code>.</td><td><code>app/api/deps.py</code></td></tr>
         <tr><td><b>ReportScopeDep</b></td><td>The request dependency that validates dates, timezone, developer IDs, and project IDs.</td><td><code>app/api/deps.py</code></td></tr>
         <tr><td><b>Effective lines</b></td><td>The non-excluded added and removed line count stored on each commit.</td><td><code>commits.additions</code>, <code>commits.deletions</code></td></tr>
         <tr><td><b>Exclusion cascade</b></td><td>The top-down merge of Global, GitLab group, and Project file-exclusion rules.</td><td><code>resolve_effective_matcher_chain</code></td></tr>
@@ -442,7 +444,7 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
         <ol class="order" style="margin-top:0.5rem">
           <li><span class="num">1</span>The client sends an HTTP request with a JWT bearer header or cookie to the API Router.</li>
           <li><span class="num">2</span>The API Router matches the route and invokes FastAPI dependencies.</li>
-          <li><span class="num">3</span><code>Deps / Auth</code> resolves <code>DbSession</code>, <code>CurrentUser</code>, <code>CurrentAdmin</code>, and <code>ReportScopeDep</code>, then calls the Domain service.</li>
+          <li><span class="num">3</span><code>Deps / Auth</code> resolves <code>DbSession</code>, <code>AuthenticatedUser</code>, <code>CurrentUser</code>, <code>CurrentAdmin</code>, and <code>ReportScopeDep</code>, then calls the Domain service.</li>
           <li><span class="num">4a</span>The Domain service calls the Repository and SQLAlchemy Async session.</li>
           <li><span class="num">5</span>SQLAlchemy Async sends SQL queries or <code>GROUP BY</code> aggregates to the database.</li>
           <li><span class="num">6</span>The database returns ORM rows or aggregated totals.</li>
@@ -467,13 +469,13 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
     <table>
       <thead><tr><th>Location</th><th>Responsibility</th></tr></thead>
       <tbody>
-        <tr><td><code>app/main.py</code></td><td>Runs <code>create_app</code> (reading version from <code>pyproject.toml</code>), checks production <code>JWT_SECRET_KEY</code>, manages async engine lifespan, sets CORS, registers error handlers, and mounts <code>/api/v1</code> plus Swagger/Scalar/OpenAPI docs (<code>/docs</code>, <code>/scalar</code>, <code>/openapi.json</code> and proxied <code>/api/*</code> paths) gated by <code>ENABLE_API_DOCS</code>.</td></tr>
+        <tr><td><code>app/main.py</code></td><td>Runs <code>create_app</code> (using <code>get_app_version()</code> from <code>app/core/version.py</code>), checks production <code>JWT_SECRET_KEY</code>, manages async engine lifespan, sets CORS, registers error handlers, and mounts <code>/api/v1</code> plus Swagger/Scalar/OpenAPI docs (<code>/docs</code>, <code>/scalar</code>, <code>/openapi.json</code> and proxied <code>/api/*</code> paths) gated by <code>ENABLE_API_DOCS</code>.</td></tr>
         <tr><td><code>app/worker_main.py</code></td><td>Runs the standalone Sync worker polling loop and handles graceful shutdown signals.</td></tr>
         <tr><td><code>app/api/</code></td><td>Holds versioned FastAPI routers (<code>app/api/v1/*.py</code>), router aggregation (<code>router.py</code>), and shared dependencies (<code>deps.py</code>).</td></tr>
-        <tr><td><code>app/core/</code></td><td>Holds typed settings (<code>config.py</code>), Argon2id/JWT/Fernet cipher helpers (<code>security.py</code>), auth guards (<code>auth.py</code>), structured exceptions (<code>exceptions.py</code>), and secret-redacting logging (<code>logging.py</code>).</td></tr>
-        <tr><td><code>app/db/</code></td><td>Holds <code>Base</code>, <code>UTCDateTime</code>, and <code>dialect_upsert</code> (<code>base.py</code>), engine/session factories (<code>session.py</code>), the 12-table model registry (<code>models.py</code>), and idempotent seeding (<code>seed.py</code>).</td></tr>
-        <tr><td><code>app/domains/</code></td><td>Holds feature packages (<code>auth</code>, <code>integrations</code>, <code>developers</code>, <code>projects</code>, <code>commits</code>, <code>analytics</code>, <code>sync</code>), each with its own models, schemas, repository, and service.</td></tr>
-        <tr><td><code>alembic/</code></td><td>Holds the async Alembic environment (<code>env.py</code>) and portable migrations from <code>0001_initial_schema.py</code> through <code>0006_group_file_exclusions.py</code>.</td></tr>
+        <tr><td><code>app/core/</code></td><td>Holds typed settings (<code>config.py</code>), build version helpers (<code>version.py</code>, reading <code>APP_GIT_SHA</code> for <code>/healthz</code>), Argon2id/JWT/Fernet cipher helpers (<code>security.py</code>), auth guards (<code>auth.py</code>), structured exceptions (<code>exceptions.py</code>), and secret-redacting logging (<code>logging.py</code>).</td></tr>
+        <tr><td><code>app/db/</code></td><td>Holds <code>Base</code>, <code>UTCDateTime</code>, and <code>dialect_upsert</code> (<code>base.py</code>), engine/session factories (<code>session.py</code>), the 13-table model registry (<code>models.py</code>), and idempotent seeding (<code>seed.py</code>).</td></tr>
+        <tr><td><code>app/domains/</code></td><td>Holds feature packages (<code>auth</code>, <code>integrations</code>, <code>developers</code>, <code>projects</code>, <code>commits</code>, <code>analytics</code>, <code>sync</code>, <code>logs</code>), each with its own models, schemas, repository, and service.</td></tr>
+        <tr><td><code>alembic/</code></td><td>Holds the async Alembic environment (<code>env.py</code>) and portable migrations from <code>0001_initial_schema.py</code> through <code>0008_system_logs.py</code>.</td></tr>
         <tr><td><code>tests/</code></td><td>Holds dual-database async pytest fixtures and mocked GitLab integration tests using <code>httpx.MockTransport</code>.</td></tr>
       </tbody>
     </table>
@@ -536,10 +538,14 @@ sequenceDiagram
     S->>S: create_access_token(sub, role, HS256)
     S-->>U: 200 LoginResponse (access_token, user)
     U->>R: GET or POST /api/v1/integrations/gitlab (Bearer JWT)
-    R->>A: resolve_current_user and ensure_admin
+    R->>A: AuthenticatedUser, CurrentUser, and ensure_admin
     break Missing, invalid, or expired JWT
         A-->>U: 401 "Invalid or expired authentication token"
     end
+    break user.must_change_password is true on CurrentUser route
+        A-->>U: 403 "You must change your password before continuing." (password_change_required)
+    end
+    Note over A: AuthenticatedUser still allows /me, /me/password, and /auth/logout
     break user.role is not admin
         A-->>U: 403 "Administrator privileges are required for this action"
     end
@@ -645,7 +651,8 @@ sequenceDiagram
     <div class="card">
       <h3>Authentication and JWT guards</h3>
       <ul class="small">
-        <li><b>Passwords:</b> <code>hash_password</code> and <code>verify_password</code> use Argon2id via <code>pwdlib</code>.</li>
+        <li><b>Passwords &amp; policy:</b> <code>hash_password</code> and <code>verify_password</code> use Argon2id via <code>pwdlib</code>. New or updated passwords must be <b>8–16 characters</b> with at least one letter and one number (symbols allowed, no spaces).</li>
+        <li><b>Forced password change:</b> Admin or CLI resets set <code>must_change_password=true</code>. <code>CurrentUser</code> blocks data and admin endpoints with HTTP <code>403</code> (<code>password_change_required</code>) until <code>POST /api/v1/me/password</code> succeeds. <code>AuthenticatedUser</code> allows <code>/api/v1/me</code>, <code>/api/v1/me/password</code>, and <code>/api/v1/auth/logout</code>. A wrong <code>current_password</code> returns HTTP <code>422</code> (<code>invalid_current_password</code>) without ending the session.</li>
         <li><b>JWT claims:</b> <code>create_access_token</code> signs HS256 tokens with <code>sub</code> (user UUID), <code>role</code> (<code>admin</code> or <code>viewer</code>), <code>iat</code>, and <code>exp</code>.</li>
         <li><b>Token lifetime:</b> Login tokens expire after <code>JWT_ACCESS_TOKEN_EXPIRE_MINUTES</code> (default <code>480</code> minutes / 8 hours), or 7 days when <code>remember_me=true</code>.</li>
         <li><b>Production key check:</b> In <code>APP_ENV=production</code>, <code>create_app</code>, <code>create_access_token</code>, and <code>decode_access_token</code> reject empty keys, <code>DEFAULT_JWT_SECRET_KEY</code>, and keys shorter than 32 characters.</li>
@@ -660,6 +667,7 @@ sequenceDiagram
         <li><b>Dev/test fallback:</b> Outside production, <code>CredentialCipher</code> derives a deterministic Fernet key from <code>JWT_SECRET_KEY</code> when <code>CREDENTIAL_ENCRYPTION_KEY</code> is blank.</li>
         <li><b>Write-only reads:</b> Read responses never return raw or encrypted tokens; blank or omitted <code>access_token</code> on <code>PATCH</code> keeps the stored token.</li>
         <li><b>Log redaction:</b> <code>SecretRedactingFilter</code> and <code>redact_secrets()</code> replace <code>PRIVATE-TOKEN</code>, <code>Authorization: Bearer</code>, and <code>glpat-*</code> strings with <code>[REDACTED]</code>.</li>
+        <li><b>Build version &amp; runtime defaults:</b> <code>app/core/version.py</code> reads <code>APP_GIT_SHA</code> (or local git HEAD) so <code>/healthz</code> returns <code>&lt;semver&gt;-&lt;short-sha&gt;</code>. <code>SYSTEM_LOG_RETENTION_DAYS</code> defaults to <code>90</code> and <code>GITLAB_MIN_REQUEST_INTERVAL_SECONDS</code> defaults to <code>0.05</code>.</li>
       </ul>
     </div>
   </div>
@@ -678,8 +686,8 @@ sequenceDiagram
       <tbody>
         <tr><td><b>UUID keys</b></td><td>Portable SQLAlchemy <code>Uuid(as_uuid=True)</code>.</td><td>Native UUID column via <code>Uuid(as_uuid=True)</code>.</td></tr>
         <tr><td><b>UTC timestamps</b></td><td><code>UTCDateTime</code> converts writes to UTC and re-attaches <code>timezone.utc</code> when reading naive SQLite values.</td><td>Stores and reads timezone-aware UTC via <code>TIMESTAMPTZ</code>.</td></tr>
-        <tr><td><b>Engine setup</b></td><td>Creates parent directories with <code>pathlib.Path</code> and sets <code>PRAGMA foreign_keys=ON</code>, <code>busy_timeout=5000</code>, and <code>journal_mode=WAL</code> on file DBs.</td><td>Uses async connection pooling with <code>pool_pre_ping=True</code>.</td></tr>
-        <tr><td><b>Alembic migrations</b></td><td><code>alembic/env.py</code> sets <code>render_as_batch=True</code> and uses <code>NAMING_CONVENTION</code> on <code>Base.metadata</code>.</td><td>Applies the same <code>0001</code>–<code>0006</code> migrations directly with <code>render_as_batch=False</code>.</td></tr>
+        <tr><td><b>Engine setup</b></td><td>Creates parent directories with <code>pathlib.Path</code>, sets <code>connect_args={"timeout": 30}</code>, and applies <code>PRAGMA foreign_keys=ON</code>, <code>busy_timeout=30000</code>, <code>journal_mode=WAL</code>, and <code>synchronous=NORMAL</code> on file DBs. Worker sync routines finish all GitLab HTTP calls before opening write transactions.</td><td>Uses async connection pooling with <code>pool_pre_ping=True</code>.</td></tr>
+        <tr><td><b>Alembic migrations</b></td><td><code>alembic/env.py</code> sets <code>render_as_batch=True</code> and uses <code>NAMING_CONVENTION</code> on <code>Base.metadata</code>.</td><td>Applies the same <code>0001</code>–<code>0008</code> migrations directly with <code>render_as_batch=False</code>.</td></tr>
         <tr><td><b>Idempotent upserts</b></td><td><code>dialect_upsert(dialect_name, table)</code> builds SQLite <code>INSERT ... ON CONFLICT DO UPDATE</code>.</td><td><code>dialect_upsert(dialect_name, table)</code> builds PostgreSQL <code>INSERT ... ON CONFLICT DO UPDATE</code>.</td></tr>
         <tr><td><b>Atomic job claiming</b></td><td>Conditional <code>UPDATE sync_runs ... WHERE id = :id AND status = 'queued'</code> checks <code>rowcount == 1</code>.</td><td>Uses the same conditional <code>UPDATE</code> without <code>FOR UPDATE SKIP LOCKED</code>.</td></tr>
         <tr><td><b>Daily report grouping</b></td><td>Groups on local calendar <code>commits.report_date</code> stored at ingest time (for server default timezone).</td><td>Groups on the exact same <code>commits.report_date</code> column.</td></tr>
@@ -691,12 +699,12 @@ sequenceDiagram
 
 <section id="data-model">
   <h2>8. Data model, delete safety, and conditions</h2>
-  <p><code>app/db/models.py</code> registers 12 ORM tables across <code>alembic/versions/0001_initial_schema.py</code> through <code>0006_group_file_exclusions.py</code>.</p>
+  <p><code>app/db/models.py</code> registers 13 ORM tables across <code>alembic/versions/0001_initial_schema.py</code> through <code>0008_system_logs.py</code> (12 core tables plus <code>system_logs</code>).</p>
   <div class="scroll card">
     <table>
       <thead><tr><th>Table</th><th>Key constraints and FKs</th><th>Purpose</th></tr></thead>
       <tbody>
-        <tr><td><code>users</code></td><td>Unique <code>email</code>, unique <code>username</code></td><td>Dashboard accounts, roles (<code>admin</code> or <code>viewer</code>), and <code>last_login_at</code>.</td></tr>
+        <tr><td><code>users</code></td><td>Unique <code>email</code>, unique <code>username</code></td><td>Dashboard accounts, roles (<code>admin</code> or <code>viewer</code>), <code>must_change_password</code>, and <code>last_login_at</code>.</td></tr>
         <tr><td><code>file_exclusion_config</code></td><td>Text PK <code>id</code> (<code>"global"</code>)</td><td>Global glob patterns JSON and <code>exclude_gitlab_generated</code> toggle.</td></tr>
         <tr><td><code>integration_connections</code></td><td>Unique <code>(provider, base_url)</code></td><td>Provider base URLs, encrypted Fernet credentials, and connection status.</td></tr>
         <tr><td><code>gitlab_groups</code></td><td>FK <code>connection_id</code> (<code>CASCADE</code>); unique <code>(connection_id, gitlab_group_id)</code></td><td>Cached GitLab groups/subgroups and per-group <code>file_exclusion_mode</code> rules.</td></tr>
@@ -708,6 +716,7 @@ sequenceDiagram
         <tr><td><code>commit_files</code></td><td>FK <code>commit_id</code> (<code>CASCADE</code>); composite PK <code>(commit_id, file_path)</code></td><td>Per-file additions, deletions, <code>is_generated</code>, <code>is_excluded</code>, and <code>too_large</code> flags.</td></tr>
         <tr><td><code>project_sync_state</code></td><td>PK/FK <code>project_id</code> (<code>CASCADE</code>)</td><td>Tracks <code>last_success_at</code> and monotonic sync <code>watermark_at</code>.</td></tr>
         <tr><td><code>sync_runs</code></td><td>FK <code>project_id</code> (<code>CASCADE</code>)</td><td>Queued, running, and completed sync audit records.</td></tr>
+        <tr><td><code>system_logs</code></td><td>FK <code>actor_user_id</code> (<code>SET NULL</code>); indexes on <code>created_at</code>, <code>level</code>, <code>category</code>, <code>source</code></td><td>Persisted audit, security, sync, and error logs retained for <code>SYSTEM_LOG_RETENTION_DAYS</code> (default <code>90</code>).</td></tr>
       </tbody>
     </table>
   </div>
@@ -728,6 +737,9 @@ sequenceDiagram
         <table>
           <thead><tr><th>Condition</th><th>Result</th></tr></thead>
           <tbody>
+            <tr><td><code>user.must_change_password</code> is <code>true</code> on a <code>CurrentUser</code> route.</td><td><span class="pill err">Error 403</span> Returns <code>password_change_required</code>. <code>AuthenticatedUser</code> routes (<code>/me</code>, <code>/me/password</code>, <code>/auth/logout</code>) still work.</td></tr>
+            <tr><td><code>current_password</code> does not match on <code>POST /api/v1/me/password</code>.</td><td><span class="pill warn">Error 422</span> Returns <code>invalid_current_password</code> without ending the session.</td></tr>
+            <tr><td>New or reset password fails the 8–16 character policy.</td><td><span class="pill warn">Error 422</span> Requires 8–16 printable non-space characters with at least one letter and one number.</td></tr>
             <tr><td><code>JWT_SECRET_KEY</code> is default or under 32 chars in production.</td><td><span class="pill err">Error 500</span> <code>create_app</code> aborts with <code>invalid_jwt_secret_key</code>.</td></tr>
             <tr><td><code>CREDENTIAL_ENCRYPTION_KEY</code> is empty in production.</td><td><span class="pill err">Error 500</span> <code>CredentialCipher</code> raises <code>missing_encryption_key</code>.</td></tr>
             <tr><td><code>PATCH /api/v1/integrations/gitlab/{id}</code> omits <code>access_token</code>.</td><td><span class="pill ok">Kept</span> Existing encrypted credential remains unchanged.</td></tr>
@@ -902,17 +914,19 @@ sequenceDiagram
     <table>
       <thead><tr><th>File</th><th>What it defines</th></tr></thead>
       <tbody>
-        <tr><td><code>backend/docs/how-backend-works.md</code></td><td>Primary backend architecture overview (Last Updated: <code>2026-12-15 14:01:00</code>).</td></tr>
-        <tr><td><code>backend/app/main.py</code></td><td>FastAPI app factory (<code>create_app</code>), version resolver, lifespan, CORS, <code>ENABLE_API_DOCS</code> Swagger/Scalar docs, and production JWT guard call.</td></tr>
-        <tr><td><code>backend/app/core/config.py</code></td><td>Typed <code>Settings</code>, <code>DEFAULT_JWT_SECRET_KEY</code>, <code>MIN_PRODUCTION_JWT_SECRET_LENGTH</code>, and <code>MAX_REPORT_DAYS</code>.</td></tr>
+        <tr><td><code>backend/docs/how-backend-works.md</code></td><td>Primary backend architecture overview (Last Updated: <code>2026-12-28 23:28:00</code>, commit <code>0a0cbb5</code>).</td></tr>
+        <tr><td><code>backend/app/main.py</code></td><td>FastAPI app factory (<code>create_app</code>), lifespan, CORS, <code>ENABLE_API_DOCS</code> Swagger/Scalar docs, and production JWT guard call.</td></tr>
+        <tr><td><code>backend/app/core/version.py</code></td><td><code>get_app_version</code>, <code>get_git_commit_sha</code> (<code>APP_GIT_SHA</code>), and <code>get_build_version</code> returned by <code>/healthz</code>.</td></tr>
+        <tr><td><code>backend/app/core/config.py</code></td><td>Typed <code>Settings</code>, <code>DEFAULT_JWT_SECRET_KEY</code>, <code>MIN_PRODUCTION_JWT_SECRET_LENGTH</code>, <code>MAX_REPORT_DAYS</code>, <code>SYSTEM_LOG_RETENTION_DAYS</code> (<code>90</code>), and <code>GITLAB_MIN_REQUEST_INTERVAL_SECONDS</code> (<code>0.05</code>).</td></tr>
         <tr><td><code>backend/app/core/security.py</code></td><td>Argon2id hashing, HS256 JWT helpers, production key validation, and <code>CredentialCipher</code>.</td></tr>
         <tr><td><code>backend/app/core/auth.py</code> &amp; <code>exceptions.py</code> &amp; <code>logging.py</code></td><td>Bearer/cookie extraction, <code>ensure_admin</code>, JSON error envelope, and <code>redact_secrets()</code>.</td></tr>
-        <tr><td><code>backend/app/api/deps.py</code> &amp; <code>router.py</code> &amp; <code>v1/*.py</code></td><td><code>DbSession</code>, <code>CurrentUser</code>, <code>CurrentAdmin</code>, <code>ReportScopeDep</code>, and REST endpoints.</td></tr>
-        <tr><td><code>backend/app/db/base.py</code> &amp; <code>session.py</code> &amp; <code>models.py</code> &amp; <code>seed.py</code></td><td><code>UTCDateTime</code>, <code>dialect_upsert</code>, SQLite WAL/FK pragmas, 12 ORM tables, and idempotent seeding.</td></tr>
+        <tr><td><code>backend/app/api/deps.py</code> &amp; <code>router.py</code> &amp; <code>v1/*.py</code></td><td><code>DbSession</code>, <code>AuthenticatedUser</code>, <code>CurrentUser</code>, <code>CurrentAdmin</code>, <code>ReportScopeDep</code>, and REST endpoints.</td></tr>
+        <tr><td><code>backend/app/db/base.py</code> &amp; <code>session.py</code> &amp; <code>models.py</code> &amp; <code>seed.py</code></td><td><code>UTCDateTime</code>, <code>dialect_upsert</code>, SQLite WAL/NORMAL/<code>busy_timeout=30000</code>/FK pragmas, 13 ORM tables, and idempotent seeding.</td></tr>
+        <tr><td><code>backend/app/domains/logs/*</code></td><td><code>SystemLog</code> ORM model and <code>SystemLogService</code> persisted audit/error logging.</td></tr>
         <tr><td><code>backend/app/domains/analytics/filters.py</code> &amp; <code>service.py</code></td><td><code>build_report_filter_scope</code>, <code>build_commit_predicates</code>, <code>?tz=</code> handling, and SQL aggregations.</td></tr>
         <tr><td><code>backend/app/domains/commits/file_exclusions.py</code> &amp; <code>exclusion_service.py</code> &amp; <code>csv_export.py</code></td><td><code>resolve_effective_matcher_chain</code>, <code>compute_effective_commit_stats</code>, local recalculation, and <code>sanitize_csv_cell</code>.</td></tr>
         <tr><td><code>backend/app/domains/developers/service.py</code> &amp; <code>integrations/service.py</code></td><td><code>409 developer_has_commits</code> and <code>409 connection_in_use</code> deletion guards.</td></tr>
-        <tr><td><code>backend/alembic/env.py</code> &amp; <code>versions/0001..0006</code></td><td>Dual-database Alembic runner and schema revisions <code>0001</code> through <code>0006</code>.</td></tr>
+        <tr><td><code>backend/alembic/env.py</code> &amp; <code>versions/0001..0008</code></td><td>Dual-database Alembic runner and schema revisions <code>0001</code> through <code>0008</code>.</td></tr>
         <tr><td><code>backend/docs/endpoints.md</code> &amp; <code>how-sync-worker-works.md</code> &amp; <code>database.md</code></td><td>Related reference pages for routes, sync worker polling, and full schema columns.</td></tr>
       </tbody>
     </table>
@@ -956,7 +970,7 @@ sequenceDiagram
             'FastAPI triggers RequestValidationError if path, query, or JSON body types fail.'] },
       { t: 'Deps / Auth', n: ['deps', 'domain'], e: ['3'],
         p: ['DbSession yields an isolated AsyncSession scoped to the HTTP request.',
-            'CurrentUser validates the JWT signature and active user record; CurrentAdmin enforces role == "admin".',
+            'AuthenticatedUser checks the JWT and active user. CurrentUser also blocks must_change_password=true with 403 password_change_required; CurrentAdmin enforces role == "admin".',
             'ReportScopeDep parses from, to, ?tz=, developer_ids, and project_ids before any query runs.'] },
       { t: 'Domain Service', n: ['domain', 'orm', 'gitlab'], e: ['4a', '4b'],
         p: ['The Domain service enforces business rules, delete guards, and Fernet credential decryption.',

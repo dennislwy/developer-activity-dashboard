@@ -369,10 +369,10 @@ details.src pre code { background: none; padding: 0; font-size: inherit; }
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li><code>backend/docs/endpoints.md</code> (Last Updated: <code>2026-12-15 14:01:00</code>).</li>
-      <li>Route and domain files in <code>backend/app/api/v1/*.py</code>, <code>backend/app/domains/analytics/filters.py</code>, <code>backend/app/core/auth.py</code>, and <code>backend/app/core/exceptions.py</code>.</li>
+      <li><code>backend/docs/endpoints.md</code> (Last Updated: <code>2026-12-28 23:28:00</code>).</li>
+      <li>Route and domain files in <code>backend/app/api/v1/*.py</code> (including <code>logs.py</code>), <code>backend/app/domains/analytics/filters.py</code>, <code>backend/app/core/auth.py</code>, and <code>backend/app/core/exceptions.py</code>.</li>
       <li>Background worker polling loops and GitLab sync job internals are not covered here because they run outside HTTP handlers.</li>
-      <li>Verified by reading the Markdown reference and Python route, filter, and exception modules; not executed against a live server.</li>
+      <li>Verified by reading <code>backend/docs/endpoints.md</code> and listing <code>backend/app/api/v1/</code>; not executed against a live server.</li>
     </ul>
   </div>
 </header>
@@ -382,6 +382,7 @@ details.src pre code { background: none; padding: 0; font-size: inherit; }
   <ul>
     <li>The API server mounts all application routes under <code>/api/v1</code> and serves OpenAPI docs at <code>/scalar</code>, <code>/docs</code>, and <code>/openapi.json</code> (plus Nginx-proxied <code>/api/scalar</code>, <code>/api/docs</code>, and <code>/api/openapi.json</code>) when <code>ENABLE_API_DOCS</code> is enabled.</li>
     <li>All endpoints except <code>GET /api/v1/healthz</code>, <code>POST /api/v1/auth/login</code>, <code>GET /api/v1/developers/{developer_id}/avatar</code>, and docs routes require a valid <code>JWT</code>.</li>
+    <li><code>GET /api/v1/me</code> and <code>POST /api/v1/me/password</code> stay available when <code>must_change_password=true</code> so signed-in users can complete a forced password change.</li>
     <li>Reporting endpoints read stored commits in the <code>Database</code> and never call <code>GitLab</code> on page load.</li>
     <li>An empty <code>developer_ids=</code> or <code>project_ids=</code> value returns zero matches, while omitting the parameter includes all active records.</li>
     <li>Group, project, and global <code>Exclusion rule</code> updates recalculate commit line counts locally from stored <code>commit_files</code>.</li>
@@ -625,7 +626,7 @@ sequenceDiagram
 
 <section id="endpoints">
   <h2>7. Endpoints by area</h2>
-  <p>The API server exposes 48 endpoints under <code>/api/v1</code> plus 6 direct and proxied OpenAPI documentation routes controlled by <code>ENABLE_API_DOCS</code>.</p>
+  <p>The API server exposes 50 endpoints under <code>/api/v1</code> (Health 1, Authentication 4, Users 4, Integrations 10, Developers 11, Projects 6, Analytics 4, Commits 3, Sync 3, Settings 3, System Logs 1) plus 6 direct and proxied OpenAPI documentation routes controlled by <code>ENABLE_API_DOCS</code>.</p>
   <div class="card no-print">
     <div class="grid2" style="align-items:end">
       <div class="field">
@@ -657,7 +658,7 @@ sequenceDiagram
           <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/api/docs</code></td><td><span class="pill">Public</span></td><td>Serve proxied Swagger interactive OpenAPI UI when <code>ENABLE_API_DOCS</code> is enabled.</td></tr>
           <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/openapi.json</code></td><td><span class="pill">Public</span></td><td>Return the generated OpenAPI 3 schema JSON (version read from <code>pyproject.toml</code>) when <code>ENABLE_API_DOCS</code> is enabled.</td></tr>
           <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/api/openapi.json</code></td><td><span class="pill">Public</span></td><td>Return the proxied OpenAPI 3 schema JSON when <code>ENABLE_API_DOCS</code> is enabled.</td></tr>
-          <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/api/v1/healthz</code></td><td><span class="pill">Public</span></td><td>Verify service liveness, <code>Database</code> connectivity, and active <code>REPORTING_TIMEZONE</code>.</td></tr>
+          <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/api/v1/healthz</code></td><td><span class="pill">Public</span></td><td>Verify service liveness, <code>Database</code> connectivity, active <code>REPORTING_TIMEZONE</code>, and build <code>version</code> (<code>&lt;semver&gt;-&lt;short-sha&gt;</code>).</td></tr>
         </tbody>
       </table>
     </div>
@@ -671,7 +672,8 @@ sequenceDiagram
         <tbody>
           <tr data-auth="Public"><td><span class="pill">POST</span></td><td><code>/api/v1/auth/login</code></td><td><span class="pill">Public</span></td><td>Verify <code>email</code> (email or username), <code>password</code>, and optional <code>remember_me</code>; issue a <code>JWT</code> and user profile.</td></tr>
           <tr data-auth="User"><td><span class="pill">POST</span></td><td><code>/api/v1/auth/logout</code></td><td><span class="pill ok">User</span></td><td>Sign out the session and clear any <code>access_token</code> cookie.</td></tr>
-          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/me</code></td><td><span class="pill ok">User</span></td><td>Return the authenticated user's profile (<code>id</code>, <code>email</code>, <code>username</code>, <code>display_name</code>, <code>role</code>, <code>is_active</code>).</td></tr>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/me</code></td><td><span class="pill ok">User</span></td><td>Return the authenticated user's profile (<code>id</code>, <code>email</code>, <code>username</code>, <code>display_name</code>, <code>role</code>, <code>is_active</code>, <code>must_change_password</code>). Allowed even when <code>must_change_password=true</code>.</td></tr>
+          <tr data-auth="User"><td><span class="pill">POST</span></td><td><code>/api/v1/me/password</code></td><td><span class="pill ok">User</span></td><td>Change the signed-in user's password (<code>current_password</code>, <code>new_password</code> 8–16 chars with at least one letter and one number, symbols allowed, no spaces). Clears <code>must_change_password</code> and returns <code>422</code> (<code>invalid_current_password</code> or <code>password_unchanged</code>) on mismatch without signing the user out.</td></tr>
         </tbody>
       </table>
     </div>
@@ -684,8 +686,8 @@ sequenceDiagram
         <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Behavior</th></tr></thead>
         <tbody>
           <tr data-auth="Admin"><td><span class="pill ok">GET</span></td><td><code>/api/v1/users</code></td><td><span class="pill warn">Admin</span></td><td>List user accounts (<code>?include_inactive=true</code> by default) with role, active flag, <code>last_login_at</code>, and timestamps.</td></tr>
-          <tr data-auth="Admin"><td><span class="pill">POST</span></td><td><code>/api/v1/users</code></td><td><span class="pill warn">Admin</span></td><td>Create a user account (<code>email</code>, <code>username</code>, <code>display_name</code>, <code>role</code>, <code>password</code> min 8 chars, <code>is_active</code>). Returns <code>201</code> (<code>409</code> on duplicate email or username).</td></tr>
-          <tr data-auth="Admin"><td><span class="pill">PATCH</span></td><td><code>/api/v1/users/{user_id}</code></td><td><span class="pill warn">Admin</span></td><td>Update profile fields, role, active state, or optional password (omitted/<code>null</code> keeps existing; non-null requires min 8 chars). Blocks self-lockout and removing the last active admin (<code>409</code>).</td></tr>
+          <tr data-auth="Admin"><td><span class="pill">POST</span></td><td><code>/api/v1/users</code></td><td><span class="pill warn">Admin</span></td><td>Create a user account (<code>email</code>, <code>username</code>, <code>display_name</code>, <code>role</code>, <code>password</code> 8–16 chars with letters &amp; numbers, symbols allowed, no spaces, <code>is_active</code>). Returns <code>201</code> (<code>409</code> on duplicate email or username).</td></tr>
+          <tr data-auth="Admin"><td><span class="pill">PATCH</span></td><td><code>/api/v1/users/{user_id}</code></td><td><span class="pill warn">Admin</span></td><td>Update profile fields, role, active state, or optional new password (omitted/<code>null</code> keeps existing password; non-null requires 8–16 chars with letters &amp; numbers, symbols allowed, no spaces, and sets <code>must_change_password=true</code> when resetting another user). Blocks self-lockout and removing the last active admin (<code>409</code>).</td></tr>
           <tr data-auth="Admin"><td><span class="pill err">DELETE</span></td><td><code>/api/v1/users/{user_id}</code></td><td><span class="pill warn">Admin</span></td><td>Delete a user account. Blocks self-deletion and deleting the last active admin (<code>409</code>). Returns <code>204</code>.</td></tr>
         </tbody>
       </table>
@@ -730,7 +732,7 @@ sequenceDiagram
           <tr data-auth="Admin"><td><span class="pill err">DELETE</span></td><td><code>/api/v1/developers/{developer_id}</code></td><td><span class="pill warn">Admin</span></td><td>Delete a developer and its identities (<code>409</code> if commits are linked unless <code>?force=true</code> unlinks commits). Returns <code>204</code>.</td></tr>
           <tr data-auth="Public"><td><span class="pill ok">GET</span></td><td><code>/api/v1/developers/{developer_id}/avatar</code></td><td><span class="pill">Public</span></td><td>Serve the developer's uploaded raster avatar (<code>image/png</code>, <code>image/jpeg</code>, <code>image/webp</code>, or <code>image/gif</code>) with <code>ETag</code> and <code>X-Content-Type-Options: nosniff</code>. Returns <code>404</code> when unset.</td></tr>
           <tr data-auth="Admin"><td><span class="pill">PUT</span></td><td><code>/api/v1/developers/{developer_id}/avatar</code></td><td><span class="pill warn">Admin</span></td><td>Upload or replace a developer's avatar (<code>image_data</code> base64 data URI; ideal <code>192x192</code> px, max <code>200 KB</code>). Returns developer with cache-busted <code>avatar_url</code>.</td></tr>
-          <tr data-auth="Admin"><td><span class="pill">POST</span></td><td><code>/api/v1/developers/{developer_id}/avatar/gitlab</code></td><td><span class="pill warn">Admin</span></td><td>Import the developer's avatar from an active GitLab integration using their mapped GitLab user ID or email aliases (192 px, max <code>200 KB</code>).</td></tr>
+          <tr data-auth="Admin"><td><span class="pill">POST</span></td><td><code>/api/v1/developers/{developer_id}/avatar/gitlab</code></td><td><span class="pill warn">Admin</span></td><td>Resolve the developer's GitLab <code>user_id</code> (saved ID -&gt; email search -&gt; committed project members via <code>/api/v4/projects/{id}/members/all</code>), fetch <code>GET /api/v4/users/{user_id}</code>, cache <code>gitlab_user_id</code> on mapped identities, and fall back to <code>/api/v4/avatar?email=</code> only as a last resort (192 px, max <code>200 KB</code>).</td></tr>
           <tr data-auth="Admin"><td><span class="pill err">DELETE</span></td><td><code>/api/v1/developers/{developer_id}/avatar</code></td><td><span class="pill warn">Admin</span></td><td>Remove a developer's custom avatar image so the UI falls back to initials (<code>avatar_url: null</code>).</td></tr>
           <tr data-auth="Admin"><td><span class="pill">POST</span></td><td><code>/api/v1/developers/{developer_id}/identities</code></td><td><span class="pill warn">Admin</span></td><td>Add a normalized email alias (and optional <code>gitlab_user_id</code>) and retroactively attribute matching commits. Returns <code>201</code>.</td></tr>
           <tr data-auth="Admin"><td><span class="pill err">DELETE</span></td><td><code>/api/v1/developers/{developer_id}/identities/{identity_id}</code></td><td><span class="pill warn">Admin</span></td><td>Delete an identity alias and clear attribution on commits with that email. Returns <code>204</code>.</td></tr>
@@ -816,6 +818,18 @@ sequenceDiagram
       </table>
     </div>
   </div>
+
+  <div class="endpoint-group" data-group="system-logs">
+    <h3>System Logs (<code>System -&gt; System logs</code>)</h3>
+    <div class="scroll card">
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Behavior</th></tr></thead>
+        <tbody>
+          <tr data-auth="Admin"><td><span class="pill ok">GET</span></td><td><code>/api/v1/system/logs</code></td><td><span class="pill warn">Admin</span></td><td>Searchable (<code>?q=</code>), filterable (<code>?level=INFO|WARNING|ERROR</code>, <code>?category=auth|users|sync|integrations|system</code>, <code>?source=api|worker</code>, optional <code>?from=</code>/<code>?to=</code>/<code>?tz=</code>), paginated (<code>?page=1&amp;page_size=25</code>, max 100) system logs with severity summary <code>counts</code> (<code>total</code>, <code>info</code>, <code>warning</code>, <code>error</code>).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
   <p class="scroll-hint">Swipe sideways to see all of it.</p>
 </section>
 
@@ -841,7 +855,7 @@ sequenceDiagram
         <tr><td>Standard <code>user</code> calls an Admin endpoint.</td><td><span class="pill err">403 Forbidden</span> Error code <code>forbidden</code>.</td></tr>
         <tr><td>Requested user, connection, developer, avatar, identity, group, project, or commit does not exist.</td><td><span class="pill err">404 Not Found</span> Error code <code>not_found</code>, <code>user_not_found</code>, or <code>gitlab_avatar_not_found</code>.</td></tr>
         <tr><td>Duplicate user, connection, or alias; self-lockout; last active admin; linked connection; or developer with commits without <code>?force=true</code>.</td><td><span class="pill warn">409 Conflict</span> Error code <code>user_email_exists</code>, <code>user_username_exists</code>, <code>cannot_modify_self_access</code>, <code>cannot_delete_self</code>, <code>last_active_admin</code>, <code>duplicate_connection</code>, <code>connection_in_use</code>, <code>developer_has_commits</code>, or <code>conflict</code>.</td></tr>
-        <tr><td>Invalid schema, UUID, <code>tz</code>, date range, avatar file, or exclusion pattern.</td><td><span class="pill warn">422 Unprocessable</span> Error code <code>validation_error</code>, <code>invalid_uuid</code>, <code>invalid_timezone</code>, <code>invalid_date_range</code>, <code>date_range_too_large</code>, <code>invalid_avatar_type</code>, <code>invalid_avatar_data</code>, or <code>avatar_too_large</code>.</td></tr>
+        <tr><td>Invalid schema, password, UUID, <code>tz</code>, date range, avatar file, or exclusion pattern.</td><td><span class="pill warn">422 Unprocessable</span> Error code <code>validation_error</code>, <code>invalid_current_password</code>, <code>password_unchanged</code>, <code>invalid_uuid</code>, <code>invalid_timezone</code>, <code>invalid_date_range</code>, <code>date_range_too_large</code>, <code>invalid_avatar_type</code>, <code>invalid_avatar_data</code>, or <code>avatar_too_large</code>.</td></tr>
         <tr><td>GitLab returns an upstream HTTP or transport error during admin test or discovery.</td><td><span class="pill err">502 Bad Gateway</span> Error code <code>gitlab_auth_error</code>, <code>gitlab_http_error</code>, or <code>gitlab_transport_error</code>.</td></tr>
       </tbody>
     </table>
@@ -855,10 +869,10 @@ sequenceDiagram
     <table>
       <thead><tr><th>Content</th><th>Source</th></tr></thead>
       <tbody>
-        <tr><td>Primary Markdown API reference (Last Updated 2026-12-15 14:01:00)</td><td><code>backend/docs/endpoints.md</code></td></tr>
+        <tr><td>Primary Markdown API reference (Last Updated 2026-12-28 23:28:00)</td><td><code>backend/docs/endpoints.md</code></td></tr>
         <tr><td>FastAPI app factory, version resolver, and <code>ENABLE_API_DOCS</code> route setup</td><td><code>backend/app/main.py</code></td></tr>
         <tr><td>API v1 router prefixes and shared dependencies</td><td><code>backend/app/api/router.py</code>, <code>backend/app/api/deps.py</code></td></tr>
-        <tr><td>Endpoint route handlers</td><td><code>backend/app/api/v1/{health,auth,users,integrations,developers,projects,analytics,commits,sync,settings}.py</code></td></tr>
+        <tr><td>Endpoint route handlers</td><td><code>backend/app/api/v1/{health,auth,users,integrations,developers,projects,analytics,commits,sync,settings,logs}.py</code></td></tr>
         <tr><td>JWT extraction and admin role check</td><td><code>backend/app/core/auth.py</code></td></tr>
         <tr><td>Query filter, TZ override, and empty filter parsing</td><td><code>backend/app/domains/analytics/filters.py</code></td></tr>
         <tr><td>Local file-exclusion recalculation and group updates</td><td><code>backend/app/domains/commits/exclusion_service.py</code>, <code>backend/app/domains/projects/service.py</code></td></tr>
