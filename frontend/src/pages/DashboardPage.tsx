@@ -9,12 +9,17 @@ import { cn } from "@/lib/utils";
 import { useDevelopers, useProjects } from "@/hooks/useCatalog";
 import {
   useAnalyticsBreakdown,
+  useAnalyticsCommitInsights,
   useAnalyticsDaily,
+  useAnalyticsFiles,
   useAnalyticsSummary,
   useAnalyticsTimeDistribution,
 } from "@/hooks/useAnalytics";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { KpiGrid } from "@/components/reports/KpiGrid";
+import { ExportCsvButton } from "@/components/reports/ExportCsvButton";
+import { LanguageBreakdownCard } from "@/components/reports/LanguageBreakdownCard";
+import { CommitInsightsCard } from "@/components/reports/CommitInsightsCard";
 import {
   StackedCategoryChart,
   type StackedCategoryRow,
@@ -62,6 +67,8 @@ export function DashboardPage() {
   const breakdownQuery = useAnalyticsBreakdown(filterParams);
   const dailyQuery = useAnalyticsDaily(filterParams, stackBy);
   const timeDistQuery = useAnalyticsTimeDistribution(filterParams, stackBy);
+  const filesQuery = useAnalyticsFiles(filterParams);
+  const commitInsightsQuery = useAnalyticsCommitInsights(filterParams);
 
   const showWeekly = useMemo(
     () => isDateRangeAtLeastDays(filterParams.from, filterParams.to, 14),
@@ -187,8 +194,10 @@ export function DashboardPage() {
   );
 
   const contributionItems = useMemo<ContributionListItem[]>(() => {
+    const comparison = summaryQuery.data?.comparison;
     if (stackBy === "project") {
       const projectMap = new Map(projects.map((p) => [p.id, p]));
+      const deltaByProj = new Map((comparison?.projects ?? []).map((item) => [item.id, item]));
       const totalLines = summaryQuery.data?.totals.total_lines ?? 0;
       return (summaryQuery.data?.projects ?? [])
         .map((entry) => {
@@ -196,6 +205,7 @@ export function DashboardPage() {
           if (!proj || entry.commits <= 0) {
             return null;
           }
+          const delta = deltaByProj.get(proj.id);
           return {
             id: proj.id,
             name: proj.name,
@@ -206,6 +216,9 @@ export function DashboardPage() {
             totalLines: entry.total_lines,
             commits: entry.commits,
             sharePercent: totalLines > 0 ? (100 * entry.total_lines) / totalLines : 0,
+            deltaDiff: delta?.total_lines_diff,
+            deltaPercent: delta?.total_lines_delta_percent,
+            previousTotalLines: delta?.previous_total_lines,
             contributors: contributorsByProject.get(proj.id) ?? [],
             to: `/projects/${proj.id}`,
           };
@@ -215,12 +228,14 @@ export function DashboardPage() {
     }
 
     const devMap = new Map(developers.map((d) => [d.id, d]));
+    const deltaByDev = new Map((comparison?.developers ?? []).map((item) => [item.id, item]));
     return (summaryQuery.data?.developers ?? [])
       .map((entry) => {
         const dev = devMap.get(entry.developer_id);
         if (!dev || entry.commits <= 0) {
           return null;
         }
+        const delta = deltaByDev.get(dev.id);
         return {
           id: dev.id,
           name: dev.display_name,
@@ -233,6 +248,9 @@ export function DashboardPage() {
           totalLines: entry.total_lines,
           commits: entry.commits,
           sharePercent: entry.contribution_percent,
+          deltaDiff: delta?.total_lines_diff,
+          deltaPercent: delta?.total_lines_delta_percent,
+          previousTotalLines: delta?.previous_total_lines,
           to: `/developers/${dev.id}`,
         };
       })
@@ -245,11 +263,27 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-[-0.025em] text-[#191c21]">Dashboard</h1>
-        <p className="mt-1 text-sm text-[#5e5f6a]">
-          Monitor code volume, team output, and daily commit trends across tracked repositories.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-[-0.025em] text-[#191c21]">Dashboard</h1>
+          <p className="mt-1 text-sm text-[#5e5f6a]">
+            Monitor code volume, team output, and daily commit trends across tracked repositories.
+          </p>
+        </div>
+
+        <ExportCsvButton
+          endpoint="/analytics/summary/export.csv"
+          label="Export summary CSV"
+          params={{
+            from: filterParams.from,
+            to: filterParams.to,
+            developer_ids: filterParams.developer_ids,
+            project_ids: filterParams.project_ids,
+            max_commit_lines: filterParams.max_commit_lines,
+            group_by: stackBy === "project" ? "project" : "developer",
+          }}
+          fallbackFilename={`summary-${stackBy}s-${filterParams.from}-to-${filterParams.to}.csv`}
+        />
       </div>
 
       <FilterBar
@@ -268,7 +302,11 @@ export function DashboardPage() {
         </div>
       )}
 
-      <KpiGrid totals={summaryQuery.data?.totals} isLoading={summaryQuery.isLoading} />
+      <KpiGrid
+        totals={summaryQuery.data?.totals}
+        comparison={summaryQuery.data?.comparison}
+        isLoading={summaryQuery.isLoading}
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-medium text-[#5e5f6a]">
@@ -415,6 +453,13 @@ export function DashboardPage() {
           emptyBucketMessage="No commits recorded during this hour."
           compactBarLabels
           minScrollWidth={740}
+        />
+      </div>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <LanguageBreakdownCard data={filesQuery.data} isLoading={filesQuery.isLoading} />
+        <CommitInsightsCard
+          data={commitInsightsQuery.data}
+          isLoading={commitInsightsQuery.isLoading}
         />
       </div>
     </div>

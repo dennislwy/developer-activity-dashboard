@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Download, Loader2 } from "lucide-react";
-import { ApiError, downloadCommitsCsv } from "@/lib/api";
+import { ApiError, downloadCsv } from "@/lib/api";
 import { getBrowserTimeZone } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
@@ -8,24 +8,30 @@ import { Button } from "@/components/ui/button";
  * Props accepted by `ExportCsvButton`.
  */
 export interface ExportCsvButtonProps {
-  /** Active filter and optional search query parameters sent to `/commits/export.csv`. */
+  /** Active filter and optional search query parameters sent to the CSV endpoint. */
   params: Record<string, string | number | boolean | undefined>;
   /** Fallback download filename when `Content-Disposition` is not returned. */
   fallbackFilename: string;
   /** Optional button label override (defaults to `Export CSV`). */
   label?: string;
+  /** Backend CSV endpoint path relative to `/api/v1` (defaults to `/commits/export.csv`). */
+  endpoint?: string;
+  /** Whether to attach browser `tz` automatically when omitted from `params` (defaults to `true`). */
+  includeTimezone?: boolean;
 }
 
 /**
- * Authenticated button that downloads filtered commits from `GET /api/v1/commits/export.csv`.
+ * Authenticated button that downloads a filtered CSV export from a backend export endpoint.
  *
- * @param props - Query parameters, fallback filename, and optional button text.
+ * @param props - Query parameters, fallback filename, optional endpoint override, and button label.
  * @returns Secondary action button with loading spinner and inline error feedback.
  */
 export function ExportCsvButton({
   params,
   fallbackFilename,
   label = "Export CSV",
+  endpoint = "/commits/export.csv",
+  includeTimezone = true,
 }: ExportCsvButtonProps) {
   const [downloading, setDownloading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -34,17 +40,16 @@ export function ExportCsvButton({
     setDownloading(true);
     setErrorMessage(null);
     try {
-      await downloadCommitsCsv(
+      await downloadCsv(
+        endpoint,
         {
           ...params,
-          tz: params.tz ?? getBrowserTimeZone(),
+          ...(includeTimezone ? { tz: params.tz ?? getBrowserTimeZone() } : {}),
         },
         fallbackFilename,
       );
     } catch (err) {
-      setErrorMessage(
-        err instanceof ApiError ? err.message : "Could not export commits to CSV.",
-      );
+      setErrorMessage(err instanceof ApiError ? err.message : "Could not export CSV.");
     } finally {
       setDownloading(false);
     }

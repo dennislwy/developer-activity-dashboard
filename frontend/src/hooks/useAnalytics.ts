@@ -3,13 +3,27 @@ import { apiRequest } from "@/lib/api";
 import type { ReportFilterParams } from "@/context/FilterContext";
 import type {
   AnalyticsBreakdownResponse,
+  AnalyticsCommitInsightsResponse,
   AnalyticsDailyResponse,
+  AnalyticsFileInsightsResponse,
   AnalyticsSummaryResponse,
   AnalyticsTimeDistributionResponse,
 } from "@/types/api";
 
+function sharedFilterQuery(params: ReportFilterParams) {
+  return {
+    from: params.from,
+    to: params.to,
+    developer_ids: params.developer_ids,
+    project_ids: params.project_ids,
+    tz: params.tz,
+    max_commit_lines: params.max_commit_lines,
+  };
+}
+
 /**
- * Fetches KPI totals and per-developer/per-project rollups from `GET /api/v1/analytics/summary`.
+ * Fetches KPI totals, per-developer/per-project rollups, and period-over-period comparison deltas
+ * from `GET /api/v1/analytics/summary`.
  *
  * @param params - Active date range and entity filter parameters.
  * @param enabled - Whether the query should execute (defaults to `true`).
@@ -24,11 +38,8 @@ export function useAnalyticsSummary(
     queryFn: ({ signal }) =>
       apiRequest<AnalyticsSummaryResponse>("/analytics/summary", {
         params: {
-          from: params.from,
-          to: params.to,
-          developer_ids: params.developer_ids,
-          project_ids: params.project_ids,
-          tz: params.tz,
+          ...sharedFilterQuery(params),
+          compare: true,
         },
         signal,
       }),
@@ -51,13 +62,7 @@ export function useAnalyticsBreakdown(
     queryKey: ["analytics", "breakdown", params],
     queryFn: ({ signal }) =>
       apiRequest<AnalyticsBreakdownResponse>("/analytics/breakdown", {
-        params: {
-          from: params.from,
-          to: params.to,
-          developer_ids: params.developer_ids,
-          project_ids: params.project_ids,
-          tz: params.tz,
-        },
+        params: sharedFilterQuery(params),
         signal,
       }),
     enabled,
@@ -82,11 +87,7 @@ export function useAnalyticsDaily(
     queryFn: ({ signal }) =>
       apiRequest<AnalyticsDailyResponse>("/analytics/daily", {
         params: {
-          from: params.from,
-          to: params.to,
-          developer_ids: params.developer_ids,
-          project_ids: params.project_ids,
-          tz: params.tz,
+          ...sharedFilterQuery(params),
           stack_by: stackBy,
         },
         signal,
@@ -114,13 +115,60 @@ export function useAnalyticsTimeDistribution(
     queryFn: ({ signal }) =>
       apiRequest<AnalyticsTimeDistributionResponse>("/analytics/time-distribution", {
         params: {
-          from: params.from,
-          to: params.to,
-          developer_ids: params.developer_ids,
-          project_ids: params.project_ids,
-          tz: params.tz,
+          ...sharedFilterQuery(params),
           stack_by: stackBy,
         },
+        signal,
+      }),
+    enabled,
+  });
+}
+
+/**
+ * Fetches non-excluded language/file-type breakdown and top file/directory hotspots
+ * from `GET /api/v1/analytics/files`.
+ *
+ * @param params - Active date range and entity filter parameters.
+ * @param hotspotLimit - Maximum number of file and directory hotspots to return (default `15`).
+ * @param enabled - Whether the query should execute (defaults to `true`).
+ * @returns TanStack Query result with language and hotspot analytics.
+ */
+export function useAnalyticsFiles(
+  params: ReportFilterParams,
+  hotspotLimit = 15,
+  enabled = true,
+): UseQueryResult<AnalyticsFileInsightsResponse> {
+  return useQuery({
+    queryKey: ["analytics", "files", hotspotLimit, params],
+    queryFn: ({ signal }) =>
+      apiRequest<AnalyticsFileInsightsResponse>("/analytics/files", {
+        params: {
+          ...sharedFilterQuery(params),
+          hotspot_limit: hotspotLimit,
+        },
+        signal,
+      }),
+    enabled,
+  });
+}
+
+/**
+ * Fetches commit size distribution buckets and additions-vs-deletions churn statistics
+ * from `GET /api/v1/analytics/commit-insights`.
+ *
+ * @param params - Active date range and entity filter parameters.
+ * @param enabled - Whether the query should execute (defaults to `true`).
+ * @returns TanStack Query result with commit size and churn analytics.
+ */
+export function useAnalyticsCommitInsights(
+  params: ReportFilterParams,
+  enabled = true,
+): UseQueryResult<AnalyticsCommitInsightsResponse> {
+  return useQuery({
+    queryKey: ["analytics", "commit-insights", params],
+    queryFn: ({ signal }) =>
+      apiRequest<AnalyticsCommitInsightsResponse>("/analytics/commit-insights", {
+        params: sharedFilterQuery(params),
         signal,
       }),
     enabled,

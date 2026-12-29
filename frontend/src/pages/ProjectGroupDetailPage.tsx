@@ -18,7 +18,9 @@ import { useChartStackBy } from "@/hooks/useChartStackBy";
 import { useDevelopers, useProjectGroups, useProjects } from "@/hooks/useCatalog";
 import {
   useAnalyticsBreakdown,
+  useAnalyticsCommitInsights,
   useAnalyticsDaily,
+  useAnalyticsFiles,
   useAnalyticsSummary,
   useAnalyticsTimeDistribution,
 } from "@/hooks/useAnalytics";
@@ -51,6 +53,9 @@ import {
 import { CommitTable } from "@/components/reports/CommitTable";
 import { CommitDetailModal } from "@/components/reports/CommitDetailModal";
 import { ExportCsvButton } from "@/components/reports/ExportCsvButton";
+import { LanguageBreakdownCard } from "@/components/reports/LanguageBreakdownCard";
+import { HotspotsCard } from "@/components/reports/HotspotsCard";
+import { CommitInsightsCard } from "@/components/reports/CommitInsightsCard";
 import { SortableTableHead, type SortDirection } from "@/components/reports/SortableTableHead";
 import {
   StackedCategoryChart,
@@ -180,6 +185,7 @@ export function ProjectGroupDetailPage() {
     filterParams.from,
     filterParams.to,
     filterParams.developer_ids,
+    filterParams.max_commit_lines,
     groupKey,
     debouncedQuery,
     sortBy,
@@ -202,6 +208,8 @@ export function ProjectGroupDetailPage() {
   const breakdownQuery = useAnalyticsBreakdown(filterParams, queryEnabled);
   const dailyQuery = useAnalyticsDaily(filterParams, stackBy, queryEnabled);
   const timeDistQuery = useAnalyticsTimeDistribution(filterParams, stackBy, queryEnabled);
+  const filesQuery = useAnalyticsFiles(filterParams, 15, queryEnabled);
+  const commitInsightsQuery = useAnalyticsCommitInsights(filterParams, queryEnabled);
   const commitsQuery = useCommits(
     {
       ...filterParams,
@@ -348,13 +356,16 @@ export function ProjectGroupDetailPage() {
   );
 
   const contributionItems = useMemo<ContributionListItem[]>(() => {
+    const comparison = summaryQuery.data?.comparison;
     if (stackBy === "developer") {
+      const deltaByDev = new Map((comparison?.developers ?? []).map((item) => [item.id, item]));
       return (summaryQuery.data?.developers ?? [])
         .map((entry) => {
           const dev = developersById[entry.developer_id];
           if (!dev || entry.commits <= 0) {
             return null;
           }
+          const delta = deltaByDev.get(dev.id);
           return {
             id: dev.id,
             name: dev.display_name,
@@ -367,6 +378,9 @@ export function ProjectGroupDetailPage() {
             totalLines: entry.total_lines,
             commits: entry.commits,
             sharePercent: entry.contribution_percent,
+            deltaDiff: delta?.total_lines_diff,
+            deltaPercent: delta?.total_lines_delta_percent,
+            previousTotalLines: delta?.previous_total_lines,
             to: `/developers/${dev.id}`,
           };
         })
@@ -375,12 +389,14 @@ export function ProjectGroupDetailPage() {
     }
 
     const totalLines = summaryQuery.data?.totals.total_lines ?? 0;
+    const deltaByProj = new Map((comparison?.projects ?? []).map((item) => [item.id, item]));
     return (summaryQuery.data?.projects ?? [])
       .map((entry) => {
         const proj = groupProjectsById[entry.project_id];
         if (!proj || entry.commits <= 0) {
           return null;
         }
+        const delta = deltaByProj.get(proj.id);
         return {
           id: proj.id,
           name: proj.name,
@@ -391,6 +407,9 @@ export function ProjectGroupDetailPage() {
           totalLines: entry.total_lines,
           commits: entry.commits,
           sharePercent: totalLines > 0 ? (entry.total_lines / totalLines) * 100 : 0,
+          deltaDiff: delta?.total_lines_diff,
+          deltaPercent: delta?.total_lines_delta_percent,
+          previousTotalLines: delta?.previous_total_lines,
           contributors: developersByProjectId.get(proj.id) ?? [],
           to: `/projects/${proj.id}`,
         };
@@ -592,7 +611,10 @@ export function ProjectGroupDetailPage() {
               to: filterParams.to,
               developer_ids: filterParams.developer_ids,
               project_ids: filterParams.project_ids,
+              max_commit_lines: filterParams.max_commit_lines,
               q: debouncedQuery || undefined,
+              sort_by: sortBy,
+              sort_dir: sortDir,
             }}
             fallbackFilename={`${groupNode?.name ?? "group"}-commits.csv`}
           />
@@ -627,6 +649,7 @@ export function ProjectGroupDetailPage() {
 
       <KpiGrid
         totals={summaryQuery.data?.totals}
+        comparison={summaryQuery.data?.comparison}
         isLoading={summaryQuery.isLoading}
         commitsCaption={`Across ${activeProjects} active ${activeProjects === 1 ? "repo" : "repos"} · ${activeDevs} ${activeDevs === 1 ? "developer" : "developers"}`}
       />
@@ -778,6 +801,21 @@ export function ProjectGroupDetailPage() {
           minScrollWidth={740}
         />
       </div>
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <LanguageBreakdownCard data={filesQuery.data} isLoading={filesQuery.isLoading} />
+        <CommitInsightsCard
+          data={commitInsightsQuery.data}
+          isLoading={commitInsightsQuery.isLoading}
+        />
+      </div>
+
+      <HotspotsCard
+        data={filesQuery.data}
+        developersById={developersById}
+        isLoading={filesQuery.isLoading}
+        showProject
+      />
 
       {groupNode && (groupNode.children.length > 0 || activeMemberRepoRows.length > 0) && (
         <section className="surface-card overflow-hidden">

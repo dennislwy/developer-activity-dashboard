@@ -63,19 +63,16 @@ class SystemLogRepository:
         self._session.add(entry)
         return entry
 
-    async def list_logs(
+    def _build_base_predicates(
         self,
         *,
         query: str | None = None,
-        level: str | None = None,
         category: str | None = None,
         source: str | None = None,
         created_from: datetime | None = None,
         created_to: datetime | None = None,
-        page: int = 1,
-        page_size: int = 25,
-    ) -> tuple[list[SystemLog], int, dict[str, int]]:
-        """Query paginated system logs alongside severity counts for non-level filters."""
+    ) -> list[ColumnElement[bool]]:
+        """Build shared non-level SQLAlchemy WHERE predicates for system log queries."""
         base_predicates: list[ColumnElement[bool]] = []
         if category:
             base_predicates.append(SystemLog.category == category)
@@ -103,6 +100,28 @@ class SystemLogRepository:
                         ),
                     )
                 )
+        return base_predicates
+
+    async def list_logs(
+        self,
+        *,
+        query: str | None = None,
+        level: str | None = None,
+        category: str | None = None,
+        source: str | None = None,
+        created_from: datetime | None = None,
+        created_to: datetime | None = None,
+        page: int = 1,
+        page_size: int = 25,
+    ) -> tuple[list[SystemLog], int, dict[str, int]]:
+        """Query paginated system logs alongside severity counts for non-level filters."""
+        base_predicates = self._build_base_predicates(
+            query=query,
+            category=category,
+            source=source,
+            created_from=created_from,
+            created_to=created_to,
+        )
 
         count_stmt = select(SystemLog.level, func.count(SystemLog.id)).group_by(SystemLog.level)
         if base_predicates:
@@ -133,6 +152,37 @@ class SystemLogRepository:
             items_stmt = items_stmt.where(*row_predicates)
         items = list((await self._session.execute(items_stmt)).scalars().all())
         return items, total, counts
+
+    async def list_logs_for_export(
+        self,
+        *,
+        query: str | None = None,
+        level: str | None = None,
+        category: str | None = None,
+        source: str | None = None,
+        created_from: datetime | None = None,
+        created_to: datetime | None = None,
+        limit: int = 50_000,
+    ) -> list[SystemLog]:
+        """Return matching system logs ordered newest-first for CSV export."""
+        predicates = self._build_base_predicates(
+            query=query,
+            category=category,
+            source=source,
+            created_from=created_from,
+            created_to=created_to,
+        )
+        if level:
+            predicates.append(SystemLog.level == level)
+
+        stmt = (
+            select(SystemLog)
+            .order_by(SystemLog.created_at.desc(), SystemLog.id.desc())
+            .limit(limit)
+        )
+        if predicates:
+            stmt = stmt.where(*predicates)
+        return list((await self._session.execute(stmt)).scalars().all())
 
     async def delete_older_than(self, cutoff: datetime) -> int:
         """Delete system log rows strictly older than the given UTC cutoff."""

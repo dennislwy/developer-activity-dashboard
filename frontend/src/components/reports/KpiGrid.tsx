@@ -1,6 +1,7 @@
 import { GitCommitHorizontal, Layers, MinusCircle, PlusCircle } from "lucide-react";
 import { formatNumber } from "@/lib/utils";
-import type { AnalyticsTotals } from "@/types/api";
+import type { AnalyticsSummaryComparison, AnalyticsTotals } from "@/types/api";
+import { TrendDeltaBadge } from "@/components/reports/TrendDeltaBadge";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
@@ -9,6 +10,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 export interface KpiGridProps {
   /** Aggregate KPI totals returned by `GET /api/v1/analytics/summary`. */
   totals?: AnalyticsTotals;
+  /** Optional prior-period comparison payload returned alongside summary totals. */
+  comparison?: AnalyticsSummaryComparison | null;
   /** Whether the summary query is currently loading. */
   isLoading?: boolean;
   /** Optional custom caption shown on the Commits card. */
@@ -16,12 +19,18 @@ export interface KpiGridProps {
 }
 
 /**
- * Four-card executive KPI summary grid displaying total lines, additions, removals, and commits.
+ * Four-card executive KPI summary grid displaying total lines, additions, removals, commits,
+ * and optional period-over-period trend deltas.
  *
- * @param props - Analytics totals, loading flag, and optional caption override.
+ * @param props - Analytics totals, optional comparison deltas, loading flag, and caption override.
  * @returns Responsive four-column KPI card grid.
  */
-export function KpiGrid({ totals, isLoading = false, commitsCaption }: KpiGridProps) {
+export function KpiGrid({
+  totals,
+  comparison,
+  isLoading = false,
+  commitsCaption,
+}: KpiGridProps) {
   if (isLoading && !totals) {
     return (
       <section aria-label="Key metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -44,6 +53,10 @@ export function KpiGrid({ totals, isLoading = false, commitsCaption }: KpiGridPr
   const activeDevelopers = totals?.active_developers ?? 0;
 
   const defaultCommitsNote = `${activeProjects} active ${activeProjects === 1 ? "project" : "projects"} · ${activeDevelopers} active ${activeDevelopers === 1 ? "developer" : "developers"}`;
+  const periodLabel = comparison
+    ? `vs prev ${comparison.period_days}${comparison.period_days === 1 ? " day" : "d"}`
+    : undefined;
+  const deltas = comparison?.deltas;
 
   return (
     <section aria-label="Key metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -59,7 +72,17 @@ export function KpiGrid({ totals, isLoading = false, commitsCaption }: KpiGridPr
         <div className="mt-2 text-[28px] font-bold tracking-[-0.03em] text-[#191c21] tabular-nums">
           {formatNumber(totalLines)}
         </div>
-        <p className="mt-1 text-xs text-[#777886]">Combined additions and deletions</p>
+        {deltas && (
+          <div className="mt-1.5">
+            <TrendDeltaBadge
+              diff={deltas.total_lines.diff}
+              percent={deltas.total_lines.percent}
+              previousValue={deltas.total_lines.previous}
+              periodLabel={periodLabel}
+            />
+          </div>
+        )}
+        <p className="mt-1.5 text-xs text-[#777886]">Combined additions and deletions</p>
       </article>
 
       <article className="surface-card p-5">
@@ -74,8 +97,20 @@ export function KpiGrid({ totals, isLoading = false, commitsCaption }: KpiGridPr
         <div className="mt-2 text-[28px] font-bold tracking-[-0.03em] text-[#0e6746] tabular-nums">
           +{formatNumber(added)}
         </div>
-        <p className="mt-1 text-xs text-[#777886]">
-          {totalLines > 0 ? `${Math.round((added / totalLines) * 100)}% of total line volume` : "No line additions in range"}
+        {deltas && (
+          <div className="mt-1.5">
+            <TrendDeltaBadge
+              diff={deltas.added.diff}
+              percent={deltas.added.percent}
+              previousValue={deltas.added.previous}
+              periodLabel={periodLabel}
+            />
+          </div>
+        )}
+        <p className="mt-1.5 text-xs text-[#777886]">
+          {totalLines > 0
+            ? `${Math.round((added / totalLines) * 100)}% of total line volume`
+            : "No line additions in range"}
         </p>
       </article>
 
@@ -91,8 +126,20 @@ export function KpiGrid({ totals, isLoading = false, commitsCaption }: KpiGridPr
         <div className="mt-2 text-[28px] font-bold tracking-[-0.03em] text-[#93000a] tabular-nums">
           −{formatNumber(removed)}
         </div>
-        <p className="mt-1 text-xs text-[#777886]">
-          {totalLines > 0 ? `${Math.round((removed / totalLines) * 100)}% of total line volume` : "No line removals in range"}
+        {deltas && (
+          <div className="mt-1.5">
+            <TrendDeltaBadge
+              diff={deltas.removed.diff}
+              percent={deltas.removed.percent}
+              previousValue={deltas.removed.previous}
+              periodLabel={periodLabel}
+            />
+          </div>
+        )}
+        <p className="mt-1.5 text-xs text-[#777886]">
+          {totalLines > 0
+            ? `${Math.round((removed / totalLines) * 100)}% of total line volume`
+            : "No line removals in range"}
         </p>
       </article>
 
@@ -108,7 +155,17 @@ export function KpiGrid({ totals, isLoading = false, commitsCaption }: KpiGridPr
         <div className="mt-2 text-[28px] font-bold tracking-[-0.03em] text-[#191c21] tabular-nums">
           {formatNumber(commits)}
         </div>
-        <p className="mt-1 text-xs text-[#777886]">{commitsCaption ?? defaultCommitsNote}</p>
+        {deltas && (
+          <div className="mt-1.5">
+            <TrendDeltaBadge
+              diff={deltas.commits.diff}
+              percent={deltas.commits.percent}
+              previousValue={deltas.commits.previous}
+              periodLabel={periodLabel}
+            />
+          </div>
+        )}
+        <p className="mt-1.5 text-xs text-[#777886]">{commitsCaption ?? defaultCommitsNote}</p>
       </article>
     </section>
   );

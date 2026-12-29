@@ -369,10 +369,10 @@ details.src pre code { background: none; padding: 0; font-size: inherit; }
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li><code>backend/docs/endpoints.md</code> (Last Updated: <code>2026-12-28 23:28:00</code>).</li>
-      <li>Route and domain files in <code>backend/app/api/v1/*.py</code> (including <code>logs.py</code>), <code>backend/app/domains/analytics/filters.py</code>, <code>backend/app/core/auth.py</code>, and <code>backend/app/core/exceptions.py</code>.</li>
+      <li><code>backend/docs/endpoints.md</code> (Last Updated: <code>2026-12-29 23:26:00</code>).</li>
+      <li>Route and domain files in <code>backend/app/api/v1/*.py</code> (including <code>analytics.py</code> and <code>logs.py</code>), <code>backend/app/domains/analytics/{filters,languages,csv_export,service}.py</code>, <code>backend/app/domains/logs/csv_export.py</code>, <code>backend/app/core/auth.py</code>, and <code>backend/app/core/exceptions.py</code>.</li>
       <li>Background worker polling loops and GitLab sync job internals are not covered here because they run outside HTTP handlers.</li>
-      <li>Verified by reading <code>backend/docs/endpoints.md</code> and listing <code>backend/app/api/v1/</code>; not executed against a live server.</li>
+      <li>Verified against <code>backend/docs/endpoints.md</code>, route modules, and 49 passing backend pytest tests.</li>
     </ul>
   </div>
 </header>
@@ -385,6 +385,8 @@ details.src pre code { background: none; padding: 0; font-size: inherit; }
     <li><code>GET /api/v1/me</code> and <code>POST /api/v1/me/password</code> stay available when <code>must_change_password=true</code> so signed-in users can complete a forced password change.</li>
     <li>Reporting endpoints read stored commits in the <code>Database</code> and never call <code>GitLab</code> on page load.</li>
     <li>An empty <code>developer_ids=</code> or <code>project_ids=</code> value returns zero matches, while omitting the parameter includes all active records.</li>
+    <li>The optional <code>max_commit_lines</code> filter excludes outlier commits across all nine reporting and export endpoints to keep metrics reconciled.</li>
+    <li><code>GET /api/v1/analytics/summary</code> returns prior-period comparison deltas by default (<code>?compare=true</code>), and <code>/analytics/files</code> plus <code>/analytics/commit-insights</code> compute language, hotspot, size, and churn analytics locally.</li>
     <li>Group, project, and global <code>Exclusion rule</code> updates recalculate commit line counts locally from stored <code>commit_files</code>.</li>
   </ul>
 </section>
@@ -400,7 +402,7 @@ details.src pre code { background: none; padding: 0; font-size: inherit; }
         <tr><td><b>API server</b></td><td>The FastAPI service that handles <code>/api/v1</code> HTTP requests.</td><td><code>app.main:create_app</code></td></tr>
         <tr><td><b>JWT</b></td><td>The signed bearer token sent in <code>Authorization</code> or the <code>access_token</code> cookie.</td><td><code>create_access_token</code></td></tr>
         <tr><td><b>User role</b></td><td>The account permission level: standard <code>user</code> or elevated <code>admin</code>.</td><td><code>User.role</code></td></tr>
-        <tr><td><b>Query filter</b></td><td>The shared reporting parameters (<code>from</code>, <code>to</code>, <code>developer_ids</code>, <code>project_ids</code>, <code>tz</code>).</td><td><code>ReportFilterScope</code></td></tr>
+        <tr><td><b>Query filter</b></td><td>The shared reporting parameters (<code>from</code>, <code>to</code>, <code>developer_ids</code>, <code>project_ids</code>, <code>tz</code>, <code>max_commit_lines</code>).</td><td><code>ReportFilterScope</code></td></tr>
         <tr><td><b>TZ override</b></td><td>An optional per-request <code>?tz=</code> IANA timezone replacing server <code>REPORTING_TIMEZONE</code>.</td><td><code>resolve_report_timezone</code></td></tr>
         <tr><td><b>Exclusion rule</b></td><td>Glob patterns and <code>exclude_gitlab_generated</code> flags applied globally, per group, or per project.</td><td><code>FileExclusionService</code></td></tr>
         <tr><td><b>Error envelope</b></td><td>The standard JSON failure payload containing <code>code</code>, <code>message</code>, and <code>details</code>.</td><td><code>register_exception_handlers</code></td></tr>
@@ -564,6 +566,7 @@ sequenceDiagram
       <li>Omitting <code>tz</code> uses the server <code>REPORTING_TIMEZONE</code> setting (default <code>Asia/Kuala_Lumpur</code>).</li>
       <li>Passing a valid IANA name in <code>?tz=</code> shifts local midnight boundaries and hourly buckets for that request only.</li>
       <li>Passing an invalid timezone name in <code>?tz=</code> returns <code>422</code> with error code <code>invalid_timezone</code>.</li>
+      <li>Passing a positive integer in <code>?max_commit_lines=</code> excludes commits where <code>additions + deletions</code> exceeds that cap.</li>
     </ul>
   </div>
   <div class="card no-print">
@@ -586,15 +589,25 @@ sequenceDiagram
         </div>
       </fieldset>
     </div>
-    <fieldset class="ctrl-group">
-      <legend><code>tz</code> parameter (<code>TZ override</code>)</legend>
-      <div class="controls">
-        <button type="button" data-tz="omitted" aria-pressed="true">Omitted (REPORTING_TIMEZONE)</button>
-        <button type="button" data-tz="ny" aria-pressed="false">America/New_York</button>
-        <button type="button" data-tz="utc" aria-pressed="false">UTC</button>
-        <button type="button" data-tz="invalid" aria-pressed="false">Invalid (Mars/Olympus)</button>
-      </div>
-    </fieldset>
+    <div class="grid2">
+      <fieldset class="ctrl-group">
+        <legend><code>tz</code> parameter (<code>TZ override</code>)</legend>
+        <div class="controls">
+          <button type="button" data-tz="omitted" aria-pressed="true">Omitted (REPORTING_TIMEZONE)</button>
+          <button type="button" data-tz="ny" aria-pressed="false">America/New_York</button>
+          <button type="button" data-tz="utc" aria-pressed="false">UTC</button>
+          <button type="button" data-tz="invalid" aria-pressed="false">Invalid (Mars/Olympus)</button>
+        </div>
+      </fieldset>
+      <fieldset class="ctrl-group">
+        <legend><code>max_commit_lines</code> parameter (outlier cap)</legend>
+        <div class="controls">
+          <button type="button" data-cap="none" aria-pressed="true">Omitted (All)</button>
+          <button type="button" data-cap="1000" aria-pressed="false">1000</button>
+          <button type="button" data-cap="2000" aria-pressed="false">2000</button>
+        </div>
+      </fieldset>
+    </div>
     <div class="url-preview" id="filterUrl"></div>
     <div class="result" id="filterResult" aria-live="polite">
       <span class="icon" id="filterIcon"></span>
@@ -608,7 +621,7 @@ sequenceDiagram
 
 <section id="query-params">
   <h2>6. Common reporting query parameters</h2>
-  <p>Six endpoints share the Query filter parameters: <code>/analytics/summary</code>, <code>/analytics/breakdown</code>, <code>/analytics/daily</code>, <code>/analytics/time-distribution</code>, <code>/commits</code>, and <code>/commits/export.csv</code>.</p>
+  <p>Nine endpoints share the Query filter parameters: <code>/analytics/summary</code>, <code>/analytics/summary/export.csv</code>, <code>/analytics/breakdown</code>, <code>/analytics/daily</code>, <code>/analytics/time-distribution</code>, <code>/analytics/files</code>, <code>/analytics/commit-insights</code>, <code>/commits</code>, and <code>/commits/export.csv</code>.</p>
   <div class="scroll card">
     <table>
       <thead><tr><th>Parameter</th><th>Type</th><th>Default</th><th>Behavior</th></tr></thead>
@@ -618,6 +631,7 @@ sequenceDiagram
         <tr><td><code>developer_ids</code></td><td>Comma-separated UUIDs</td><td>Omitted (all active)</td><td>Omitted selects all active developers; empty (<code>developer_ids=</code>) selects zero developers and yields zero totals.</td></tr>
         <tr><td><code>project_ids</code></td><td>Comma-separated UUIDs</td><td>Omitted (all active)</td><td>Omitted selects all active projects; empty (<code>project_ids=</code>) selects zero projects and yields zero totals.</td></tr>
         <tr><td><code>tz</code></td><td>IANA timezone</td><td><code>REPORTING_TIMEZONE</code></td><td>Optional <code>TZ override</code> (for example <code>Asia/Kuala_Lumpur</code>, <code>America/New_York</code>, <code>UTC</code>); invalid values return <code>422</code> (<code>invalid_timezone</code>).</td></tr>
+        <tr><td><code>max_commit_lines</code></td><td>Integer (<code>1..1000000</code>)</td><td>Omitted (no cap)</td><td>Optional upper cap on effective lines changed per commit (<code>additions + deletions &lt;= max_commit_lines</code>) to exclude outlier commits across all reports and exports.</td></tr>
       </tbody>
     </table>
   </div>
@@ -626,7 +640,7 @@ sequenceDiagram
 
 <section id="endpoints">
   <h2>7. Endpoints by area</h2>
-  <p>The API server exposes 50 endpoints under <code>/api/v1</code> (Health 1, Authentication 4, Users 4, Integrations 10, Developers 11, Projects 6, Analytics 4, Commits 3, Sync 3, Settings 3, System Logs 1) plus 6 direct and proxied OpenAPI documentation routes controlled by <code>ENABLE_API_DOCS</code>.</p>
+  <p>The API server exposes 54 endpoints under <code>/api/v1</code> (Health 1, Authentication 4, Users 4, Integrations 10, Developers 11, Projects 6, Analytics 7, Commits 3, Sync 3, Settings 3, System Logs 2) plus 6 direct and proxied OpenAPI documentation routes controlled by <code>ENABLE_API_DOCS</code>.</p>
   <div class="card no-print">
     <div class="grid2" style="align-items:end">
       <div class="field">
@@ -768,10 +782,13 @@ sequenceDiagram
       <table>
         <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Behavior</th></tr></thead>
         <tbody>
-          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/summary</code></td><td><span class="pill ok">User</span></td><td>Return KPI totals (<code>added</code>, <code>removed</code>, <code>total_lines</code>, <code>commits</code>, <code>active_projects</code>, <code>active_developers</code>), per-developer rollups with <code>contribution_percent</code>, per-project rollups, and <code>data_as_of</code>.</td></tr>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/summary</code></td><td><span class="pill ok">User</span></td><td>Return KPI totals (<code>added</code>, <code>removed</code>, <code>total_lines</code>, <code>commits</code>, <code>active_projects</code>, <code>active_developers</code>), per-developer rollups with <code>contribution_percent</code>, per-project rollups, <code>data_as_of</code>, and optional prior-period <code>comparison</code> deltas (<code>?compare=true</code> by default).</td></tr>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/summary/export.csv</code></td><td><span class="pill ok">User</span></td><td>Export per-developer (<code>?group_by=developer</code>) or per-project (<code>?group_by=project</code>) summary rollups—including net lines, average commit size, addition share, and prior-period deltas—as a formula-safe UTF-8 CSV.</td></tr>
           <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/breakdown</code></td><td><span class="pill ok">User</span></td><td>Return the canonical <code>(project_id, developer_id)</code> matrix for categorical stacked bar charts.</td></tr>
           <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/daily</code></td><td><span class="pill ok">User</span></td><td>Return daily stacked buckets (<code>?stack_by=developer|project</code>) with every date in <code>[from, to]</code> zero-filled and weekday labels (<code>Mon</code>–<code>Sun</code>).</td></tr>
           <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/time-distribution</code></td><td><span class="pill ok">User</span></td><td>Return zero-filled Monday-start weekday (<code>Mon</code>–<code>Sun</code>) and local hour-of-day (<code>00:00</code>–<code>23:00</code>) stacked buckets (<code>?stack_by=developer|project</code>) in the active timezone (<code>tz</code> or <code>REPORTING_TIMEZONE</code>).</td></tr>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/files</code></td><td><span class="pill ok">User</span></td><td>Return non-excluded language/file-type breakdown plus top changed files and directories (<code>?hotspot_limit=15</code>, max 50) aggregated from indexed <code>commit_files</code> rows with <code>indexed_commits</code> and <code>total_commits</code> coverage.</td></tr>
+          <tr data-auth="User"><td><span class="pill ok">GET</span></td><td><code>/api/v1/analytics/commit-insights</code></td><td><span class="pill ok">User</span></td><td>Return commit size distribution buckets (<code>xs</code> 0–10, <code>s</code> 11–50, <code>m</code> 51–200, <code>l</code> 201–500, <code>xl</code> 501+ lines), avg/median/P90 sizes, net lines, additions-vs-deletions churn ratio, and <code>outlier_commits_excluded</code> count.</td></tr>
         </tbody>
       </table>
     </div>
@@ -826,6 +843,7 @@ sequenceDiagram
         <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Behavior</th></tr></thead>
         <tbody>
           <tr data-auth="Admin"><td><span class="pill ok">GET</span></td><td><code>/api/v1/system/logs</code></td><td><span class="pill warn">Admin</span></td><td>Searchable (<code>?q=</code>), filterable (<code>?level=INFO|WARNING|ERROR</code>, <code>?category=auth|users|sync|integrations|system</code>, <code>?source=api|worker</code>, optional <code>?from=</code>/<code>?to=</code>/<code>?tz=</code>), paginated (<code>?page=1&amp;page_size=25</code>, max 100) system logs with severity summary <code>counts</code> (<code>total</code>, <code>info</code>, <code>warning</code>, <code>error</code>).</td></tr>
+          <tr data-auth="Admin"><td><span class="pill ok">GET</span></td><td><code>/api/v1/system/logs/export.csv</code></td><td><span class="pill warn">Admin</span></td><td>Export matching system logs (up to 50,000 rows, using the same search and filter query parameters as <code>GET /api/v1/system/logs</code>) as a formula-safe UTF-8 CSV in the active timezone.</td></tr>
         </tbody>
       </table>
     </div>
@@ -855,7 +873,7 @@ sequenceDiagram
         <tr><td>Standard <code>user</code> calls an Admin endpoint.</td><td><span class="pill err">403 Forbidden</span> Error code <code>forbidden</code>.</td></tr>
         <tr><td>Requested user, connection, developer, avatar, identity, group, project, or commit does not exist.</td><td><span class="pill err">404 Not Found</span> Error code <code>not_found</code>, <code>user_not_found</code>, or <code>gitlab_avatar_not_found</code>.</td></tr>
         <tr><td>Duplicate user, connection, or alias; self-lockout; last active admin; linked connection; or developer with commits without <code>?force=true</code>.</td><td><span class="pill warn">409 Conflict</span> Error code <code>user_email_exists</code>, <code>user_username_exists</code>, <code>cannot_modify_self_access</code>, <code>cannot_delete_self</code>, <code>last_active_admin</code>, <code>duplicate_connection</code>, <code>connection_in_use</code>, <code>developer_has_commits</code>, or <code>conflict</code>.</td></tr>
-        <tr><td>Invalid schema, password, UUID, <code>tz</code>, date range, avatar file, or exclusion pattern.</td><td><span class="pill warn">422 Unprocessable</span> Error code <code>validation_error</code>, <code>invalid_current_password</code>, <code>password_unchanged</code>, <code>invalid_uuid</code>, <code>invalid_timezone</code>, <code>invalid_date_range</code>, <code>date_range_too_large</code>, <code>invalid_avatar_type</code>, <code>invalid_avatar_data</code>, or <code>avatar_too_large</code>.</td></tr>
+        <tr><td>Invalid schema, password, UUID, <code>tz</code>, date range, outlier cap, avatar file, or exclusion pattern.</td><td><span class="pill warn">422 Unprocessable</span> Error code <code>validation_error</code>, <code>invalid_current_password</code>, <code>password_unchanged</code>, <code>invalid_uuid</code>, <code>invalid_timezone</code>, <code>invalid_date_range</code>, <code>date_range_too_large</code>, <code>invalid_max_commit_lines</code>, <code>invalid_avatar_type</code>, <code>invalid_avatar_data</code>, or <code>avatar_too_large</code>.</td></tr>
         <tr><td>GitLab returns an upstream HTTP or transport error during admin test or discovery.</td><td><span class="pill err">502 Bad Gateway</span> Error code <code>gitlab_auth_error</code>, <code>gitlab_http_error</code>, or <code>gitlab_transport_error</code>.</td></tr>
       </tbody>
     </table>
@@ -869,12 +887,13 @@ sequenceDiagram
     <table>
       <thead><tr><th>Content</th><th>Source</th></tr></thead>
       <tbody>
-        <tr><td>Primary Markdown API reference (Last Updated 2026-12-28 23:28:00)</td><td><code>backend/docs/endpoints.md</code></td></tr>
+        <tr><td>Primary Markdown API reference (Last Updated 2026-12-29 23:26:00)</td><td><code>backend/docs/endpoints.md</code></td></tr>
         <tr><td>FastAPI app factory, version resolver, and <code>ENABLE_API_DOCS</code> route setup</td><td><code>backend/app/main.py</code></td></tr>
         <tr><td>API v1 router prefixes and shared dependencies</td><td><code>backend/app/api/router.py</code>, <code>backend/app/api/deps.py</code></td></tr>
         <tr><td>Endpoint route handlers</td><td><code>backend/app/api/v1/{health,auth,users,integrations,developers,projects,analytics,commits,sync,settings,logs}.py</code></td></tr>
         <tr><td>JWT extraction and admin role check</td><td><code>backend/app/core/auth.py</code></td></tr>
-        <tr><td>Query filter, TZ override, and empty filter parsing</td><td><code>backend/app/domains/analytics/filters.py</code></td></tr>
+        <tr><td>Query filter, TZ override, outlier cap, and empty filter parsing</td><td><code>backend/app/domains/analytics/filters.py</code></td></tr>
+        <tr><td>Language classification, hotspots, commit insights, and CSV exports</td><td><code>backend/app/domains/analytics/{languages,csv_export,service}.py</code>, <code>backend/app/domains/logs/csv_export.py</code></td></tr>
         <tr><td>Local file-exclusion recalculation and group updates</td><td><code>backend/app/domains/commits/exclusion_service.py</code>, <code>backend/app/domains/projects/service.py</code></td></tr>
         <tr><td>Structured Error envelope and HTTP status mapping</td><td><code>backend/app/core/exceptions.py</code></td></tr>
       </tbody>
@@ -1008,15 +1027,17 @@ sequenceDiagram
     if (tzMode === 'invalid') return { valid: false, name: 'Mars/Olympus', bounds: '', label: 'invalid IANA timezone' };
     return { valid: true, name: 'Asia/Kuala_Lumpur', bounds: '2026-11-25T16:00:00Z to 2026-12-02T16:00:00Z', label: 'default REPORTING_TIMEZONE (Asia/Kuala_Lumpur, UTC+8)' };
   }
-  let devMode = 'omitted', projMode = 'omitted', tzMode = 'omitted';
+  let devMode = 'omitted', projMode = 'omitted', tzMode = 'omitted', capMode = 'none';
   const devBtns = document.querySelectorAll('[data-dev]');
   const projBtns = document.querySelectorAll('[data-proj]');
   const tzBtns = document.querySelectorAll('[data-tz]');
+  const capBtns = document.querySelectorAll('[data-cap]');
 
   function updateFilterDemo() {
     devBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.dev === devMode)));
     projBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.proj === projMode)));
     tzBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tz === tzMode)));
+    capBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cap === capMode)));
 
     const params = ['from=2026-11-26', 'to=2026-12-02'];
     if (devMode === 'empty') params.push('developer_ids=');
@@ -1026,11 +1047,13 @@ sequenceDiagram
     if (tzMode === 'ny') params.push('tz=America/New_York');
     if (tzMode === 'utc') params.push('tz=UTC');
     if (tzMode === 'invalid') params.push('tz=Mars/Olympus');
+    if (capMode !== 'none') params.push('max_commit_lines=' + capMode);
     document.getElementById('filterUrl').textContent = 'GET /api/v1/analytics/summary?' + params.join('&');
 
     const tzInfo = resolveTimezoneInfo(tzMode);
     const devText = describeSelection(devMode, 'developers', '2 selected developers');
     const projText = describeSelection(projMode, 'projects', '1 selected project');
+    const capNote = capMode === 'none' ? '' : ` Commits above ${capMode} lines are excluded.`;
     const empty = devMode === 'empty' || projMode === 'empty';
 
     let cls = 'ok', icon = '✓', head = '', body = '';
@@ -1046,7 +1069,7 @@ sequenceDiagram
       body = `ReportFilterScope resolves to ${devText} and ${projText} in ${tzInfo.label} (${tzInfo.bounds}). The API server sets is_explicitly_empty = true and returns zero metrics.`;
     } else {
       head = '200 OK: API server queries matching commits in SQL';
-      body = `ReportFilterScope resolves to ${devText} across ${projText} in ${tzInfo.label}. Half-open UTC window: ${tzInfo.bounds}.`;
+      body = `ReportFilterScope resolves to ${devText} across ${projText} in ${tzInfo.label}. Half-open UTC window: ${tzInfo.bounds}.${capNote}`;
     }
 
     document.getElementById('filterResult').className = 'result ' + cls;
@@ -1057,6 +1080,7 @@ sequenceDiagram
   devBtns.forEach((b) => b.addEventListener('click', () => { devMode = b.dataset.dev; updateFilterDemo(); }));
   projBtns.forEach((b) => b.addEventListener('click', () => { projMode = b.dataset.proj; updateFilterDemo(); }));
   tzBtns.forEach((b) => b.addEventListener('click', () => { tzMode = b.dataset.tz; updateFilterDemo(); }));
+  capBtns.forEach((b) => b.addEventListener('click', () => { capMode = b.dataset.cap; updateFilterDemo(); }));
   updateFilterDemo();
 
   // ---------- Endpoint catalog search and role filter ----------

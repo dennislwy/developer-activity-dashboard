@@ -56,10 +56,12 @@ Developer Activity Dashboard 从 GitLab 仓库拉取提交历史与代码行变�
 ## 核心功能
 
 ### 活跃度分析与洞察
-- **核心 KPI 与堆叠趋势** — 在 Dashboard、项目分组、单个项目与开发者视图中，实时追踪变更行数、新增、删除与提交数。
+- **核心 KPI、周期环比与堆叠趋势** — 在 Dashboard、项目分组、单个项目与开发者视图中，实时追踪变更行数、新增、删除与提交数，并在 KPI 卡片与贡献排名中自动展示周期环比增减徽标（`vs prev Nd` 与 `New`）。
+- **语言、文件类型与代码热点分析** — 洞察未排除文件的语言与扩展名占比（`.py`、`.ts`、`.dart`、`Dockerfile`、`.sql` 等），并下钻查看 **Code hotspots**（**Top files** 与 **Top folders**，支持按行数或提交数排序，并在 **Devs** 列展示活跃开发者头像堆叠）。
+- **提交规模与代码变动分析** — 查看 XS–XL 提交规模分布、均值/中位数/P90 规模、净增行数与增删比例，并支持可选的 **Outlier cap**（单次提交 `500`–`5,000` 行上限），跨所有图表、表格与导出保持一致。
 - **多维视角与交互图表** — 一键切换 **By developer** 与 **By repository** 视图，点击图例项可显示或隐藏单个系列；在 14 天及以上范围展示 **Code activity (Weekly)**，日期超过 2 个月时自动从 **Daily** 聚合为 **Monthly**。
 - **编码节律一目了然** — 通过 12 个月开发者 **Activity matrix**（支持 **Commits / Lines** 切换与点击单日筛选）以及 **Weekday** 和本地 **Hour** 分布图洞察开发习惯，自动适配每位访问者的浏览器时区。
-- **全局筛选秒级切片** — 内置 11 个日历快捷预设，搭配持久化多选开发者与项目筛选器，跨页面无缝保持上下文。
+- **可分享 URL 筛选与 CSV 导出** — 内置 11 个日历快捷预设、持久化多选开发者与项目筛选器以及同步至 URL 的查询参数，支持一键 **Share** 复制当前视图链接，并提供防公式注入的 **Summary CSV** 与 **Commit CSV** 导出。
 
 ### GitLab 同步与项目组织
 - **自动映射分组层级** — 批量纳管 GitLab 分组与嵌套子组；仓库跨命名空间移动时自动更新路径与归属。
@@ -75,7 +77,8 @@ Developer Activity Dashboard 从 GitLab 仓库拉取提交历史与代码行变�
 
 ### 安全与部署
 - **角色权限与凭据加密** — 支持 `admin` / `viewer` 角色、Argon2id 密码哈希、HS256 JWT 认证与 Fernet 加密 GitLab 令牌。
-- **用户管理与多主题体验** — 通过界面或 CLI 管理账号、追踪 **Last login**，并支持浅色 / 深色 / 跟随系统主题。
+- **用户、密码与多主题体验** — 通过界面或 CLI 管理账号、追踪 **Last login**、支持自助修改密码与管理员重置后强制改密，并支持浅色 / 深色 / 跟随系统主题。
+- **管理员系统日志与 CSV 导出** — 在 **System -> System logs** 中搜索、筛选、检视结构化 JSON 详情并导出持久化的登录认证、用户管理、同步 Worker 与错误事件日志。
 - **零摩擦双数据库支持** — 默认使用 SQLite（WAL 模式）即刻启动，随时无缝扩展至 PostgreSQL，共用一套代码与迁移历史。
 
 ## 系统架构
@@ -286,7 +289,7 @@ developer-activity-dashboard/
 │   │   ├── api/v1/           # 版本化 REST 路由 (/api/v1)
 │   │   ├── core/             # 配置、JWT 认证、Fernet 加密、脱敏日志
 │   │   ├── db/               # 异步引擎/会话、ORM 注册与初始化种子脚本
-│   │   ├── domains/          # analytics, auth, commits, developers, integrations, projects, sync
+│   │   ├── domains/          # analytics, auth, commits, developers, integrations, logs, projects, sync
 │   │   ├── cli.py            # 用户管理管理员 CLI
 │   │   ├── main.py           # FastAPI 应用入口
 │   │   └── worker_main.py    # 独立 GitLab 同步 Worker 主循环
@@ -297,7 +300,7 @@ developer-activity-dashboard/
 │   │   ├── components/       # 图表、筛选器、布局、项目弹窗、报表组件与 Radix/shadcn UI
 │   │   ├── context/          # 认证、全局筛选与主题上下文
 │   │   ├── hooks/            # TanStack Query 与持久化 UI 偏好 Hooks
-│   │   ├── pages/            # Dashboard, Projects, Project Groups, Developers, Commits, Integrations, Sync, Users
+│   │   ├── pages/            # Dashboard, Projects, Project Groups, Developers, Commits, Integrations, Sync, Users, System Logs
 │   │   ├── types/            # 共享 TypeScript API 请求与响应类型
 │   │   └── lib/              # API 客户端、日期预设、分组与贡献者辅助函数、格式化工具函数
 │   ├── docs/                 # 前端架构文档

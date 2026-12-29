@@ -223,18 +223,19 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 }
 
 /**
- * Downloads the authenticated CSV export from `GET /api/v1/commits/export.csv`
- * and triggers a browser file download.
+ * Downloads an authenticated CSV export from any backend CSV endpoint and triggers a browser download.
  *
- * @param params - Active report filter and optional search query parameters.
+ * @param path - Endpoint path relative to `VITE_API_BASE_URL` (for example, `/commits/export.csv`).
+ * @param params - Query parameters appended to the export URL.
  * @param fallbackFilename - Filename used when `Content-Disposition` is absent.
  * @throws {ApiError} When the export request fails.
  */
-export async function downloadCommitsCsv(
+export async function downloadCsv(
+  path: string,
   params: Record<string, string | number | boolean | undefined>,
   fallbackFilename: string,
 ): Promise<void> {
-  const url = `${API_BASE_URL}/commits/export.csv${buildQueryString(params)}`;
+  const url = `${API_BASE_URL}${path}${buildQueryString(params)}`;
   const headers: Record<string, string> = { Accept: "text/csv" };
   const token = getStoredToken();
   if (token) {
@@ -262,5 +263,20 @@ export async function downloadCommitsCsv(
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  window.setTimeout(() => URL.revokeObjectURL?.(objectUrl), 1000);
+}
+
+/**
+ * Downloads the authenticated CSV export from `GET /api/v1/commits/export.csv`
+ * and triggers a browser file download.
+ *
+ * @param params - Active report filter and optional search query parameters.
+ * @param fallbackFilename - Filename used when `Content-Disposition` is absent.
+ * @throws {ApiError} When the export request fails.
+ */
+export async function downloadCommitsCsv(
+  params: Record<string, string | number | boolean | undefined>,
+  fallbackFilename: string,
+): Promise<void> {
+  return downloadCsv("/commits/export.csv", params, fallbackFilename);
 }

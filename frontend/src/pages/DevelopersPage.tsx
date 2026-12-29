@@ -28,6 +28,7 @@ import { formatNumber, formatPercent, formatTimestampParts } from "@/lib/utils";
 import type { Developer } from "@/types/api";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { KpiGrid } from "@/components/reports/KpiGrid";
+import { ExportCsvButton } from "@/components/reports/ExportCsvButton";
 import { DeveloperAvatar } from "@/components/reports/DeveloperAvatar";
 import { SortableTableHead, type SortDirection } from "@/components/reports/SortableTableHead";
 import {
@@ -297,35 +298,50 @@ export function DevelopersPage() {
           </p>
         </div>
 
-        {isAdmin && (
-          <div className="flex flex-wrap items-center gap-2">
-            {inactiveCount > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <ExportCsvButton
+            endpoint="/analytics/summary/export.csv"
+            label="Export summary CSV"
+            params={{
+              from: filterParams.from,
+              to: filterParams.to,
+              developer_ids: filterParams.developer_ids,
+              project_ids: filterParams.project_ids,
+              max_commit_lines: filterParams.max_commit_lines,
+              group_by: "developer",
+            }}
+            fallbackFilename={`developers-summary-${filterParams.from}-to-${filterParams.to}.csv`}
+          />
+          {isAdmin && (
+            <>
+              {inactiveCount > 0 && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowInactive((prev) => !prev)}
+                  className="h-9 gap-1.5 px-3 text-xs font-semibold"
+                >
+                  {showInactive ? (
+                    <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {showInactive ? "Hide inactive" : `Show inactive (${inactiveCount})`}
+                </Button>
+              )}
               <Button
                 type="button"
-                variant="secondary"
                 size="sm"
-                onClick={() => setShowInactive((prev) => !prev)}
-                className="h-9 gap-1.5 px-3 text-xs font-semibold"
+                onClick={() => setCreateModalState({ open: true })}
+                className="h-9 gap-1.5 px-3.5 text-xs font-semibold"
               >
-                {showInactive ? (
-                  <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : (
-                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                {showInactive ? "Hide inactive" : `Show inactive (${inactiveCount})`}
+                <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                Add developer
               </Button>
-            )}
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => setCreateModalState({ open: true })}
-              className="h-9 gap-1.5 px-3.5 text-xs font-semibold"
-            >
-              <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              Add developer
-            </Button>
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
 
       <FilterBar
@@ -490,7 +506,11 @@ export function DevelopersPage() {
         </section>
       )}
 
-      <KpiGrid totals={summaryQuery.data?.totals} isLoading={summaryQuery.isLoading} />
+      <KpiGrid
+        totals={summaryQuery.data?.totals}
+        comparison={summaryQuery.data?.comparison}
+        isLoading={summaryQuery.isLoading}
+      />
 
       <section aria-label="Developer summary cards">
         {developersQuery.isLoading || summaryQuery.isLoading ? (

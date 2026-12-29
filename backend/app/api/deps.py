@@ -87,6 +87,7 @@ def get_report_filter_scope(
     developer_ids: Annotated[str | None, Query()] = None,
     project_ids: Annotated[str | None, Query()] = None,
     tz: Annotated[str | None, Query(max_length=100)] = None,
+    max_commit_lines: Annotated[int | None, Query(ge=1, le=1_000_000)] = None,
 ) -> ReportFilterScope:
     """Parse shared reporting query parameters preserving omitted vs explicit empty lists."""
     return build_report_filter_scope(
@@ -96,6 +97,7 @@ def get_report_filter_scope(
         project_ids_raw=project_ids,
         settings=settings,
         tz_raw=tz,
+        max_commit_lines=max_commit_lines,
     )
 
 

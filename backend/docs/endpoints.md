@@ -1,6 +1,6 @@
 # Backend API Endpoints Reference
 
-**Last Updated: 2026-12-28 23:28:00**
+**Last Updated: 2026-12-29 23:26:00**
 
 Base prefix: `/api/v1`
 
@@ -27,15 +27,16 @@ Error responses use a consistent JSON envelope:
 
 ## Common Reporting Query Parameters
 
-Used by `/analytics/summary`, `/analytics/breakdown`, `/analytics/daily`, `/analytics/time-distribution`, `/commits`, and `/commits/export.csv`:
+Used by `/analytics/summary`, `/analytics/summary/export.csv`, `/analytics/breakdown`, `/analytics/daily`, `/analytics/time-distribution`, `/analytics/files`, `/analytics/commit-insights`, `/commits`, and `/commits/export.csv`:
 
-| Parameter       | Type                  | Description                                                                                                                                                                          |
-| --------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `from`          | `YYYY-MM-DD`          | Inclusive local start date in the active timezone (`tz` or `REPORTING_TIMEZONE`, defaults to `to - 6 days`)                                                                          |
-| `to`            | `YYYY-MM-DD`          | Inclusive local end date in the active timezone (`tz` or `REPORTING_TIMEZONE`, defaults to today)                                                                                    |
-| `developer_ids` | Comma-separated UUIDs | Omitted = all active developers. Empty (`developer_ids=`) = zero developers (zero totals)                                                                                            |
-| `project_ids`   | Comma-separated UUIDs | Omitted = all active projects. Empty (`project_ids=`) = zero projects (zero totals)                                                                                                  |
-| `tz`            | IANA timezone         | Optional per-request IANA timezone (e.g. `Asia/Kuala_Lumpur`, `America/New_York`, `UTC`). Defaults to server `REPORTING_TIMEZONE`; invalid values return `422` (`invalid_timezone`). |
+| Parameter          | Type                  | Description                                                                                                                                                                          |
+| ------------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `from`             | `YYYY-MM-DD`          | Inclusive local start date in the active timezone (`tz` or `REPORTING_TIMEZONE`, defaults to `to - 6 days`)                                                                          |
+| `to`               | `YYYY-MM-DD`          | Inclusive local end date in the active timezone (`tz` or `REPORTING_TIMEZONE`, defaults to today)                                                                                    |
+| `developer_ids`    | Comma-separated UUIDs | Omitted = all active developers. Empty (`developer_ids=`) = zero developers (zero totals)                                                                                            |
+| `project_ids`      | Comma-separated UUIDs | Omitted = all active projects. Empty (`project_ids=`) = zero projects (zero totals)                                                                                                  |
+| `tz`               | IANA timezone         | Optional per-request IANA timezone (e.g. `Asia/Kuala_Lumpur`, `America/New_York`, `UTC`). Defaults to server `REPORTING_TIMEZONE`; invalid values return `422` (`invalid_timezone`). |
+| `max_commit_lines` | Integer (`1..1000000`) | Optional upper cap on effective lines changed per commit (`additions + deletions <= max_commit_lines`) to exclude outlier commits across all reconciled reports and exports.         |
 
 ---
 
@@ -123,12 +124,15 @@ GitLab access tokens are **write-only**, encrypted at rest with Fernet, and neve
 
 All analytics endpoints query stored commits using the shared filter and qualification rules (never calling GitLab on page load).
 
-| Method | Path                                  | Auth | Description                                                                                                                                                                                             |
-| ------ | ------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/api/v1/analytics/summary`           | User | Overall KPI totals (`added`, `removed`, `total_lines`, `commits`, `active_projects`, `active_developers`), per-developer rollups with `contribution_percent`, per-project rollups, and `data_as_of`.    |
-| `GET`  | `/api/v1/analytics/breakdown`         | User | Canonical `(project_id, developer_id)` matrix for categorical stacked bar charts.                                                                                                                       |
-| `GET`  | `/api/v1/analytics/daily`             | User | Daily stacked buckets (`?stack_by=developer\|project`) with every calendar date in `[from, to]` zero-filled and weekday labels (`Mon`–`Sun`).                                                           |
-| `GET`  | `/api/v1/analytics/time-distribution` | User | Zero-filled Monday-start weekday (`Mon`–`Sun`) and local hour-of-day (`00:00`–`23:00`) stacked buckets (`?stack_by=developer\|project`) computed in the active timezone (`tz` or `REPORTING_TIMEZONE`). |
+| Method | Path                                  | Auth | Description                                                                                                                                                                                                              |
+| ------ | ------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET`  | `/api/v1/analytics/summary`           | User | Overall KPI totals (`added`, `removed`, `total_lines`, `commits`, `active_projects`, `active_developers`), per-developer rollups with `contribution_percent`, per-project rollups, `data_as_of`, and optional prior-period `comparison` deltas (`?compare=true` by default). |
+| `GET`  | `/api/v1/analytics/summary/export.csv` | User | Export per-developer (`?group_by=developer`) or per-project (`?group_by=project`) summary rollups—including net lines, average commit size, addition share, and prior-period deltas—as a formula-safe UTF-8 CSV.          |
+| `GET`  | `/api/v1/analytics/breakdown`         | User | Canonical `(project_id, developer_id)` matrix for categorical stacked bar charts.                                                                                                                                        |
+| `GET`  | `/api/v1/analytics/daily`             | User | Daily stacked buckets (`?stack_by=developer\|project`) with every calendar date in `[from, to]` zero-filled and weekday labels (`Mon`–`Sun`).                                                                            |
+| `GET`  | `/api/v1/analytics/time-distribution` | User | Zero-filled Monday-start weekday (`Mon`–`Sun`) and local hour-of-day (`00:00`–`23:00`) stacked buckets (`?stack_by=developer\|project`) computed in the active timezone (`tz` or `REPORTING_TIMEZONE`).                  |
+| `GET`  | `/api/v1/analytics/files`             | User | Non-excluded language/file-type breakdown plus top changed files and directories (`?hotspot_limit=15`, max 50) aggregated from indexed `commit_files` rows alongside `indexed_commits` / `total_commits` coverage.        |
+| `GET`  | `/api/v1/analytics/commit-insights`   | User | Commit size distribution buckets (`xs` 0–10, `s` 11–50, `m` 51–200, `l` 201–500, `xl` 501+ lines), avg/median/P90 size stats, net lines, additions-vs-deletions churn ratio, and `outlier_commits_excluded` count.        |
 
 ---
 
@@ -164,6 +168,7 @@ All analytics endpoints query stored commits using the shared filter and qualifi
 
 ## System Logs (System -> System logs)
 
-| Method | Path                   | Auth  | Description                                                                                                                                                                                                                                                                                                   |
-| ------ | ---------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/api/v1/system/logs`  | Admin | Searchable (`?q=`), filterable (`?level=INFO\|WARNING\|ERROR`, `?category=auth\|users\|sync\|integrations\|system`, `?source=api\|worker`, optional `?from=`/`?to=`/`?tz=`), paginated (`?page=1&page_size=25`, max 100) system logs with severity summary `counts` (`total`, `info`, `warning`, `error`). |
+| Method | Path                           | Auth  | Description                                                                                                                                                                                                                                                                                                   |
+| ------ | ------------------------------ | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/api/v1/system/logs`          | Admin | Searchable (`?q=`), filterable (`?level=INFO\|WARNING\|ERROR`, `?category=auth\|users\|sync\|integrations\|system`, `?source=api\|worker`, optional `?from=`/`?to=`/`?tz=`), paginated (`?page=1&page_size=25`, max 100) system logs with severity summary `counts` (`total`, `info`, `warning`, `error`). |
+| `GET`  | `/api/v1/system/logs/export.csv` | Admin | Export matching system logs (up to 50,000 rows, using the same search and filter query parameters as `GET /api/v1/system/logs`) as a formula-safe UTF-8 CSV in the active timezone.                                                                                                                         |

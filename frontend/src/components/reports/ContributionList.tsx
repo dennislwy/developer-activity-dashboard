@@ -5,6 +5,7 @@ import type { ContributorAvatarItem } from "@/lib/contributors";
 import { cn, formatNumber, formatPercent } from "@/lib/utils";
 import { DeveloperAvatar } from "@/components/reports/DeveloperAvatar";
 import { DeveloperAvatarStack } from "@/components/reports/DeveloperAvatarStack";
+import { TrendDeltaBadge } from "@/components/reports/TrendDeltaBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -35,6 +36,12 @@ export interface ContributionListItem {
   commits: number;
   /** Percentage share of total lines (0–100). */
   sharePercent: number;
+  /** Optional period-over-period line diff (`current - previous`). */
+  deltaDiff?: number;
+  /** Optional period-over-period percentage delta (`null` when newly active). */
+  deltaPercent?: number | null;
+  /** Optional previous period total lines for tooltip context. */
+  previousTotalLines?: number;
   /** Optional ordered active contributors shown as a compact avatar stack after lines changed. */
   contributors?: ContributorAvatarItem[];
   /** Target route path when clicking the row. */
@@ -304,7 +311,15 @@ export function ContributionList({
                         </div>
                       </div>
 
-                      <div className="shrink-0 text-right tabular-nums">
+                      <div className="flex shrink-0 items-center gap-1.5 text-right tabular-nums">
+                        {item.deltaDiff !== undefined && (
+                          <TrendDeltaBadge
+                            diff={item.deltaDiff}
+                            percent={item.deltaPercent ?? null}
+                            previousValue={item.previousTotalLines}
+                            compact
+                          />
+                        )}
                         <span className="text-sm font-bold text-[#191c21]">{pctLabel}%</span>
                       </div>
                     </div>

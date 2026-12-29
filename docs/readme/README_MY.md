@@ -56,10 +56,12 @@ Developer Activity Dashboard menyedut sejarah komit dan statistik perubahan bari
 ## Ciri Utama
 
 ### Analitik & Wawasan
-- **KPI eksekutif & trend bertindih** — Pantau jumlah baris berubah, ditambah, dipadam, dan komit merentasi paparan Dashboard, Kumpulan, Projek, dan Pembangun.
+- **KPI eksekutif, delta tempoh & trend bertindih** — Pantau jumlah baris berubah, ditambah, dipadam, dan komit merentasi paparan Dashboard, Kumpulan, Projek, dan Pembangun dengan lencana perubahan tempoh-ke-tempoh automatik (`vs prev Nd` dan `New`) pada kad KPI serta pecahan berperingkat.
+- **Analitik bahasa, jenis fail & titik panas kod** — Teliti pecahan jenis fail tidak dikecualikan (`.py`, `.ts`, `.dart`, `Dockerfile`, `.sql`, dsb.) dan terokai **Code hotspots** (**Top files** dan **Top folders** disusun mengikut baris atau komit dengan tindanan avatar penyumbang pada lajur **Devs**).
+- **Wawasan saiz komit & kadar perubahan kod** — Lihat taburan saiz komit XS–XL, saiz purata/median/P90, baris bersih, serta imbangan penambahan berbanding pemadaman, bersama pilihan **Outlier cap** (`500`–`5,000` baris/komit) yang diselaraskan merentasi semua laporan dan eksport.
 - **Paparan fleksibel & carta interaktif** — Tukar antara paparan **By developer** dan **By repository**, klik item legenda untuk togol paparan siri secara langsung, paparkan **Code activity (Weekly)** pada julat 14+ hari, serta gabungkan **Daily → Monthly** secara automatik melebihi 2 bulan.
 - **Keterlihatan corak kerja** — Kenal pasti corak pengekodan dengan **Activity matrix** pembangun 12 bulan (togol **Commits / Lines** dan klik hari untuk menapis), serta carta **Weekday** dan **Hour** tempatan yang dilaraskan mengikut zon waktu pelayar setiap pengguna.
-- **Penapisan global pantas** — Tapis setiap halaman menggunakan 11 pratetap kalendar serta penapis berbilang pilihan Pembangun dan Projek yang kekal.
+- **Penapis URL boleh kongsi & eksport CSV** — Tapis setiap halaman menggunakan 11 pratetap kalendar, penapis berbilang pilihan Pembangun/Projek, dan parameter URL disegerakkan dengan butang **Share** satu klik, serta eksport **Summary CSV** dan **Commit CSV** selamat formula.
 
 ### Penyegerakan & Organisasi GitLab
 - **Hierarki kumpulan automatik** — Jejak kumpulan dan subkumpulan bersarang GitLab secara pukal, dengan kemas kini laluan automatik apabila repositori berpindah.
@@ -75,7 +77,8 @@ Developer Activity Dashboard menyedut sejarah komit dan statistik perubahan bari
 
 ### Keselamatan & Penggunaan
 - **Kawalan akses berasaskan peranan & penyulitan** — Peranan `admin` dan `viewer`, pencincangan kata laluan Argon2id, pengesahan HS256 JWT, dan token GitLab disulitkan Fernet.
-- **Pengurusan pengguna & tema** — Urus akaun melalui UI atau CLI dengan penjejakan **Last login** serta tema cerah / gelap / sistem.
+- **Pengurusan pengguna, kata laluan & tema** — Urus akaun melalui UI atau CLI dengan penjejakan **Last login**, penukaran kata laluan layan diri, tukar kata laluan wajib selepas tetapan semula pentadbir, serta tema cerah / gelap / sistem.
+- **Log sistem pentadbir & eksport CSV** — Cari, tapis, periksa butiran JSON berstruktur, dan eksport peristiwa pengesahan, pentadbiran pengguna, pekerja penyegerakan, serta ralat daripada **System -> System logs**.
 - **Pilihan pangkalan data tanpa halangan** — Mula serta-merta dengan SQLite (mod WAL) atau skalakan ke PostgreSQL dengan satu kod asas dan satu sejarah migrasi.
 
 ## Seni Bina
@@ -284,7 +287,7 @@ developer-activity-dashboard/
 │   │   ├── api/v1/           # Titik hujung REST berversi (/api/v1)
 │   │   ├── core/             # Konfigurasi, pengesahan JWT, penyulitan Fernet, log penyembunyian rahsia
 │   │   ├── db/               # Enjin/sesi tak segerak, pendaftaran ORM, skrip data benih
-│   │   ├── domains/          # analytics, auth, commits, developers, integrations, projects, sync
+│   │   ├── domains/          # analytics, auth, commits, developers, integrations, logs, projects, sync
 │   │   ├── cli.py            # CLI pentadbir untuk pengurusan pengguna
 │   │   ├── main.py           # Titik masuk aplikasi FastAPI
 │   │   └── worker_main.py    # Gelung pekerja penyegerakan GitLab kendiri
@@ -295,7 +298,7 @@ developer-activity-dashboard/
 │   │   ├── components/       # Carta, penapis, susun atur, projek, laporan, primitif Radix/shadcn UI
 │   │   ├── context/          # Konteks pengesahan, penapis global, dan tema
 │   │   ├── hooks/            # Hook TanStack Query dan pilihan UI kekal
-│   │   ├── pages/            # Dashboard, Projects, Project Groups, Developers, Commits, Integrations, Sync, Users
+│   │   ├── pages/            # Dashboard, Projects, Project Groups, Developers, Commits, Integrations, Sync, Users, System Logs
 │   │   ├── types/            # Kontrak jenis permintaan & respons API TypeScript berkongsi
 │   │   └── lib/              # Klien API, pratetap tarikh, pembantu kumpulan/penyumbang, utiliti pemformatan
 │   ├── docs/                 # Dokumentasi seni bina bahagian hadapan

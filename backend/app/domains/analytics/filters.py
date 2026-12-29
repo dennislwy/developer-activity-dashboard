@@ -24,11 +24,35 @@ class ReportFilterScope:
     developer_ids: list[uuid.UUID] | None
     project_ids: list[uuid.UUID] | None
     timezone_name: str
+    max_commit_lines: int | None = None
 
     @property
     def timezone(self) -> ZoneInfo:
         """Return the resolved IANA ZoneInfo instance for this report scope."""
         return ZoneInfo(self.timezone_name)
+
+    @property
+    def period_days(self) -> int:
+        """Return the inclusive number of local calendar days in this report scope."""
+        return (self.to_date - self.from_date).days + 1
+
+    def previous_scope(self) -> "ReportFilterScope":
+        """Build the immediately preceding scope of equal length in the same timezone."""
+        tz = self.timezone
+        prev_to = self.from_date - timedelta(days=1)
+        prev_from = prev_to - timedelta(days=self.period_days - 1)
+        start_local = datetime.combine(prev_from, time.min, tzinfo=tz)
+        end_local = datetime.combine(prev_to + timedelta(days=1), time.min, tzinfo=tz)
+        return ReportFilterScope(
+            from_date=prev_from,
+            to_date=prev_to,
+            start_utc=start_local.astimezone(UTC),
+            end_utc=end_local.astimezone(UTC),
+            developer_ids=self.developer_ids,
+            project_ids=self.project_ids,
+            timezone_name=self.timezone_name,
+            max_commit_lines=self.max_commit_lines,
+        )
 
     @property
     def is_explicitly_empty(self) -> bool:
@@ -113,11 +137,18 @@ def build_report_filter_scope(
     project_ids_raw: str | None,
     settings: Settings,
     tz_raw: str | None = None,
+    max_commit_lines: int | None = None,
 ) -> ReportFilterScope:
     """Validate and construct a ReportFilterScope with half-open UTC boundaries.
 
     Defaults to the last 7 inclusive local days when dates are omitted.
     """
+    if max_commit_lines is not None and max_commit_lines < 1:
+        raise ValidationAppError(
+            "'max_commit_lines' must be at least 1",
+            code="invalid_max_commit_lines",
+        )
+
     timezone_name, tz = resolve_report_timezone(tz_raw, settings)
     today_local = datetime.now(tz).date()
 
@@ -149,6 +180,7 @@ def build_report_filter_scope(
         developer_ids=parse_uuid_list_param(developer_ids_raw, field_name="developer_ids"),
         project_ids=parse_uuid_list_param(project_ids_raw, field_name="project_ids"),
         timezone_name=timezone_name,
+        max_commit_lines=max_commit_lines,
     )
 
 
@@ -158,6 +190,7 @@ def build_commit_predicates(
     *,
     effective_developer_ids: list[uuid.UUID],
     effective_project_ids: list[uuid.UUID],
+    include_max_commit_lines: bool = True,
 ) -> list[ColumnElement[Any]]:
     """Build the canonical SQLAlchemy WHERE predicates shared across all reports and exports."""
     predicates: list[ColumnElement[Any]] = [
@@ -169,6 +202,9 @@ def build_commit_predicates(
 
     if settings.exclude_merge_commits:
         predicates.append(Commit.parent_count <= 1)
+
+    if include_max_commit_lines and scope.max_commit_lines is not None:
+        predicates.append((Commit.additions + Commit.deletions) <= scope.max_commit_lines)
 
     if scope.developer_ids is not None:
         predicates.append(Commit.developer_id.in_(effective_developer_ids))

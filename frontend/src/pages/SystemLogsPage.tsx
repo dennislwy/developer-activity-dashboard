@@ -22,6 +22,7 @@ import type {
   SystemLogSource,
 } from "@/types/api";
 import { DateRangePicker } from "@/components/filters/DateRangePicker";
+import { ExportCsvButton } from "@/components/reports/ExportCsvButton";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -211,19 +212,35 @@ export function SystemLogsPage() {
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => void logsQuery.refetch()}
-          disabled={logsQuery.isFetching}
-          className="gap-1.5"
-        >
-          <RefreshCw
-            className={cn("h-4 w-4", logsQuery.isFetching && "animate-spin")}
-            aria-hidden="true"
+        <div className="flex flex-wrap items-center gap-2">
+          <ExportCsvButton
+            endpoint="/system/logs/export.csv"
+            label="Export CSV"
+            params={{
+              q: debouncedQuery || undefined,
+              level: levelFilter === "ALL" ? undefined : levelFilter,
+              category: categoryFilter || undefined,
+              source: sourceFilter || undefined,
+              from: dateRange?.from,
+              to: dateRange?.to,
+              tz: browserTz,
+            }}
+            fallbackFilename="system-logs.csv"
           />
-          Refresh
-        </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => void logsQuery.refetch()}
+            disabled={logsQuery.isFetching}
+            className="h-9 gap-1.5 text-xs font-semibold"
+          >
+            <RefreshCw
+              className={cn("h-3.5 w-3.5", logsQuery.isFetching && "animate-spin")}
+              aria-hidden="true"
+            />
+            Refresh
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

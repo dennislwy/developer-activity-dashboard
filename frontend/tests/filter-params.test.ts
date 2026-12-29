@@ -85,4 +85,21 @@ describe("report filter query parameter serialization", () => {
     );
     expect(getBrowserTimeZone().length).toBeGreaterThan(0);
   });
+
+  it("serializes optional maxCommitLines outlier cap when provided", () => {
+    const params = buildReportFilterParams({
+      from: "2026-11-26",
+      to: "2026-12-02",
+      selectedDeveloperIds: null,
+      selectedProjectIds: null,
+      allDeveloperIds: allDevs,
+      allProjectIds: allProjects,
+      maxCommitLines: 2000,
+    });
+
+    expect(params.max_commit_lines).toBe(2000);
+    expect(buildQueryString({ ...params })).toBe(
+      "?from=2026-11-26&to=2026-12-02&max_commit_lines=2000",
+    );
+  });
 });

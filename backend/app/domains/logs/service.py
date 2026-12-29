@@ -15,6 +15,7 @@ from app.core.config import Settings
 from app.core.exceptions import ValidationAppError
 from app.db.base import utc_now
 from app.domains.auth.models import User
+from app.domains.logs.csv_export import render_system_logs_csv
 from app.domains.logs.models import SystemLog
 from app.domains.logs.repository import SystemLogRepository
 from app.domains.logs.schemas import (
@@ -187,6 +188,43 @@ class SystemLogService:
                 error=counts["ERROR"],
             ),
         )
+
+    async def export_logs_csv(
+        self,
+        *,
+        query: str | None = None,
+        level: LogLevel | None = None,
+        category: LogCategory | None = None,
+        source: LogSource | None = None,
+        from_date: date | None = None,
+        to_date: date | None = None,
+        tz_raw: str | None = None,
+    ) -> str:
+        """Export matching system log entries as a formula-safe UTF-8 CSV."""
+        if from_date is not None and to_date is not None and from_date > to_date:
+            raise ValidationAppError("from date must be on or before to date")
+
+        settings = self._settings
+        tz = _resolve_timezone(tz_raw, settings) if settings is not None else ZoneInfo("UTC")
+
+        created_from: datetime | None = None
+        if from_date is not None:
+            created_from = datetime.combine(from_date, time.min, tzinfo=tz).astimezone(UTC)
+
+        created_to: datetime | None = None
+        if to_date is not None:
+            next_day = to_date + timedelta(days=1)
+            created_to = datetime.combine(next_day, time.min, tzinfo=tz).astimezone(UTC)
+
+        rows = await self._repo.list_logs_for_export(
+            query=query,
+            level=level,
+            category=category,
+            source=source,
+            created_from=created_from,
+            created_to=created_to,
+        )
+        return render_system_logs_csv(rows, tz=tz)
 
     async def prune_expired(self, retention_days: int) -> int:
         """Delete system logs older than ``retention_days`` and commit the cleanup."""

@@ -176,8 +176,7 @@ async def test_system_logs_filtering_search_dates_and_pagination(
     assert worker_resp["total"] == 2
     assert worker_resp["counts"] == {"total": 3, "info": 0, "warning": 1, "error": 2}
     assert all(
-        item["source"] == "worker" and item["level"] == "ERROR"
-        for item in worker_resp["items"]
+        item["source"] == "worker" and item["level"] == "ERROR" for item in worker_resp["items"]
     )
 
     # Search query matches message and JSON details.
@@ -234,3 +233,39 @@ async def test_system_logs_filtering_search_dates_and_pagination(
     ).json()
     assert remaining_alpha["total"] == 0
     assert (datetime.now(UTC) - timedelta(days=1)) is not None
+
+
+async def test_system_logs_csv_export_filters_and_rbac(
+    api_client: httpx.AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    seeded_users: dict[str, dict[str, str]],
+) -> None:
+    """Admin can export filtered system logs as formula-safe CSV; viewer receives 403."""
+    admin_headers = seeded_users["admin"]
+    viewer_headers = seeded_users["viewer"]
+
+    async with session_factory() as session:
+        service = SystemLogService(session, test_settings)
+        await service.record(
+            level="ERROR",
+            category="sync",
+            event="sync.run.failed",
+            source="worker",
+            actor_label="worker",
+            message="=SUM(A1:A2) sync timeout",
+            commit=True,
+        )
+
+    forbidden = await api_client.get("/api/v1/system/logs/export.csv", headers=viewer_headers)
+    assert forbidden.status_code == 403
+
+    export_resp = await api_client.get(
+        "/api/v1/system/logs/export.csv",
+        headers=admin_headers,
+        params={"level": "ERROR", "source": "worker"},
+    )
+    assert export_resp.status_code == 200
+    assert "text/csv" in export_resp.headers["content-type"]
+    assert "Date,Time,Level,Category,Source,Event,Message" in export_resp.text
+    assert "'=SUM(A1:A2) sync timeout" in export_resp.text

@@ -56,10 +56,12 @@ Developer Activity Dashboard は、GitLab リポジトリからコミット履�
 ## 主な機能
 
 ### アナリティクス＆インサイト
-- **主要 KPI と積み上げトレンド** — Dashboard、グループ、プロジェクト、開発者の各画面で変更行数・追加・削除・コミット数を一目で把握できます。
+- **主要 KPI・前期比較デルタ・積み上げトレンド** — Dashboard、グループ、プロジェクト、開発者の各画面で変更行数・追加・削除・コミット数を把握でき、KPI カードや貢献ランキングに前期比較の増減バッジ（`vs prev Nd`・`New`）を自動表示します。
+- **言語・ファイル種別＆ホットスポット分析** — 除外対象外ファイルの言語・拡張子割合（`.py`、`.ts`、`.dart`、`Dockerfile`、`.sql` など）を確認し、**Code hotspots**（**Top files** / **Top folders**、行数・コミット数ソート、**Devs** 列の貢献者アバタースタック）を探索できます。
+- **コミット規模＆コードチャーン分析** — XS〜XL のコミット規模分布、平均/中央値/P90 サイズ、純増行数、追加/削除バランスを表示し、オプションの **Outlier cap**（1 コミットあたり `500`〜`5,000` 行上限）で全レポートとエクスポートを統一的に除外できます。
 - **自在な視点切り替え＆対話型チャート** — **By developer** と **By repository** をワンクリックで切り替え、凡例項目のクリックで系列を表示/非表示にできます。14 日以上の期間では **Code activity (Weekly)** を表示し、2 か月超の期間では **Daily → Monthly** へ自動集約します。
 - **作業リズムの可視化** — 12 か月間の開発者 **Activity matrix**（**Commits / Lines** 切り替え・日付クリックでの絞り込み対応）に加え、閲覧者のブラウザタイムゾーンに自動調整された **Weekday**・ローカル **Hour** チャートで開発傾向を捉えます。
-- **高速なグローバルフィルター** — 11 種類の期間プリセットと永続的な複数選択フィルターで、あらゆる画面を瞬時に絞り込めます。
+- **共有可能な URL フィルター＆ CSV エクスポート** — 11 種類の期間プリセット、永続的な複数選択フィルター、URL 同期クエリパラメーターとワンクリックの **Share** ボタンを備え、数式安全な **Summary CSV** および **Commit CSV** を出力できます。
 
 ### GitLab 同期＆プロジェクト整理
 - **グループ階層の自動追従** — GitLab グループとネストされたサブグループを一括トラッキングし、リポジトリ移動時のパス更新も自動反映します。
@@ -75,7 +77,8 @@ Developer Activity Dashboard は、GitLab リポジトリからコミット履�
 
 ### セキュリティ＆デプロイ
 - **ロール制御と暗号化** — `admin` / `viewer` 権限、Argon2id パスワードハッシュ、HS256 JWT 認証、Fernet 暗号化 GitLab トークンで安全に運用できます。
-- **ユーザー管理＆テーマ対応** — UI・CLI の両方から **Last login** 追跡付きでアカウントを管理でき、ライト / ダーク / システムテーマに対応します。
+- **ユーザー・パスワード＆テーマ管理** — UI・CLI の両方から **Last login** 追跡付きでアカウントを管理でき、セルフサービスのパスワード変更、管理者リセット時の次回ログイン強制変更、ライト / ダーク / システムテーマに対応します。
+- **管理者向けシステムログ＆ CSV エクスポート** — **System -> System logs** から認証・ユーザー管理・同期ワーカー・エラーイベントを検索・絞り込み・JSON 詳細表示・CSV エクスポートできます。
 - **ストレスのない DB 選択** — SQLite（WAL モード）ですぐに始められ、同一コードベース＆単一マイグレーション履歴のまま PostgreSQL へスケールできます。
 
 ## アーキテクチャ
@@ -286,7 +289,7 @@ developer-activity-dashboard/
 │   │   ├── api/v1/           # バージョン付き REST エンドポイント (/api/v1)
 │   │   ├── core/             # 設定、JWT 認証、Fernet 暗号化、マスク付きログ
 │   │   ├── db/               # 非同期エンジン/セッション、ORM 登録、シードスクリプト
-│   │   ├── domains/          # analytics, auth, commits, developers, integrations, projects, sync
+│   │   ├── domains/          # analytics, auth, commits, developers, integrations, logs, projects, sync
 │   │   ├── cli.py            # ユーザー管理用管理者 CLI
 │   │   ├── main.py           # FastAPI エントリポイント
 │   │   └── worker_main.py    # 独立した GitLab 同期ワーカーループ
@@ -297,7 +300,7 @@ developer-activity-dashboard/
 │   │   ├── components/       # チャート、フィルター、レイアウト、プロジェクト、レポート、Radix/shadcn UI
 │   │   ├── context/          # 認証、グローバルフィルター、テーマコンテキスト
 │   │   ├── hooks/            # TanStack Query および UI 設定永続化フック
-│   │   ├── pages/            # Dashboard, Projects, Project Groups, Developers, Commits, Integrations, Sync, Users
+│   │   ├── pages/            # Dashboard, Projects, Project Groups, Developers, Commits, Integrations, Sync, Users, System Logs
 │   │   ├── types/            # 共有 TypeScript API 型定義
 │   │   └── lib/              # API クライアント、日付プリセット、グループ/貢献者ヘルパー、フォーマットユーティリティ
 │   ├── docs/                 # フロントエンドアーキテクチャドキュメント

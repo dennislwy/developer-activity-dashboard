@@ -378,6 +378,54 @@ export interface ProjectSummaryItem {
 }
 
 /**
+ * Period-over-period delta for a single integer KPI metric.
+ */
+export interface MetricDelta {
+  current: number;
+  previous: number;
+  diff: number;
+  percent: number | null;
+}
+
+/**
+ * Period-over-period deltas across all top-level KPI metrics.
+ */
+export interface AnalyticsTotalsDelta {
+  added: MetricDelta;
+  removed: MetricDelta;
+  total_lines: MetricDelta;
+  commits: MetricDelta;
+  active_projects: MetricDelta;
+  active_developers: MetricDelta;
+}
+
+/**
+ * Period-over-period delta summary for one developer or project.
+ */
+export interface EntityPeriodDelta {
+  id: string;
+  previous_total_lines: number;
+  previous_commits: number;
+  total_lines_diff: number;
+  total_lines_delta_percent: number | null;
+  commits_diff: number;
+  commits_delta_percent: number | null;
+}
+
+/**
+ * Immediately preceding equal-length period summary and deltas returned by `GET /api/v1/analytics/summary`.
+ */
+export interface AnalyticsSummaryComparison {
+  previous_from: string;
+  previous_to: string;
+  period_days: number;
+  previous_totals: AnalyticsTotals;
+  deltas: AnalyticsTotalsDelta;
+  developers: EntityPeriodDelta[];
+  projects: EntityPeriodDelta[];
+}
+
+/**
  * Response returned by `GET /api/v1/analytics/summary`.
  */
 export interface AnalyticsSummaryResponse {
@@ -388,6 +436,119 @@ export interface AnalyticsSummaryResponse {
   developers: DeveloperSummaryItem[];
   projects: ProjectSummaryItem[];
   data_as_of: string | null;
+  comparison?: AnalyticsSummaryComparison | null;
+}
+
+/**
+ * Aggregated non-excluded line and commit volume for one programming language or file type.
+ */
+export interface LanguageSummaryItem {
+  language: string;
+  extensions: string[];
+  color: string;
+  added: number;
+  removed: number;
+  total_lines: number;
+  commits: number;
+  files_count: number;
+  share_percent: number;
+}
+
+/**
+ * Per-developer contribution breakdown for a hotspot file or directory.
+ */
+export interface HotspotContributorItem {
+  developer_id: string;
+  total_lines: number;
+  commits: number;
+}
+
+/**
+ * Most heavily or frequently changed non-excluded file within the active filter scope.
+ */
+export interface FileHotspotItem {
+  project_id: string;
+  project_name: string;
+  repository_path: string;
+  file_path: string;
+  directory: string;
+  language: string;
+  language_color: string;
+  added: number;
+  removed: number;
+  total_lines: number;
+  commits: number;
+  active_developers: number;
+  contributors?: HotspotContributorItem[];
+}
+
+/**
+ * Aggregated churn and volume for a repository directory bucket.
+ */
+export interface DirectoryHotspotItem {
+  project_id: string;
+  project_name: string;
+  directory: string;
+  added: number;
+  removed: number;
+  total_lines: number;
+  commits: number;
+  files_count: number;
+  active_developers?: number;
+  contributors?: HotspotContributorItem[];
+}
+
+/**
+ * Response returned by `GET /api/v1/analytics/files`.
+ */
+export interface AnalyticsFileInsightsResponse {
+  indexed_commits: number;
+  total_commits: number;
+  total_file_lines: number;
+  languages: LanguageSummaryItem[];
+  hotspots: FileHotspotItem[];
+  directories: DirectoryHotspotItem[];
+}
+
+/**
+ * Commit count and line volume for a commit size classification bucket.
+ */
+export interface CommitSizeBucketItem {
+  key: "xs" | "s" | "m" | "l" | "xl";
+  label: string;
+  range_label: string;
+  commits: number;
+  total_lines: number;
+  added: number;
+  removed: number;
+  percent_commits: number;
+}
+
+/**
+ * Aggregate commit-size percentiles and additions-vs-deletions churn statistics.
+ */
+export interface CommitChurnSummary {
+  total_commits: number;
+  added: number;
+  removed: number;
+  total_lines: number;
+  net_lines: number;
+  addition_ratio_percent: number;
+  deletion_ratio_percent: number;
+  avg_lines_per_commit: number;
+  median_lines_per_commit: number;
+  p90_lines_per_commit: number;
+  max_commit_lines_observed: number;
+  outlier_commits_excluded: number;
+}
+
+/**
+ * Response returned by `GET /api/v1/analytics/commit-insights`.
+ */
+export interface AnalyticsCommitInsightsResponse {
+  max_commit_lines: number | null;
+  summary: CommitChurnSummary;
+  size_buckets: CommitSizeBucketItem[];
 }
 
 /**
