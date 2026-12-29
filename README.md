@@ -18,7 +18,7 @@
 
 <br />
 
-<img src="docs/media/dashboard-showcase.gif" alt="Animated walkthrough of Developer Activity Dashboard showcasing light and dark modes, repository breakdown, daily and weekly activity trends, GitLab groups, developer profiles with 12-month activity matrix, commit file exclusions, and global exclusion rules" width="100%" />
+<img src="docs/media/dashboard-showcase.gif" alt="Animated walkthrough of Developer Activity Dashboard showcasing light and dark modes, period-over-period KPI deltas, repository breakdown, daily and weekly activity trends, language breakdown, commit size and code churn insights, GitLab groups, code hotspots with contributor avatar stacks, developer profiles with 12-month activity matrix, commit file exclusions, and global exclusion rules" width="100%" />
 
 </div>
 
@@ -37,6 +37,11 @@ Developer Activity Dashboard ingests commit history and line-change statistics f
 | :--------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------: |
 |      ![Daily, Weekly, Weekday, and Hour code activity stacked charts in local timezone](docs/media/activity-trends.png)      | ![Projects page showing Active product groups with avatar stacks and expanded Project comparison tree](docs/media/projects-groups.png) |
 | *Zero-filled timelines add **Code activity (Weekly)** for 14+ day ranges and auto-roll **Daily → Monthly** beyond 2 months.* |                    *Explore nested GitLab groups, active repo counts, avatar stacks, and collapsible group trees.*                     |
+
+|                                                          Language Breakdown, Commit Size & Code Churn                                                          |                                                                 Code Hotspots & Contributor Avatars                                                                 |
+| :------------------------------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------------------------: |
+| ![Dashboard insights showing Language and file-type breakdown alongside Commit size distribution and code churn balance](docs/media/insights-and-churn.png) | ![Individual project Code hotspots table showing Top files, language types, contributor avatar stacks, and lines added or removed](docs/media/project-hotspots.png) |
+|   *Inspect non-excluded file-type shares alongside XS–XL commit size spread, average/median/P90 size, net lines, and optional **Outlier cap** filtering.*   |          *Switch between **Top files** and **Top folders**, sort by lines or commits, filter paths inline, and jump straight to any contributor profile.*           |
 
 |                                                    Product Group Analytics & Exclusion Cascade                                                     |                                                         Individual Project Analytics                                                          |
 | :------------------------------------------------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------------------------------: |

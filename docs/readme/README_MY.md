@@ -18,7 +18,7 @@
 
 <br />
 
-<img src="../media/dashboard-showcase.gif" alt="Pratonton animasi Developer Activity Dashboard yang memaparkan mod cerah dan gelap, pecahan repositori, trend aktiviti harian dan mingguan, kumpulan GitLab, profil pembangun dengan matriks aktiviti 12 bulan, pengecualian fail komit, dan peraturan pengecualian global" width="100%" />
+<img src="../media/dashboard-showcase.gif" alt="Pratonton animasi Developer Activity Dashboard yang memaparkan mod cerah dan gelap, delta KPI tempoh-ke-tempoh, pecahan repositori, trend aktiviti harian dan mingguan, pecahan bahasa, wawasan saiz komit dan perubahan kod, kumpulan GitLab, titik panas kod dengan tindanan avatar penyumbang, profil pembangun dengan matriks aktiviti 12 bulan, pengecualian fail komit, dan peraturan pengecualian global" width="100%" />
 
 </div>
 
@@ -37,6 +37,11 @@ Developer Activity Dashboard menyedut sejarah komit dan statistik perubahan bari
 | :--------------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------: |
 |               ![Carta bertindih aktiviti kod Harian, Mingguan, Hari Minggu, dan Jam mengikut zon waktu tempatan](../media/activity-trends.png)               | ![Halaman Projek memaparkan kad kumpulan produk aktif dengan tindanan avatar dan pepohon Project comparison yang dikembangkan](../media/projects-groups.png) |
 | *Garis masa berisikan sifar menambah **Code activity (Weekly)** bagi julat 14+ hari dan bertukar secara automatik **Daily → Monthly** melebihi 2 bulan.* |                      *Terokai kumpulan GitLab bersarang, bilangan repositori aktif, tindanan avatar, dan pepohon kumpulan boleh lipat.*                      |
+
+|                                                          Pecahan Bahasa, Saiz Komit & Perubahan Kod                                                          |                                                                Titik Panas Kod & Tindanan Avatar Penyumbang                                                                |
+| :----------------------------------------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
+| ![Wawasan papan pemuka memaparkan pecahan bahasa dan jenis fail bersama taburan saiz komit XS–XL serta imbangan perubahan kod](../media/insights-and-churn.png) | ![Jadual Code hotspots projek individu memaparkan Top files, jenis bahasa, tindanan avatar penyumbang, dan baris ditambah atau dipadam](../media/project-hotspots.png) |
+|    *Teliti bahagian jenis fail tidak dikecualikan bersama taburan saiz komit XS–XL, saiz purata/median/P90, baris bersih, dan penapis **Outlier cap**.*    |          *Tukar antara **Top files** dan **Top folders**, susun mengikut baris atau komit, tapis laluan sebaris, dan terus buka profil mana-mana penyumbang.*          |
 
 |                                                     Analitik Kumpulan Produk & Lata Pengecualian                                                      |                                                          Analitik Projek Individu                                                           |
 | :---------------------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------: |

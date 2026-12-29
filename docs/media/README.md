@@ -10,13 +10,15 @@ All static screenshots are captured at **`1920 × 1440`** (4:3 high-resolution d
 
 | File | Resolution | Theme | View & Highlights |
 | --- | --- | --- | --- |
-| `dashboard-showcase.gif` | `1280 × 960` | Light + Dark | Animated walkthrough cycling through all 10 feature screenshots (`2.4s` hold, `0.35s` crossfade, 10 fps, palette-optimized) |
-| `dashboard-overview.png` | `1920 × 1440` | Light | Dashboard (**By developer**): KPI cards, **Lines changed**, **Developer contribution** (photo + initials avatars), and **Code activity (Daily)** |
+| `dashboard-showcase.gif` | `1280 × 960` | Light + Dark | Animated walkthrough cycling through all 12 feature screenshots (`2.4s` hold, `0.35s` crossfade, 10 fps, palette-optimized) |
+| `dashboard-overview.png` | `1920 × 1440` | Light | Dashboard (**By developer**): FilterBar with **Outlier cap** & **Share**, **Export summary CSV**, KPI cards with period deltas, **Lines changed**, and **Developer contribution** |
 | `dashboard-dark.png` | `1920 × 1440` | Dark | Dashboard (**By repository**): vertical-flow 3-column **Repository breakdown** with active developer avatar stacks and **Lines changed** |
 | `activity-trends.png` | `1920 × 1440` | Light | Dashboard **Code activity (Daily)**, **Code activity (Weekly)** (14+ day ranges), **Code activity (Weekday)**, and local-timezone **Code activity (Hour)** charts |
+| `insights-and-churn.png` | `1920 × 1440` | Light | Dashboard **Language & file-type breakdown** alongside **Commit size & code churn** (XS–XL spread, avg/median/P90, net lines, additions vs. deletions balance) |
 | `projects-groups.png` | `1920 × 1440` | Light | Projects page: **Active product groups** cards and expanded **Project comparison** tree with avatar stacks |
-| `project-group-detail.png` | `1920 × 1440` | Light | Individual product group page (`Cloud Platform`): **Extends exclusion rules** badge, **File exclusion rules** action, KPIs, **Lines changed**, and **Developer contribution** |
-| `project-detail.png` | `1920 × 1440` | Light | Individual project page (`Core API`): KPIs, **Code activity (Daily)**, **Developer contribution**, and **Code activity (Weekly)** |
+| `project-group-detail.png` | `1920 × 1440` | Light | Individual product group page (`Cloud Platform`): **Extends exclusion rules** badge, **File exclusion rules** action, KPIs with period deltas, **Lines changed**, and **Developer contribution** |
+| `project-detail.png` | `1920 × 1440` | Light | Individual project page (`Core API`): KPIs with period deltas, **Code activity (Daily)**, **Developer contribution**, and **Code activity (Weekly)** |
+| `project-hotspots.png` | `1920 × 1440` | Light | Individual project page (`Core API`): **Code hotspots** (**Top files** / **Top folders**, **By lines** / **By commits**, search filter, language pills, and **Devs** avatar stacks) |
 | `developers-overview.png` | `1920 × 1440` | Light | Developers page: **Developer summary cards** (3 photo avatars + 3 initials avatars) and stacked **Developer contributions** |
 | `developer-detail.png` | `1920 × 1440` | Light | Individual developer page (`Dennis Lee`): photo avatar header, 12-month **Activity matrix** (**Commits / Lines** toggle, click-to-filter days), KPIs, **Code activity (Daily)**, and searchable 4-per-page **Project distribution** |
 | `commits-modal.png` | `1920 × 1440` | Light | **Commit activity** explorer with the **Commit detail** modal open (raw vs. counted lines, excluded generated file badge, SHA copy, branch tag, clickable links) |
@@ -56,7 +58,7 @@ backend/.venv/bin/python docs/media/generate_assets.py
 | `--height` | `1440` | Browser viewport height in pixels |
 | `--gif-width` | `1280` | Output width of `dashboard-showcase.gif` (height scales proportionally) |
 | `--port` | `18421` | Temporary localhost port used by the embedded FastAPI + static SPA server |
-| `--skip-gif` | `false` | Capture the 10 PNG screenshots only and skip `ffmpeg` GIF assembly |
+| `--skip-gif` | `false` | Capture the 12 PNG screenshots only and skip `ffmpeg` GIF assembly |
 
 Example (re-capture PNGs only on a different port):
 
@@ -75,7 +77,7 @@ backend\.venv\Scripts\python.exe docs\media\generate_assets.py --port 19000 --sk
    - **GitLab hierarchy**: 1 root group (`acme`) + 3 product groups (`Cloud Platform` with group-level `extend` exclusion rules, `Vision & AI`, `Developer Tools`) containing 10 repositories with succeeded sync runs.
    - **Commit history**: 365 days of indexed commits with per-file stats (including excluded generated files such as `openapi.json`) spread across weekdays, working hours (`Asia/Kuala_Lumpur`), and branches (`main`, `develop`, `feat/reporting-v2`, `fix/sync-stability`) so the 12-month **Activity matrix** fills across all 52 weeks.
 3. **Self-contained server**: Mounts `frontend/dist` onto `create_app(settings)` and runs Uvicorn in a background thread on `127.0.0.1:<port>`.
-4. **Headless capture**: Authenticates via `POST /api/v1/auth/login`, injects `dad_access_token` into `localStorage` via `agent-browser --session docs-media-generator eval -b <base64>` (base64 encoding avoids Windows `cmd.exe` quoting issues), selects `Last 30 days`, blurs button focus rings, and saves all 10 PNGs into `docs/media/`.
+4. **Headless capture**: Authenticates via `POST /api/v1/auth/login`, injects `dad_access_token` into `localStorage` via `agent-browser --session docs-media-generator eval -b <base64>` (base64 encoding avoids Windows `cmd.exe` quoting issues), selects `Last 30 days`, blurs button focus rings, and saves all 12 PNGs into `docs/media/`.
 5. **GIF assembly**: Runs two-pass `ffmpeg` (`xfade` + `palettegen` + `paletteuse` with `dither=sierra2_4a`) over `SHOWCASE_SEQUENCE` to write `docs/media/dashboard-showcase.gif`.
 6. **Cleanup**: Always closes the `agent-browser` session, stops Uvicorn, and deletes the temporary database directory.
 

@@ -39,7 +39,7 @@ export function TrendDeltaBadge({
     : isPositive
       ? "bg-[#e6f5ee] text-[#0e6746]"
       : isNegative
-        ? "bg-[#ffdad6]/75 text-[#93000a]"
+        ? "bg-[#ffdad6]/70 text-[#93000a]"
         : "bg-[#f0f1f8] text-[#5e5f6a]";
 
   const label = isNew
