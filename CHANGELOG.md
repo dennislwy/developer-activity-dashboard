@@ -6,8 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-30
+
 ### Added
 
+- **Frontend route & vendor code splitting**: added route-level `React.lazy` with sidebar hover/focus prefetching (`frontend/src/routes/lazyPages.ts`) and Vite `manualChunks` separating `vendor-react`, `vendor-charts`, `vendor-radix`, `vendor-query`, and `vendor-icons` (cutting initial entry bundle size from `1,242.74 kB` to `72.18 kB` and keeping Recharts off non-chart pages).
 - **Language, file-type & hotspot analytics** (`GET /api/v1/analytics/files`): deterministic language/extension classification and directory bucketing over non-excluded indexed `commit_files` rows, rendered via `LanguageBreakdownCard` (Dashboard, Project Group, Project, and Developer views) and `HotspotsCard` (Top files / Top folders tabs, By lines / By commits sorting, inline search, and clickable developer avatar stacks in the **Devs** column on Project and Project Group detail pages).
 - **Period-over-period trend deltas** on `GET /api/v1/analytics/summary` (`?compare=true` by default), surfacing equal-length prior-window comparisons (`TrendDeltaBadge` with `+N%`, `−N%`, `New`, and `vs prev Nd`) across `KpiGrid` and ranked `ContributionList` panels.
 - **Shareable URL filter state & expanded CSV exports**: synchronized `from`, `to`, `developer_ids`, `project_ids`, `max_commit_lines`, and `stack_by` with URL query parameters, added a one-click **Share** link button to `FilterBar`, and added formula-safe CSV exports for per-developer/per-project rollups (`GET /api/v1/analytics/summary/export.csv` on Dashboard, Projects, and Developers) and filtered admin system logs (`GET /api/v1/system/logs/export.csv` on **System logs**).

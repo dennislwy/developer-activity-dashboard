@@ -15,7 +15,7 @@ function resolvePackageVersion(): string {
   } catch {
     // Fall back to default package version if package.json is unavailable.
   }
-  return "0.9.1";
+  return "0.9.2";
 }
 
 function resolveGitShortSha(): string {

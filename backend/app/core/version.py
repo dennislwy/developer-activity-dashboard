@@ -6,7 +6,7 @@ import tomllib
 from functools import lru_cache
 from pathlib import Path
 
-_FALLBACK_VERSION = "0.9.1"
+_FALLBACK_VERSION = "0.9.2"
 _BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 
