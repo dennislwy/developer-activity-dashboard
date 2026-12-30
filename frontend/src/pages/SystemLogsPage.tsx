@@ -107,17 +107,20 @@ export function SystemLogsPage() {
     setPage(1);
   }, [levelFilter, categoryFilter, sourceFilter, dateRange?.from, dateRange?.to, debouncedQuery, pageSize]);
 
-  const logsQuery = useSystemLogs({
-    q: debouncedQuery || undefined,
-    level: levelFilter === "ALL" ? undefined : levelFilter,
-    category: categoryFilter || undefined,
-    source: sourceFilter || undefined,
-    from: dateRange?.from,
-    to: dateRange?.to,
-    tz: dateRange ? browserTz : undefined,
-    page,
-    page_size: pageSize,
-  });
+  const logsQuery = useSystemLogs(
+    {
+      q: debouncedQuery || undefined,
+      level: levelFilter === "ALL" ? undefined : levelFilter,
+      category: categoryFilter || undefined,
+      source: sourceFilter || undefined,
+      from: dateRange?.from,
+      to: dateRange?.to,
+      tz: dateRange ? browserTz : undefined,
+      page,
+      page_size: pageSize,
+    },
+    isAdmin,
+  );
 
   if (!isAdmin) {
     return <Navigate to="/dashboard" replace />;

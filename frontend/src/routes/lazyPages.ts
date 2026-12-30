@@ -10,7 +10,10 @@ function createLazyPage(
 ): LazyPageEntry {
   let cached: Promise<{ default: ComponentType }> | null = null;
   const preload = () => {
-    cached ??= loader();
+    cached ??= loader().catch((err: unknown) => {
+      cached = null;
+      throw err;
+    });
     return cached;
   };
   return {

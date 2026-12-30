@@ -6,7 +6,7 @@ import math
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, cast
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import Settings
 from app.core.exceptions import ValidationAppError
 from app.db.base import utc_now
+from app.domains.analytics.filters import resolve_report_timezone
 from app.domains.auth.models import User
 from app.domains.logs.csv_export import render_system_logs_csv
 from app.domains.logs.models import SystemLog
@@ -78,17 +79,29 @@ def _to_item(entry: SystemLog) -> SystemLogItem:
     )
 
 
-def _resolve_timezone(tz_raw: str | None, settings: Settings) -> ZoneInfo:
-    """Resolve an optional IANA timezone name or fall back to the server reporting timezone."""
-    if not tz_raw:
-        return settings.timezone
-    cleaned = tz_raw.strip()
-    if not cleaned:
-        return settings.timezone
-    try:
-        return ZoneInfo(cleaned)
-    except (ZoneInfoNotFoundError, ValueError) as exc:
-        raise ValidationAppError(f"Invalid timezone: {cleaned}", code="invalid_timezone") from exc
+def _parse_log_window(
+    *,
+    from_date: date | None,
+    to_date: date | None,
+    tz_raw: str | None,
+    settings: Settings | None,
+) -> tuple[ZoneInfo, datetime | None, datetime | None]:
+    """Validate optional local dates and return `(tz, created_from_utc, created_to_utc)`."""
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise ValidationAppError("from date must be on or before to date")
+
+    tz = resolve_report_timezone(tz_raw, settings)[1] if settings is not None else ZoneInfo("UTC")
+
+    created_from: datetime | None = None
+    if from_date is not None:
+        created_from = datetime.combine(from_date, time.min, tzinfo=tz).astimezone(UTC)
+
+    created_to: datetime | None = None
+    if to_date is not None:
+        next_day = to_date + timedelta(days=1)
+        created_to = datetime.combine(next_day, time.min, tzinfo=tz).astimezone(UTC)
+
+    return tz, created_from, created_to
 
 
 class SystemLogService:
@@ -149,20 +162,12 @@ class SystemLogService:
         page_size: int = 25,
     ) -> SystemLogListResponse:
         """Return paginated system logs filtered by severity, category, source, dates, and text."""
-        if from_date is not None and to_date is not None and from_date > to_date:
-            raise ValidationAppError("from date must be on or before to date")
-
-        settings = self._settings
-        tz = _resolve_timezone(tz_raw, settings) if settings is not None else ZoneInfo("UTC")
-
-        created_from: datetime | None = None
-        if from_date is not None:
-            created_from = datetime.combine(from_date, time.min, tzinfo=tz).astimezone(UTC)
-
-        created_to: datetime | None = None
-        if to_date is not None:
-            next_day = to_date + timedelta(days=1)
-            created_to = datetime.combine(next_day, time.min, tzinfo=tz).astimezone(UTC)
+        _tz, created_from, created_to = _parse_log_window(
+            from_date=from_date,
+            to_date=to_date,
+            tz_raw=tz_raw,
+            settings=self._settings,
+        )
 
         items, total, counts = await self._repo.list_logs(
             query=query,
@@ -201,20 +206,12 @@ class SystemLogService:
         tz_raw: str | None = None,
     ) -> str:
         """Export matching system log entries as a formula-safe UTF-8 CSV."""
-        if from_date is not None and to_date is not None and from_date > to_date:
-            raise ValidationAppError("from date must be on or before to date")
-
-        settings = self._settings
-        tz = _resolve_timezone(tz_raw, settings) if settings is not None else ZoneInfo("UTC")
-
-        created_from: datetime | None = None
-        if from_date is not None:
-            created_from = datetime.combine(from_date, time.min, tzinfo=tz).astimezone(UTC)
-
-        created_to: datetime | None = None
-        if to_date is not None:
-            next_day = to_date + timedelta(days=1)
-            created_to = datetime.combine(next_day, time.min, tzinfo=tz).astimezone(UTC)
+        tz, created_from, created_to = _parse_log_window(
+            from_date=from_date,
+            to_date=to_date,
+            tz_raw=tz_raw,
+            settings=self._settings,
+        )
 
         rows = await self._repo.list_logs_for_export(
             query=query,

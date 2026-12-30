@@ -12,7 +12,8 @@ PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 16
 _PASSWORD_POLICY_RE = re.compile(r"^(?=.*[A-Za-z])(?=.*\d)[\x21-\x7E]{8,16}$")
 PASSWORD_POLICY_ERROR = (
-    "Password must be 8-16 characters and include at least one letter and one number (symbols allowed, no spaces)."
+    "Password must be 8-16 characters and include at least one letter "
+    "and one number (symbols allowed, no spaces)."
 )
 
 

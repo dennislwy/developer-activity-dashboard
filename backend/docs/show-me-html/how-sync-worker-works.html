@@ -415,7 +415,7 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li><code>backend/docs/how-sync-worker-works.md</code> (Last Updated: 2026-12-16 19:16:00, commit <code>0a0cbb5</code>).</li>
+      <li><code>backend/docs/how-sync-worker-works.md</code> (Last Updated: 2026-12-30 17:30:00).</li>
       <li><code>backend/app/worker_main.py</code>, <code>backend/app/domains/sync/*</code>, and <code>backend/app/domains/integrations/gitlab/client.py</code>.</li>
       <li>Supporting code in <code>backend/app/core/config.py</code>, <code>backend/app/domains/commits/exclusion_service.py</code>, and <code>backend/app/domains/integrations/service.py</code>.</li>
       <li>This page does not cover the React frontend or the analytics report endpoints.</li>
@@ -756,6 +756,7 @@ sequenceDiagram
         <tr><td><code>commit_branches</code></td><td>Stores observed <code>(commit_id, branch_name)</code> memberships from walked branches or fallback <code>/refs</code>.</td></tr>
         <tr><td><code>project_sync_state</code></td><td>Stores <code>last_success_at</code> and monotonic <code>watermark_at</code> per project.</td></tr>
         <tr><td><code>sync_runs</code></td><td>Serves as the job queue (<code>queued</code> to <code>running</code>) and execution log (<code>succeeded</code> or <code>failed</code>).</td></tr>
+        <tr><td><code>system_logs</code></td><td>Persists worker error/failure events (<code>sync.run.failed</code>, <code>sync.metadata.failed</code>, <code>sync.worker.error</code>) and is pruned daily past retention.</td></tr>
       </tbody>
     </table>
   </div>
@@ -783,6 +784,7 @@ sequenceDiagram
         <tr><td><code>SYNC_OVERLAP_SECONDS</code></td><td class="tabular"><code>3600</code></td><td>Subtracts 1 hour from <code>watermark_at</code> on incremental syncs.</td></tr>
         <tr><td><code>SYNC_INITIAL_BACKFILL_DAYS</code></td><td class="tabular"><code>90</code></td><td>Sets the lookback window in days for first syncs and backfills.</td></tr>
         <tr><td><code>WORKER_POLL_INTERVAL_SECONDS</code></td><td class="tabular"><code>5</code></td><td>Sets the sleep interval in seconds between worker loop cycles.</td></tr>
+        <tr><td><code>SYSTEM_LOG_RETENTION_DAYS</code></td><td class="tabular"><code>90</code></td><td>Retention window in days before the worker prunes old rows from <code>system_logs</code>.</td></tr>
       </tbody>
     </table>
   </div>
@@ -870,7 +872,7 @@ sequenceDiagram
     <table>
       <thead><tr><th>Content</th><th>Source</th></tr></thead>
       <tbody>
-        <tr><td>Primary worker specification (Last Updated: 2026-12-16 19:16:00)</td><td><code>backend/docs/how-sync-worker-works.md</code></td></tr>
+        <tr><td>Primary worker specification (Last Updated: 2026-12-30 17:30:00)</td><td><code>backend/docs/how-sync-worker-works.md</code></td></tr>
         <tr><td>Worker loop, polling, and signal handling</td><td><code>backend/app/worker_main.py</code></td></tr>
         <tr><td>Scheduling, time windows, commit ingestion, and batching</td><td><code>backend/app/domains/sync/service.py</code></td></tr>
         <tr><td>Portable atomic claim, batch upserts, and watermark updates</td><td><code>backend/app/domains/sync/repository.py</code></td></tr>

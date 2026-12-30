@@ -1,6 +1,6 @@
 # How the Backend Works
 
-**Last Updated: 2026-12-28 23:28:00**
+**Last Updated: 2026-12-30 17:30:00**
 
 This document explains the architecture, request flow, security model, dual-database persistence layer, and reporting engine of the Developer Activity Dashboard backend.
 
@@ -43,7 +43,7 @@ Each layer has one clear responsibility:
 | `app/main.py`        | FastAPI app factory (`create_app`), async lifespan engine disposal, CORS middleware, exception handlers, and Scalar docs route                                                              |
 | `app/worker_main.py` | Standalone background worker loop and graceful signal handling                                                                                                                              |
 | `app/api/`           | Versioned FastAPI routers (`app/api/v1/*.py`), router aggregation (`router.py`), and shared request dependencies (`deps.py`)                                                                |
-| `app/core/`          | Typed settings (`config.py`), password hashing/JWT/Fernet cipher (`security.py`), auth guards (`auth.py`), structured errors (`exceptions.py`), and secret-redacting logging (`logging.py`) |
+| `app/core/`          | Typed settings (`config.py`), password hashing/JWT/Fernet cipher (`security.py`), auth guards (`auth.py`), structured errors (`exceptions.py`), secret-redacting logging (`logging.py`), and build version resolution (`version.py`) |
 | `app/db/`            | Declarative base, portable types & upsert helper (`base.py`), engine/session factories (`session.py`), ORM model registry (`models.py`), and idempotent dev seed (`seed.py`)                |
 | `app/domains/`       | Feature modules (`auth`, `integrations`, `developers`, `projects`, `commits`, `analytics`, `sync`, `logs`), each encapsulating its own ORM models, Pydantic schemas, repositories, and services     |
 | `alembic/`           | Async Alembic environment (`env.py`) and portable schema migrations (`versions/0001_initial_schema.py` through `0008_system_logs.py`)                                                              |
@@ -115,7 +115,7 @@ Both **SQLite (`sqlite+aiosqlite://...`)** and **PostgreSQL (`postgresql+asyncpg
 
 ## 6. Data Model and Delete Rules
 
-The schema contains 12 tables registered in `app/db/models.py` (see [database.md](database.md) for full column and index details):
+The schema contains 13 tables registered in `app/db/models.py` (see [database.md](database.md) for full column and index details):
 
 ```mermaid
 erDiagram
@@ -204,6 +204,17 @@ erDiagram
         text status
         text trigger
     }
+    system_logs {
+        uuid id PK
+        timestamptz created_at
+        text level
+        text category
+        text event
+        text source
+        uuid actor_user_id FK
+    }
+
+    users |o--o{ system_logs : "SET NULL on delete"
 
     integration_connections ||--o{ projects : "RESTRICT delete"
     integration_connections ||--o{ gitlab_groups : "CASCADE delete"

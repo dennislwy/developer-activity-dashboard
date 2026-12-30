@@ -413,7 +413,7 @@ input[type=date] { font: 0.875rem/1.25rem var(--font); min-height: 2.75rem; padd
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li>Architecture document <code>frontend/docs/how-frontend-works.md</code> (Last Updated: <code>2026-12-29 23:26:00</code>) and source files in <code>frontend/src/*</code>.</li>
+      <li>Architecture document <code>frontend/docs/how-frontend-works.md</code> (Last Updated: <code>2026-12-30 17:16:00</code>) and source files in <code>frontend/src/*</code>.</li>
       <li>Verified against <code>FilterContext.tsx</code>, <code>FilterBar.tsx</code>, <code>TrendDeltaBadge.tsx</code>, <code>LanguageBreakdownCard.tsx</code>, <code>HotspotsCard.tsx</code>, <code>CommitInsightsCard.tsx</code>, <code>ExportCsvButton.tsx</code>, and all 18 Vitest suites plus <code>setup.ts</code> under <code>frontend/tests/</code> (74 passing tests).</li>
       <li>This page does not cover FastAPI route handlers or sync worker execution; read <code>backend/docs/how-backend-works.md</code> for those parts.</li>
       <li>Verified by running <code>pnpm typecheck</code>, <code>pnpm lint</code>, <code>pnpm test</code>, and <code>pnpm build</code> cleanly.</li>
@@ -424,7 +424,7 @@ input[type=date] { font: 0.875rem/1.25rem var(--font); min-height: 2.75rem; padd
 <section id="key-points">
   <h2>1. Key points</h2>
   <ul>
-    <li>The Browser mounts a Vite 6, React 19, strict TypeScript, Tailwind CSS v4, Radix UI, TanStack Query v5, React Router v7, and Recharts application.</li>
+    <li>The Browser mounts a Vite 6, React 19, strict TypeScript, Tailwind CSS v4, Radix UI, TanStack Query v5, React Router v7, and Recharts application with route-level <code>React.lazy</code> code splitting, hover/focus route prefetching, and vendor chunk splitting (isolating Recharts in an on-demand <code>vendor-charts</code> chunk).</li>
     <li><code>AuthProvider</code> validates saved JWT bearer tokens via <code>GET /api/v1/me</code> and clears all caches on HTTP <code>401</code>.</li>
     <li><code>AdminRoute</code> and <code>AppShell</code> hide the <b>System</b> navigation group (<b>Integrations</b>, <b>Sync</b>, <b>Users</b>, and <b>System logs</b>) from <code>viewer</code> users and redirect direct visits to <code>/dashboard</code>.</li>
     <li><code>AccountMenu</code> offers self-service password updates and an <b>About Developer Activity</b> modal; <code>ForcePasswordChangeGate</code> blocks dashboard routes when <code>must_change_password</code> is <code>true</code>.</li>
@@ -679,8 +679,9 @@ sequenceDiagram
     lib/            # api.ts, contributors.ts, dates.ts, gitlabDiscoveryTree.ts,
                     # passwordPolicy.ts, projectGroups.ts, utils.ts, version.ts
     pages/          # LoginPage + 11 authenticated pages (includes SystemLogsPage)
+    routes/         # lazyPages.ts (React.lazy route entries &amp; hover/focus preloadRoute())
     types/          # api.ts DTOs matching backend/docs/endpoints.md
-    App.tsx         # QueryClient, ThemeProvider, AuthProvider, FilterProvider, routes
+    App.tsx         # QueryClient, ThemeProvider, AuthProvider, FilterProvider, Suspense routes
     main.tsx        # React DOM mount
   tests/            # setup.ts + 18 Vitest suites (*.test.ts / *.test.tsx)</code></pre>
   </div>
@@ -701,6 +702,7 @@ sequenceDiagram
         <tr><td><code>hooks/</code></td><td><code>useCatalog</code>, <code>useAnalytics</code>, <code>useChartStackBy</code>, <code>useChartSeriesVisibility</code>, <code>useCommits</code>, <code>useDevelopersAdmin</code>, <code>useIntegrations</code>, <code>useSystemLogs</code>, <code>useUsers</code></td><td>Run TanStack Query requests, persist <b>Stack dimension</b>, manage chart legend toggles, query admin system logs, and invalidate caches after mutations.</td></tr>
         <tr><td><code>lib/</code></td><td><code>api</code>, <code>contributors</code>, <code>dates</code>, <code>gitlabDiscoveryTree</code>, <code>passwordPolicy</code>, <code>projectGroups</code>, <code>utils</code>, <code>version</code></td><td>Build query strings, group contributors, compute UTC calendar dates, build GitLab discovery and group trees, validate 8–16 character passwords, detect Browser timezone, and format <code>FRONTEND_VERSION</code>.</td></tr>
         <tr><td><code>pages/</code></td><td><code>LoginPage</code>, <code>DashboardPage</code>, <code>ProjectsPage</code>, <code>ProjectGroupDetailPage</code>, <code>ProjectDetailPage</code>, <code>DevelopersPage</code>, <code>DeveloperDetailPage</code>, <code>CommitsPage</code>, <code>IntegrationsPage</code>, <code>SyncPage</code>, <code>SystemLogsPage</code>, <code>UsersPage</code></td><td>Compose report screens and admin workflows; <code>AdminRoute</code> guards the last four routes (<code>/integrations</code>, <code>/sync</code>, <code>/logs</code>, <code>/users</code>).</td></tr>
+        <tr><td><code>routes/</code></td><td><code>lazyPages.ts</code></td><td>Wraps all 12 pages in <code>React.lazy</code> with error-safe cached preloaders and exposes <code>preloadRoute()</code> for sidebar hover/focus prefetching.</td></tr>
         <tr><td><code>tests/</code></td><td><code>setup.ts</code>, <code>account-password.test.tsx</code>, <code>activity-matrix.test.tsx</code>, <code>chart-labels.test.ts</code>, <code>chart-legend.test.tsx</code>, <code>commits.test.tsx</code>, <code>dashboard.test.tsx</code>, <code>dates.test.ts</code>, <code>developers.test.tsx</code>, <code>filter-params.test.ts</code>, <code>gitlab-discovery-tree.test.ts</code>, <code>insights-and-exports.test.tsx</code>, <code>integrations.test.tsx</code>, <code>project-groups.test.ts</code>, <code>projects.test.tsx</code>, <code>sync.test.tsx</code>, <code>system-logs.test.tsx</code>, <code>theme.test.tsx</code>, <code>users.test.tsx</code></td><td>Verify password changes, heat maps, date math, filter serialization, URL filter hydration, period deltas, language/hotspot/churn insights, CSV exports, discovery trees, chart labels, clickable legends, group trees, system logs, theming, and page flows under jsdom.</td></tr>
       </tbody>
     </table>
@@ -966,9 +968,9 @@ sequenceDiagram
     <table>
       <thead><tr><th>Area</th><th>Source files</th></tr></thead>
       <tbody>
-        <tr><td>Primary architecture spec</td><td><code>frontend/docs/how-frontend-works.md</code> (Last Updated: <code>2026-12-29 23:26:00</code>)</td></tr>
+        <tr><td>Primary architecture spec</td><td><code>frontend/docs/how-frontend-works.md</code> (Last Updated: <code>2026-12-30 17:16:00</code>)</td></tr>
         <tr><td>Workspace and scripts</td><td><code>frontend/package.json</code>, <code>frontend/pnpm-workspace.yaml</code>, <code>frontend/vite.config.ts</code></td></tr>
-        <tr><td>Routing and QueryClient</td><td><code>frontend/src/App.tsx</code>, <code>frontend/src/main.tsx</code></td></tr>
+        <tr><td>Routing and QueryClient</td><td><code>frontend/src/App.tsx</code>, <code>frontend/src/routes/lazyPages.ts</code>, <code>frontend/src/main.tsx</code></td></tr>
         <tr><td>Auth, Filter, and Theme contexts</td><td><code>frontend/src/context/AuthContext.tsx</code>, <code>frontend/src/context/FilterContext.tsx</code>, <code>frontend/src/context/ThemeContext.tsx</code></td></tr>
         <tr><td>Auth and layout components</td><td><code>frontend/src/components/auth/ChangePasswordForm.tsx</code>, <code>frontend/src/components/layout/AccountMenu.tsx</code>, <code>frontend/src/components/layout/AppShell.tsx</code></td></tr>
         <tr><td>HTTP client, dates, policy, and helpers</td><td><code>frontend/src/lib/api.ts</code>, <code>frontend/src/lib/dates.ts</code>, <code>frontend/src/lib/gitlabDiscoveryTree.ts</code>, <code>frontend/src/lib/passwordPolicy.ts</code>, <code>frontend/src/lib/utils.ts</code>, <code>frontend/src/lib/contributors.ts</code>, <code>frontend/src/lib/projectGroups.ts</code>, <code>frontend/src/lib/version.ts</code></td></tr>

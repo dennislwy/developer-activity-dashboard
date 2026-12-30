@@ -153,6 +153,32 @@ def _build_hotspot_contributors(
     return items
 
 
+def _build_empty_comparison(
+    prev_scope: ReportFilterScope | None,
+    period_days: int,
+) -> AnalyticsSummaryComparison | None:
+    """Return a zeroed period comparison payload when the active scope has no matching entities."""
+    if prev_scope is None:
+        return None
+    empty_totals = AnalyticsTotals()
+    return AnalyticsSummaryComparison(
+        previous_from=prev_scope.from_date,
+        previous_to=prev_scope.to_date,
+        period_days=period_days,
+        previous_totals=empty_totals,
+        deltas=AnalyticsTotalsDelta(
+            added=_build_metric_delta(0, 0),
+            removed=_build_metric_delta(0, 0),
+            total_lines=_build_metric_delta(0, 0),
+            commits=_build_metric_delta(0, 0),
+            active_projects=_build_metric_delta(0, 0),
+            active_developers=_build_metric_delta(0, 0),
+        ),
+        developers=[],
+        projects=[],
+    )
+
+
 class AnalyticsService:
     """Computes reconciled KPIs, breakdowns, and daily activity series."""
 
@@ -169,36 +195,15 @@ class AnalyticsService:
         """Compute overall KPIs plus per-developer and per-project totals."""
         prev_scope = scope.previous_scope() if compare else None
         if scope.is_explicitly_empty:
-            empty_totals = AnalyticsTotals()
-            empty_comparison = (
-                AnalyticsSummaryComparison(
-                    previous_from=prev_scope.from_date,
-                    previous_to=prev_scope.to_date,
-                    period_days=scope.period_days,
-                    previous_totals=empty_totals,
-                    deltas=AnalyticsTotalsDelta(
-                        added=_build_metric_delta(0, 0),
-                        removed=_build_metric_delta(0, 0),
-                        total_lines=_build_metric_delta(0, 0),
-                        commits=_build_metric_delta(0, 0),
-                        active_projects=_build_metric_delta(0, 0),
-                        active_developers=_build_metric_delta(0, 0),
-                    ),
-                    developers=[],
-                    projects=[],
-                )
-                if prev_scope is not None
-                else None
-            )
             return AnalyticsSummaryResponse(
                 from_date=scope.from_date,
                 to_date=scope.to_date,
                 timezone=scope.timezone_name,
-                totals=empty_totals,
+                totals=AnalyticsTotals(),
                 developers=[],
                 projects=[],
                 data_as_of=None,
-                comparison=empty_comparison,
+                comparison=_build_empty_comparison(prev_scope, scope.period_days),
             )
 
         dev_ids = await self._repo.resolve_active_developer_ids(scope.developer_ids)
@@ -206,36 +211,15 @@ class AnalyticsService:
         data_as_of = await self._repo.get_latest_sync_timestamp(proj_ids)
 
         if not dev_ids or not proj_ids:
-            empty_totals = AnalyticsTotals()
-            empty_comparison = (
-                AnalyticsSummaryComparison(
-                    previous_from=prev_scope.from_date,
-                    previous_to=prev_scope.to_date,
-                    period_days=scope.period_days,
-                    previous_totals=empty_totals,
-                    deltas=AnalyticsTotalsDelta(
-                        added=_build_metric_delta(0, 0),
-                        removed=_build_metric_delta(0, 0),
-                        total_lines=_build_metric_delta(0, 0),
-                        commits=_build_metric_delta(0, 0),
-                        active_projects=_build_metric_delta(0, 0),
-                        active_developers=_build_metric_delta(0, 0),
-                    ),
-                    developers=[],
-                    projects=[],
-                )
-                if prev_scope is not None
-                else None
-            )
             return AnalyticsSummaryResponse(
                 from_date=scope.from_date,
                 to_date=scope.to_date,
                 timezone=scope.timezone_name,
-                totals=empty_totals,
+                totals=AnalyticsTotals(),
                 developers=[DeveloperSummaryItem(developer_id=d) for d in dev_ids],
                 projects=[ProjectSummaryItem(project_id=p) for p in proj_ids],
                 data_as_of=data_as_of,
-                comparison=empty_comparison,
+                comparison=_build_empty_comparison(prev_scope, scope.period_days),
             )
 
         predicates = build_commit_predicates(

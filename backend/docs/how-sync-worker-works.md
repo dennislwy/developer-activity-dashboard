@@ -1,6 +1,6 @@
 # How the Sync Worker Works
 
-**Last Updated: 2026-12-16 19:16:00**
+**Last Updated: 2026-12-30 17:30:00**
 
 This document explains how the GitLab sync worker collects commits from configured GitLab instances and stores them in SQLite or PostgreSQL for the Developer Activity Dashboard.
 
@@ -52,7 +52,9 @@ On startup, it creates a unique `worker_id` (`<hostname>-<8-char-hex>`), registe
 3. **Process queued runs (`process_queued_runs`)**:
    - Re-queries `queued` runs before each job (`limit` up to 20 per worker cycle), ordered by trigger priority (`manual` > `backfill` > `scheduled`), then oldest-first (`requested_at ASC`, `id ASC`).
    - Executes each claimed run via `SyncService.execute_run(run_id, worker_id=worker_id)` and re-queries the queue immediately afterward so clicking **Sync now** jumps ahead of any remaining queued `backfill` or `scheduled` runs as soon as the active repository finishes.
-4. **Sleep**:
+4. **Prune expired system logs (`SystemLogService.prune_expired`)**:
+   - Once every 24 hours (and on startup), deletes `system_logs` rows older than `SYSTEM_LOG_RETENTION_DAYS` (default: 90 days).
+5. **Sleep**:
    - Waits `WORKER_POLL_INTERVAL_SECONDS` (default: 5 seconds) or exits immediately if shutdown was requested.
 
 > **First-run behavior:** When new active projects are added and have never synced (`last_success_at IS NULL`), the worker automatically enqueues a scheduled initial backfill run for every active project on its first poll cycle.
@@ -189,6 +191,7 @@ sequenceDiagram
 ### Run-Level Failure Behavior (`app/domains/sync/service.py`)
 
 - Any unhandled exception rolls back uncommitted changes, redacts secrets from the error text via `redact_secrets()`, sets `sync_runs.status = "failed"`, records `finished_at` and `error_message`, and leaves `project_sync_state.watermark_at` untouched.
+- Failed runs, failed metadata refreshes, and unhandled worker loop errors are persisted to `system_logs` (`source="worker"`, `category="sync"`, events `sync.run.failed`, `sync.metadata.failed`, `sync.worker.error`) with secrets redacted so administrators can inspect them in **System -> System logs**.
 - The next scheduled cycle (`SYNC_INTERVAL_SECONDS`) or a manual `POST /api/v1/sync/runs` retries the project from the unchanged watermark.
 
 ### Known Operational Trade-offs
@@ -213,6 +216,7 @@ sequenceDiagram
 | `commit_branches`         | Stores observed `(commit_id, branch_name)` memberships                                                                             |
 | `project_sync_state`      | Stores per-project `last_success_at` and `watermark_at`                                                                            |
 | `sync_runs`               | Acts as both the job queue (`queued` -> `running`) and audit log (`succeeded` / `failed`)                                          |
+| `system_logs`             | Persists worker error/failure events (`sync.run.failed`, `sync.metadata.failed`, `sync.worker.error`) and is pruned daily by retention |
 
 ---
 
@@ -236,6 +240,7 @@ All settings are loaded from `backend/.env` via `app/core/config.py`:
 | `SYNC_OVERLAP_SECONDS`                | `3600`                              | Overlap window (seconds) subtracted from `watermark_at` on incremental syncs (1 hr)                                       |
 | `SYNC_INITIAL_BACKFILL_DAYS`          | `90`                                | Number of days fetched on a project's first sync or backfill                                                              |
 | `WORKER_POLL_INTERVAL_SECONDS`        | `5`                                 | Sleep duration (seconds) between worker polling cycles                                                                    |
+| `SYSTEM_LOG_RETENTION_DAYS`           | `90`                                | Retention window (days) before the worker prunes old rows from `system_logs`                                              |
 
 ---
 

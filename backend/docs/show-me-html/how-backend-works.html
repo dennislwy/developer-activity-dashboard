@@ -398,7 +398,7 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li><code>backend/docs/how-backend-works.md</code> (Last Updated: <code>2026-12-28 23:28:00</code>, commit <code>0a0cbb5</code>) and source files in <code>backend/app/main.py</code>, <code>backend/app/core/*</code>, <code>backend/app/api/*</code>, <code>backend/app/db/*</code>, <code>backend/app/domains/*</code>, and <code>backend/alembic/*</code>.</li>
+      <li><code>backend/docs/how-backend-works.md</code> (Last Updated: <code>2026-12-30 17:30:00</code>) and source files in <code>backend/app/main.py</code>, <code>backend/app/core/*</code>, <code>backend/app/api/*</code>, <code>backend/app/db/*</code>, <code>backend/app/domains/*</code>, and <code>backend/alembic/*</code>.</li>
       <li>This page does not list every REST route parameter (see <code>endpoints.md</code>) or sync worker polling details (see <code>how-sync-worker-works.md</code>).</li>
       <li>All constants, endpoints, error codes, and database tables on this page were verified by reading the current backend source files; automated test suites were not run during this documentation pass.</li>
     </ul>
@@ -914,7 +914,7 @@ sequenceDiagram
     <table>
       <thead><tr><th>File</th><th>What it defines</th></tr></thead>
       <tbody>
-        <tr><td><code>backend/docs/how-backend-works.md</code></td><td>Primary backend architecture overview (Last Updated: <code>2026-12-28 23:28:00</code>, commit <code>0a0cbb5</code>).</td></tr>
+        <tr><td><code>backend/docs/how-backend-works.md</code></td><td>Primary backend architecture overview (Last Updated: <code>2026-12-30 17:30:00</code>).</td></tr>
         <tr><td><code>backend/app/main.py</code></td><td>FastAPI app factory (<code>create_app</code>), lifespan, CORS, <code>ENABLE_API_DOCS</code> Swagger/Scalar docs, and production JWT guard call.</td></tr>
         <tr><td><code>backend/app/core/version.py</code></td><td><code>get_app_version</code>, <code>get_git_commit_sha</code> (<code>APP_GIT_SHA</code>), and <code>get_build_version</code> returned by <code>/healthz</code>.</td></tr>
         <tr><td><code>backend/app/core/config.py</code></td><td>Typed <code>Settings</code>, <code>DEFAULT_JWT_SECRET_KEY</code>, <code>MIN_PRODUCTION_JWT_SECRET_LENGTH</code>, <code>MAX_REPORT_DAYS</code>, <code>SYSTEM_LOG_RETENTION_DAYS</code> (<code>90</code>), and <code>GITLAB_MIN_REQUEST_INTERVAL_SECONDS</code> (<code>0.05</code>).</td></tr>

@@ -26,11 +26,13 @@ export interface SystemLogsQueryParams {
  * Fetch searchable, filterable, paginated system logs for administrators.
  *
  * @param params - Active filters, search query, timezone, and pagination state.
+ * @param enabled - Whether the query should execute (set to `false` for non-admin sessions).
  * @returns TanStack Query result containing `SystemLogListResponse`.
  */
-export function useSystemLogs(params: SystemLogsQueryParams) {
+export function useSystemLogs(params: SystemLogsQueryParams, enabled = true) {
   return useQuery({
     queryKey: ["system-logs", params],
+    enabled,
     queryFn: () =>
       apiRequest<SystemLogListResponse>("/system/logs", {
         params: {

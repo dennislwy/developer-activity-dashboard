@@ -62,7 +62,10 @@ def _build_parser() -> argparse.ArgumentParser:
     create_cmd.add_argument(
         "--password",
         default=None,
-        help="Account password (8-16 chars, letters & numbers, symbols allowed). Omit to enter securely via prompt.",
+        help=(
+            "Account password (8-16 chars, letters & numbers, symbols allowed). "
+            "Omit to enter securely via prompt."
+        ),
     )
     create_cmd.add_argument(
         "--inactive",
@@ -75,7 +78,10 @@ def _build_parser() -> argparse.ArgumentParser:
     pw_cmd.add_argument(
         "--password",
         default=None,
-        help="New password (8-16 chars, letters & numbers, symbols allowed). Omit to enter securely via prompt.",
+        help=(
+            "New password (8-16 chars, letters & numbers, symbols allowed). "
+            "Omit to enter securely via prompt."
+        ),
     )
 
     role_cmd = sub.add_parser("set-role", help="Change a user's role (admin or viewer).")
