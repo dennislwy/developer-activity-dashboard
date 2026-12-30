@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { KeyRound, Loader2, ShieldAlert } from "lucide-react";
@@ -8,18 +8,44 @@ import { ThemeProvider } from "@/context/ThemeContext";
 import { ChangePasswordForm } from "@/components/auth/ChangePasswordForm";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/button";
-import { LoginPage } from "@/pages/LoginPage";
-import { DashboardPage } from "@/pages/DashboardPage";
-import { ProjectsPage } from "@/pages/ProjectsPage";
-import { ProjectGroupDetailPage } from "@/pages/ProjectGroupDetailPage";
-import { ProjectDetailPage } from "@/pages/ProjectDetailPage";
-import { DevelopersPage } from "@/pages/DevelopersPage";
-import { DeveloperDetailPage } from "@/pages/DeveloperDetailPage";
-import { CommitsPage } from "@/pages/CommitsPage";
-import { IntegrationsPage } from "@/pages/IntegrationsPage";
-import { SyncPage } from "@/pages/SyncPage";
-import { UsersPage } from "@/pages/UsersPage";
-import { SystemLogsPage } from "@/pages/SystemLogsPage";
+import {
+  commitsPage,
+  dashboardPage,
+  developerDetailPage,
+  developersPage,
+  integrationsPage,
+  loginPage,
+  projectDetailPage,
+  projectGroupDetailPage,
+  projectsPage,
+  syncPage,
+  systemLogsPage,
+  usersPage,
+} from "@/routes/lazyPages";
+
+const LoginPage = loginPage.Component;
+const DashboardPage = dashboardPage.Component;
+const ProjectsPage = projectsPage.Component;
+const ProjectGroupDetailPage = projectGroupDetailPage.Component;
+const ProjectDetailPage = projectDetailPage.Component;
+const DevelopersPage = developersPage.Component;
+const DeveloperDetailPage = developerDetailPage.Component;
+const CommitsPage = commitsPage.Component;
+const IntegrationsPage = integrationsPage.Component;
+const SyncPage = syncPage.Component;
+const UsersPage = usersPage.Component;
+const SystemLogsPage = systemLogsPage.Component;
+
+function FullScreenRouteFallback() {
+  return (
+    <div className="login-canvas flex min-h-screen items-center justify-center">
+      <div className="flex items-center gap-2.5 text-sm font-medium text-[#5e5f6a]">
+        <Loader2 className="h-5 w-5 animate-spin text-[#4d15c9]" aria-hidden="true" />
+        <span>Loading…</span>
+      </div>
+    </div>
+  );
+}
 
 const defaultQueryClient = new QueryClient({
   defaultOptions: {
@@ -127,7 +153,14 @@ export function AppRoutes() {
       <AuthProvider>
         <FilterProvider>
           <Routes>
-          <Route path="/login" element={<LoginPage />} />
+          <Route
+            path="/login"
+            element={
+              <Suspense fallback={<FullScreenRouteFallback />}>
+                <LoginPage />
+              </Suspense>
+            }
+          />
           <Route
             element={
               <ProtectedRoute>

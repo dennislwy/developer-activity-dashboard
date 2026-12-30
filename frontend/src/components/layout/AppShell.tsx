@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   Blocks,
@@ -7,6 +7,7 @@ import {
   FolderGit2,
   GitCommitHorizontal,
   LayoutDashboard,
+  Loader2,
   Menu,
   Moon,
   RefreshCw,
@@ -22,6 +23,7 @@ import { useDevelopers, useProjects } from "@/hooks/useCatalog";
 import { cn } from "@/lib/utils";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { NotificationMenu } from "@/components/layout/NotificationMenu";
+import { preloadRoute } from "@/routes/lazyPages";
 
 const SIDEBAR_STORAGE_KEY = "dad_sidebar_collapsed";
 
@@ -139,6 +141,8 @@ export function AppShell() {
     return (
       <NavLink
         to={to}
+        onMouseEnter={() => preloadRoute(to)}
+        onFocus={() => preloadRoute(to)}
         title={isCollapsed ? collapsedLabel : undefined}
         aria-label={isCollapsed ? collapsedLabel : undefined}
         className={({ isActive }) => navLinkClass(isActive)}
@@ -322,7 +326,20 @@ export function AppShell() {
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          <Outlet />
+          <Suspense
+            fallback={
+              <div
+                role="status"
+                aria-label="Loading view"
+                className="flex min-h-[240px] items-center justify-center gap-2.5 text-sm font-medium text-[#5e5f6a]"
+              >
+                <Loader2 className="h-5 w-5 animate-spin text-[#4d15c9]" aria-hidden="true" />
+                <span>Loading view…</span>
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

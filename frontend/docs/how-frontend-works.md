@@ -1,12 +1,12 @@
 # How the Frontend Works
 
-**Last Updated: 2026-12-29 23:26:00**
+**Last Updated: 2026-12-30 17:16:00**
 
 This document explains the architecture of the React frontend in `frontend/` and how it communicates with the FastAPI `/api/v1` backend.
 
 ## 1. Tech Stack
 
-- **Runtime & Bundler:** Vite 6 + React 19 + TypeScript (strict mode) + `pnpm` 12
+- **Runtime & Bundler:** Vite 6 + React 19 + TypeScript (strict mode) + `pnpm` 12 (route-level `React.lazy` code splitting, hover/focus route prefetching, and vendor chunk splitting in `vite.config.ts`)
 - **Styling & Primitives:** Tailwind CSS v4 (`@tailwindcss/vite`), Radix UI primitives (`Dialog`, `Popover`, `Checkbox`, `Slot`) styled in shadcn/ui conventions, `lucide-react` icons, Light / Dark / System theme support
 - **Data Fetching & Caching:** TanStack Query v5 (`@tanstack/react-query`)
 - **Routing:** `react-router-dom` v7
@@ -66,6 +66,8 @@ frontend/
       SyncPage.tsx
       SystemLogsPage.tsx
       UsersPage.tsx
+    routes/
+      lazyPages.ts        # React.lazy route entries and hover/focus preloadRoute() helper
     types/
       api.ts              # Typed DTOs matching backend/docs/endpoints.md
     App.tsx               # QueryClient, ThemeProvider, AuthProvider, FilterProvider, route guards & tree
