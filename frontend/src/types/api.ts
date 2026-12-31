@@ -1,4 +1,59 @@
 /**
+ * Service liveness and build version metadata returned by `GET /api/v1/healthz`.
+ */
+export interface HealthResponse {
+  status: string;
+  database: string;
+  timezone: string;
+  version: string;
+}
+
+/** Severity level stored on a persisted system log entry. */
+export type SystemLogLevel = "INFO" | "WARNING" | "ERROR";
+
+/** Functional category stored on a persisted system log entry. */
+export type SystemLogCategory = "auth" | "users" | "sync" | "integrations" | "system";
+
+/** Process source that emitted a persisted system log entry. */
+export type SystemLogSource = "api" | "worker";
+
+/** Single system log record returned by `GET /api/v1/system/logs`. */
+export interface SystemLogItem {
+  id: string;
+  created_at: string;
+  level: SystemLogLevel;
+  category: SystemLogCategory;
+  event: string;
+  message: string;
+  actor_user_id: string | null;
+  actor_label: string | null;
+  source: SystemLogSource;
+  request_method: string | null;
+  request_path: string | null;
+  status_code: number | null;
+  ip_address: string | null;
+  details: Record<string, unknown>;
+}
+
+/** Severity counts computed across the active non-level system log filters. */
+export interface SystemLogSummaryCounts {
+  total: number;
+  info: number;
+  warning: number;
+  error: number;
+}
+
+/** Paginated response returned by `GET /api/v1/system/logs`. */
+export interface SystemLogListResponse {
+  items: SystemLogItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  counts: SystemLogSummaryCounts;
+}
+
+/**
  * Authenticated user profile returned by `/api/v1/auth/login` and `/api/v1/me`.
  */
 export interface UserProfile {
@@ -8,6 +63,7 @@ export interface UserProfile {
   display_name: string;
   role: "admin" | "viewer" | string;
   is_active: boolean;
+  must_change_password?: boolean;
 }
 
 /**
@@ -57,6 +113,21 @@ export interface LoginRequest {
   email: string;
   password: string;
   remember_me: boolean;
+}
+
+/**
+ * Payload sent to `POST /api/v1/me/password` for self-service password updates.
+ */
+export interface ChangePasswordRequest {
+  current_password: string;
+  new_password: string;
+}
+
+/**
+ * Confirmation returned by `POST /api/v1/me/password`.
+ */
+export interface ChangePasswordResponse {
+  status: string;
 }
 
 /**
@@ -307,6 +378,54 @@ export interface ProjectSummaryItem {
 }
 
 /**
+ * Period-over-period delta for a single integer KPI metric.
+ */
+export interface MetricDelta {
+  current: number;
+  previous: number;
+  diff: number;
+  percent: number | null;
+}
+
+/**
+ * Period-over-period deltas across all top-level KPI metrics.
+ */
+export interface AnalyticsTotalsDelta {
+  added: MetricDelta;
+  removed: MetricDelta;
+  total_lines: MetricDelta;
+  commits: MetricDelta;
+  active_projects: MetricDelta;
+  active_developers: MetricDelta;
+}
+
+/**
+ * Period-over-period delta summary for one developer or project.
+ */
+export interface EntityPeriodDelta {
+  id: string;
+  previous_total_lines: number;
+  previous_commits: number;
+  total_lines_diff: number;
+  total_lines_delta_percent: number | null;
+  commits_diff: number;
+  commits_delta_percent: number | null;
+}
+
+/**
+ * Immediately preceding equal-length period summary and deltas returned by `GET /api/v1/analytics/summary`.
+ */
+export interface AnalyticsSummaryComparison {
+  previous_from: string;
+  previous_to: string;
+  period_days: number;
+  previous_totals: AnalyticsTotals;
+  deltas: AnalyticsTotalsDelta;
+  developers: EntityPeriodDelta[];
+  projects: EntityPeriodDelta[];
+}
+
+/**
  * Response returned by `GET /api/v1/analytics/summary`.
  */
 export interface AnalyticsSummaryResponse {
@@ -317,6 +436,119 @@ export interface AnalyticsSummaryResponse {
   developers: DeveloperSummaryItem[];
   projects: ProjectSummaryItem[];
   data_as_of: string | null;
+  comparison?: AnalyticsSummaryComparison | null;
+}
+
+/**
+ * Aggregated non-excluded line and commit volume for one programming language or file type.
+ */
+export interface LanguageSummaryItem {
+  language: string;
+  extensions: string[];
+  color: string;
+  added: number;
+  removed: number;
+  total_lines: number;
+  commits: number;
+  files_count: number;
+  share_percent: number;
+}
+
+/**
+ * Per-developer contribution breakdown for a hotspot file or directory.
+ */
+export interface HotspotContributorItem {
+  developer_id: string;
+  total_lines: number;
+  commits: number;
+}
+
+/**
+ * Most heavily or frequently changed non-excluded file within the active filter scope.
+ */
+export interface FileHotspotItem {
+  project_id: string;
+  project_name: string;
+  repository_path: string;
+  file_path: string;
+  directory: string;
+  language: string;
+  language_color: string;
+  added: number;
+  removed: number;
+  total_lines: number;
+  commits: number;
+  active_developers: number;
+  contributors?: HotspotContributorItem[];
+}
+
+/**
+ * Aggregated churn and volume for a repository directory bucket.
+ */
+export interface DirectoryHotspotItem {
+  project_id: string;
+  project_name: string;
+  directory: string;
+  added: number;
+  removed: number;
+  total_lines: number;
+  commits: number;
+  files_count: number;
+  active_developers?: number;
+  contributors?: HotspotContributorItem[];
+}
+
+/**
+ * Response returned by `GET /api/v1/analytics/files`.
+ */
+export interface AnalyticsFileInsightsResponse {
+  indexed_commits: number;
+  total_commits: number;
+  total_file_lines: number;
+  languages: LanguageSummaryItem[];
+  hotspots: FileHotspotItem[];
+  directories: DirectoryHotspotItem[];
+}
+
+/**
+ * Commit count and line volume for a commit size classification bucket.
+ */
+export interface CommitSizeBucketItem {
+  key: "xs" | "s" | "m" | "l" | "xl";
+  label: string;
+  range_label: string;
+  commits: number;
+  total_lines: number;
+  added: number;
+  removed: number;
+  percent_commits: number;
+}
+
+/**
+ * Aggregate commit-size percentiles and additions-vs-deletions churn statistics.
+ */
+export interface CommitChurnSummary {
+  total_commits: number;
+  added: number;
+  removed: number;
+  total_lines: number;
+  net_lines: number;
+  addition_ratio_percent: number;
+  deletion_ratio_percent: number;
+  avg_lines_per_commit: number;
+  median_lines_per_commit: number;
+  p90_lines_per_commit: number;
+  max_commit_lines_observed: number;
+  outlier_commits_excluded: number;
+}
+
+/**
+ * Response returned by `GET /api/v1/analytics/commit-insights`.
+ */
+export interface AnalyticsCommitInsightsResponse {
+  max_commit_lines: number | null;
+  summary: CommitChurnSummary;
+  size_buckets: CommitSizeBucketItem[];
 }
 
 /**

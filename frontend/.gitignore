@@ -4,7 +4,6 @@ docs/superpowers
 *.local.md
 *.local.json
 
-
 # Dependencies
 node_modules/
 /.pnp

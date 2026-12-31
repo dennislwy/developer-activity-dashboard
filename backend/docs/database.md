@@ -1,8 +1,8 @@
 # Backend Database Schema Reference
 
-> Last Updated: 2026-12-12 16:07:00
+**Last Updated: 2026-12-28 23:28:00**
 
-Portable relational schema shared by **SQLite (`aiosqlite`)** and **PostgreSQL (`asyncpg`)** through SQLAlchemy 2.0 ORM models and Alembic migrations (`backend/alembic/versions/0001_initial_schema.py` through `0006_group_file_exclusions.py`).
+Portable relational schema shared by **SQLite (`aiosqlite`)** and **PostgreSQL (`asyncpg`)** through SQLAlchemy 2.0 ORM models and Alembic migrations (`backend/alembic/versions/0001_initial_schema.py` through `0008_system_logs.py`).
 
 ## Conventions & Portability
 
@@ -20,6 +20,7 @@ erDiagram
         text role
         bool is_active
     }
+    users ||--o{ system_logs : "SET NULL"
     file_exclusion_config {
         text id PK
         text patterns_json
@@ -53,6 +54,7 @@ Dashboard application accounts used for JWT login (`POST /api/v1/auth/login`), C
 | `role` | `TEXT` | No | `"viewer"` | Access role (`"admin"` or `"viewer"`). |
 | `password_hash` | `TEXT` | No | — | Argon2 password hash (`pwdlib`). |
 | `is_active` | `BOOLEAN` | No | `true` | Disabled accounts cannot authenticate. |
+| `must_change_password` | `BOOLEAN` | No | `false` | Forces the user to change their password on next login (set `true` after admin/CLI password resets). |
 | `last_login_at` | `UTCDateTime` | Yes | `NULL` | Most recent successful sign-in timestamp (UTC). |
 | `created_at` | `UTCDateTime` | No | `utc_now` | Account creation timestamp (UTC). |
 | `updated_at` | `UTCDateTime` | No | `utc_now` (on update) | Last modification timestamp (UTC). |
@@ -301,10 +303,42 @@ Database-backed job queue and audit log for scheduled, manual, and backfill repo
 
 ---
 
+## System Logs
+
+### `system_logs`
+
+Persisted audit, authentication, user-administration, sync worker, and server error events visible to administrators on **System -> System logs** (`GET /api/v1/system/logs`). Source: `app/domains/logs/models.py`.
+
+| Column | Type | Nullable | Default / Constraint | Description |
+| --- | --- | --- | --- | --- |
+| `id` | `UUID` | No | PK (`pk_system_logs`), UUIDv4 | Unique log event identifier. |
+| `created_at` | `UTCDateTime` | No | `utc_now` | Event timestamp (UTC). |
+| `level` | `TEXT` | No | — | Severity level (`"INFO"`, `"WARNING"`, `"ERROR"`). |
+| `category` | `TEXT` | No | — | Functional category (`"auth"`, `"users"`, `"sync"`, `"integrations"`, `"system"`). |
+| `event` | `TEXT` | No | — | Machine-readable event key (e.g. `"auth.login.succeeded"`, `"sync.run.failed"`). |
+| `message` | `TEXT` | No | — | Human-readable redacted event summary. |
+| `actor_user_id` | `UUID` | Yes | FK -> `users.id` (`ON DELETE SET NULL`) | Optional acting user UUID. |
+| `actor_label` | `TEXT` | Yes | `NULL` | Display actor string (e.g. `"admin (admin@acme.com)"` or `"worker"`). |
+| `source` | `TEXT` | No | `"api"` | Process origin (`"api"` or `"worker"`). |
+| `request_method` | `TEXT` | Yes | `NULL` | Optional HTTP method (`POST`, `PATCH`, `DELETE`, `GET`). |
+| `request_path` | `TEXT` | Yes | `NULL` | Optional HTTP request path. |
+| `status_code` | `INTEGER` | Yes | `NULL` | Optional HTTP status code. |
+| `ip_address` | `TEXT` | Yes | `NULL` | Optional client IP address. |
+| `details_json` | `TEXT` | Yes | `NULL` | Optional redacted JSON object with event metadata. |
+
+**Indexes:**
+- `INDEX (created_at)` (`ix_system_logs_created_at`)
+- `INDEX (level, created_at)` (`ix_system_logs_level_created_at`)
+- `INDEX (category, created_at)` (`ix_system_logs_category_created_at`)
+- `INDEX (source, created_at)` (`ix_system_logs_source_created_at`)
+
+---
+
 ## Foreign Key Cascade Rules
 
 | Parent Table | Child Table | `ON DELETE` Rule | Effect |
 | --- | --- | --- | --- |
+| `users` | `system_logs` | `SET NULL` | Deleting a user preserves historical log entries and sets `actor_user_id = NULL`. |
 | `integration_connections` | `projects` | `RESTRICT` | Prevents deleting a connection while tracked projects reference it (`409 connection_in_use`). |
 | `integration_connections` | `gitlab_groups` | `CASCADE` | Deleting a connection removes all cached GitLab groups under that connection. |
 | `projects` | `commits` | `CASCADE` | Deleting a project removes all of its ingested commits. |

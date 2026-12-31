@@ -18,7 +18,7 @@
 
 <br />
 
-<img src="docs/media/dashboard-showcase.gif" alt="Animated walkthrough of Developer Activity Dashboard showcasing light and dark modes, repository breakdown, daily and weekly activity trends, GitLab groups, developer profiles with 12-month activity matrix, commit file exclusions, and global exclusion rules" width="100%" />
+<img src="docs/media/dashboard-showcase.gif" alt="Animated walkthrough of Developer Activity Dashboard showcasing light and dark modes, period-over-period KPI deltas, repository breakdown, daily and weekly activity trends, language breakdown, commit size and code churn insights, GitLab groups, code hotspots with contributor avatar stacks, developer profiles with 12-month activity matrix, commit file exclusions, and global exclusion rules" width="100%" />
 
 </div>
 
@@ -38,6 +38,11 @@ Developer Activity Dashboard ingests commit history and line-change statistics f
 |      ![Daily, Weekly, Weekday, and Hour code activity stacked charts in local timezone](docs/media/activity-trends.png)      | ![Projects page showing Active product groups with avatar stacks and expanded Project comparison tree](docs/media/projects-groups.png) |
 | *Zero-filled timelines add **Code activity (Weekly)** for 14+ day ranges and auto-roll **Daily → Monthly** beyond 2 months.* |                    *Explore nested GitLab groups, active repo counts, avatar stacks, and collapsible group trees.*                     |
 
+|                                                          Language Breakdown, Commit Size & Code Churn                                                          |                                                                 Code Hotspots & Contributor Avatars                                                                 |
+| :------------------------------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------------------------: |
+| ![Dashboard insights showing Language and file-type breakdown alongside Commit size distribution and code churn balance](docs/media/insights-and-churn.png) | ![Individual project Code hotspots table showing Top files, language types, contributor avatar stacks, and lines added or removed](docs/media/project-hotspots.png) |
+|   *Inspect non-excluded file-type shares alongside XS–XL commit size spread, average/median/P90 size, net lines, and optional **Outlier cap** filtering.*   |          *Switch between **Top files** and **Top folders**, sort by lines or commits, filter paths inline, and jump straight to any contributor profile.*           |
+
 |                                                    Product Group Analytics & Exclusion Cascade                                                     |                                                         Individual Project Analytics                                                          |
 | :------------------------------------------------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------------------------------: |
 | ![Individual product group page showing Cloud Platform KPIs, group exclusion rules badge, and stacked charts](docs/media/project-group-detail.png) | ![Individual project page showing Core API KPIs, Daily and Weekly activity charts, and Developer contribution](docs/media/project-detail.png) |
@@ -56,10 +61,12 @@ Developer Activity Dashboard ingests commit history and line-change statistics f
 ## Features
 
 ### Analytics & Insights
-- **Executive KPIs & stacked trends** — Track lines changed, additions, deletions, and commits across Dashboard, Group, Project, and Developer views.
+- **Executive KPIs, period deltas & stacked trends** — Track lines changed, additions, deletions, and commits across Dashboard, Group, Project, and Developer views with automatic period-over-period delta badges (`vs prev Nd` and `New` indicators) on KPIs and ranked breakdowns.
+- **Language, file-type & hotspot analytics** — Inspect non-excluded file-type shares (`.py`, `.ts`, `.dart`, `Dockerfile`, `.sql`, etc.) and drill into **Code hotspots** (**Top files** and **Top folders** sorted by lines or commits, with contributor avatar stacks).
+- **Commit size & code churn insights** — View XS–XL commit size distributions, average/median/P90 sizes, net lines, and additions-vs-deletions balance, plus an optional **Outlier cap** (`500`–`5,000` lines/commit) reconciled across every report and export.
 - **Flexible slicing & interactive charts** — Switch between **By developer** and **By repository** views, click chart legend items to toggle series on or off, reveal **Code activity (Weekly)** on 14+ day ranges, and auto-roll **Daily → Monthly** beyond 2 months.
 - **Work-rhythm visibility** — Spot coding patterns with a 12-month developer **Activity matrix** (**Commits / Lines** toggle and click-to-filter days), plus **Weekday** and local-**Hour** charts adjusted to each viewer's browser timezone.
-- **Fast global filtering** — Slice every page with 11 calendar presets and persistent multi-select Developer and Project filters.
+- **Shareable URL filters & CSV exports** — Slice every page with 11 calendar presets, persistent multi-select Developer/Project filters, and URL-synced query parameters with a one-click **Share** link button, plus formula-safe **Summary CSV** and **Commit CSV** exports.
 
 ### GitLab Sync & Organization
 - **Automatic group hierarchy** — Bulk-track GitLab groups and nested subgroups, with automatic path updates whenever repositories move.
@@ -75,7 +82,8 @@ Developer Activity Dashboard ingests commit history and line-change statistics f
 
 ### Security & Deployment
 - **Role-based access & encryption** — `admin` and `viewer` roles, Argon2id password hashing, HS256 JWT auth, and Fernet-encrypted GitLab tokens.
-- **User & theme management** — Manage accounts via UI or CLI with **Last login** tracking and light/dark/system themes.
+- **User, password & theme management** — Manage accounts via UI or CLI with **Last login** tracking, self-service password changes, forced password change on admin resets, and light/dark/system themes.
+- **Admin system logs & CSV export** — Search, filter, inspect structured JSON details, and export persisted authentication, user administration, sync worker, and error events from **System -> System logs**.
 - **Zero-friction database choice** — Start immediately on SQLite (WAL mode) or scale to PostgreSQL with one codebase and one migration history.
 
 ## Architecture
@@ -284,7 +292,7 @@ developer-activity-dashboard/
 │   │   ├── api/v1/           # Versioned REST endpoints (/api/v1)
 │   │   ├── core/             # Config, JWT auth, Fernet encryption, redacting logs
 │   │   ├── db/               # Async engine/session, ORM registry, seed script
-│   │   ├── domains/          # analytics, auth, commits, developers, integrations, projects, sync
+│   │   ├── domains/          # analytics, auth, commits, developers, integrations, logs, projects, sync
 │   │   ├── cli.py            # Admin CLI for user management
 │   │   ├── main.py           # FastAPI app entry point
 │   │   └── worker_main.py    # Standalone GitLab sync worker loop
@@ -295,7 +303,7 @@ developer-activity-dashboard/
 │   │   ├── components/       # Charts, filters, layout, projects, reports, Radix/shadcn UI primitives
 │   │   ├── context/          # Auth, global filter state, and theme contexts
 │   │   ├── hooks/            # TanStack Query and persisted UI preference hooks
-│   │   ├── pages/            # Dashboard, Projects, Project Groups, Developers, Commits, Integrations, Sync, Users
+│   │   ├── pages/            # Dashboard, Projects, Project Groups, Developers, Commits, Integrations, Sync, Users, System Logs
 │   │   ├── types/            # Shared TypeScript API response and request contracts
 │   │   └── lib/              # API client, date presets, group/contributor helpers, formatting utilities
 │   ├── docs/                 # Frontend architecture documentation

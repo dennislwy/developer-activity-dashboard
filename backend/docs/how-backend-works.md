@@ -1,6 +1,6 @@
 # How the Backend Works
 
-> Last Updated: 2026-12-15 14:01:00
+**Last Updated: 2026-12-30 17:30:00**
 
 This document explains the architecture, request flow, security model, dual-database persistence layer, and reporting engine of the Developer Activity Dashboard backend.
 
@@ -38,15 +38,15 @@ flowchart TD
 
 Each layer has one clear responsibility:
 
-| Directory | Responsibility |
-| --- | --- |
-| `app/main.py` | FastAPI app factory (`create_app`), async lifespan engine disposal, CORS middleware, exception handlers, and Scalar docs route |
-| `app/worker_main.py` | Standalone background worker loop and graceful signal handling |
-| `app/api/` | Versioned FastAPI routers (`app/api/v1/*.py`), router aggregation (`router.py`), and shared request dependencies (`deps.py`) |
-| `app/core/` | Typed settings (`config.py`), password hashing/JWT/Fernet cipher (`security.py`), auth guards (`auth.py`), structured errors (`exceptions.py`), and secret-redacting logging (`logging.py`) |
-| `app/db/` | Declarative base, portable types & upsert helper (`base.py`), engine/session factories (`session.py`), ORM model registry (`models.py`), and idempotent dev seed (`seed.py`) |
-| `app/domains/` | Feature modules (`auth`, `integrations`, `developers`, `projects`, `commits`, `analytics`, `sync`), each encapsulating its own ORM models, Pydantic schemas, repositories, and services |
-| `alembic/` | Async Alembic environment (`env.py`) and portable schema migrations (`versions/0001_initial_schema.py` through `0006_group_file_exclusions.py`) |
+| Directory            | Responsibility                                                                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/main.py`        | FastAPI app factory (`create_app`), async lifespan engine disposal, CORS middleware, exception handlers, and Scalar docs route                                                              |
+| `app/worker_main.py` | Standalone background worker loop and graceful signal handling                                                                                                                              |
+| `app/api/`           | Versioned FastAPI routers (`app/api/v1/*.py`), router aggregation (`router.py`), and shared request dependencies (`deps.py`)                                                                |
+| `app/core/`          | Typed settings (`config.py`), password hashing/JWT/Fernet cipher (`security.py`), auth guards (`auth.py`), structured errors (`exceptions.py`), secret-redacting logging (`logging.py`), and build version resolution (`version.py`) |
+| `app/db/`            | Declarative base, portable types & upsert helper (`base.py`), engine/session factories (`session.py`), ORM model registry (`models.py`), and idempotent dev seed (`seed.py`)                |
+| `app/domains/`       | Feature modules (`auth`, `integrations`, `developers`, `projects`, `commits`, `analytics`, `sync`, `logs`), each encapsulating its own ORM models, Pydantic schemas, repositories, and services     |
+| `alembic/`           | Async Alembic environment (`env.py`) and portable schema migrations (`versions/0001_initial_schema.py` through `0008_system_logs.py`)                                                              |
 
 API request/response Pydantic schemas stay strictly separated from SQLAlchemy ORM models. Route handlers stay thin and delegate business rules to domain services.
 
@@ -60,7 +60,7 @@ API request/response Pydantic schemas stay strictly separated from SQLAlchemy OR
    - Configures CORS (`CORS_ORIGINS`), registers domain/validation JSON exception handlers, mounts `/api/v1`, and registers OpenAPI/Swagger (`/openapi.json`, `/api/openapi.json`, `/docs`, `/api/docs`) plus Scalar UI (`/scalar`, `/api/scalar`) when `ENABLE_API_DOCS=true`.
 2. **Per-request dependency injection (`app/api/deps.py`):**
    - `DbSession` yields an isolated `AsyncSession` scoped to the request.
-   - `CurrentUser` extracts the JWT from `Authorization: Bearer <token>` (or the `access_token` cookie), validates signature/expiry, and loads the active `User`.
+   - `CurrentUser` enforces active status and blocks requests with HTTP `403` (`password_change_required`) whenever `user.must_change_password` is `true` (while `AuthenticatedUser` allows `/api/v1/me`, `/api/v1/me/password`, and `/api/v1/auth/logout`).
    - `CurrentAdmin` enforces `user.role == "admin"` (returning HTTP `403` for non-admin users).
    - `ReportScopeDep` parses and validates shared date, developer, and project filters once before any analytics or commit query runs.
 3. **Structured error handling (`app/core/exceptions.py`):**
@@ -81,7 +81,7 @@ API request/response Pydantic schemas stay strictly separated from SQLAlchemy OR
 
 ### Authentication and Authorization
 
-- Passwords use **Argon2id** via `pwdlib`.
+- Passwords use **Argon2id** via `pwdlib`. All newly created or updated passwords must be **8–16 characters** containing at least one letter and one digit (symbols allowed, no spaces). When an administrator or CLI resets another user's password, `must_change_password` is set to `true`, blocking data/admin API endpoints (`403 password_change_required`) until the user completes `POST /api/v1/me/password` (verifying `current_password`, returning HTTP `422` on mismatch without invalidating the session).
 - Sessions use signed **HS256 JWT** access tokens (`pyjwt`) carrying `sub` (user UUID), `role` (`admin` or `viewer`), `iat`, and `exp`.
 - In `APP_ENV=production`, `create_app`, `create_access_token`, and `decode_access_token` enforce a non-placeholder `JWT_SECRET_KEY` with at least 32 characters (`DEFAULT_JWT_SECRET_KEY` is rejected).
 - Standard login tokens expire after `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` (default: 480 minutes / 8 hours); `remember_me=true` extends token lifetime to 7 days.
@@ -100,22 +100,22 @@ API request/response Pydantic schemas stay strictly separated from SQLAlchemy OR
 
 Both **SQLite (`sqlite+aiosqlite://...`)** and **PostgreSQL (`postgresql+asyncpg://...`)** run from the same ORM models, repositories, and Alembic migrations. The active backend is chosen solely by `DATABASE_URL`.
 
-| Portability Concern | Implementation |
-| --- | --- |
-| **UUID keys** | Portable SQLAlchemy `Uuid(as_uuid=True)` |
-| **UTC timestamps** | Custom `UTCDateTime` `TypeDecorator` (`app/db/base.py`) normalises writes to UTC and re-attaches `timezone.utc` when reading naive timestamps from SQLite |
-| **SQLite durability & FKs** | Engine `connect` listener enables `PRAGMA foreign_keys=ON`, `PRAGMA busy_timeout=5000`, and `PRAGMA journal_mode=WAL` for file-backed SQLite databases; parent directories are created with `pathlib.Path` |
-| **PostgreSQL pooling** | Enables `pool_pre_ping=True` on `asyncpg` engines |
-| **Alembic migrations** | Explicit constraint `NAMING_CONVENTION` on `Base.metadata` and `render_as_batch=True` in `alembic/env.py` when targeting SQLite |
-| **Idempotent upserts** | `dialect_upsert(dialect_name, table)` selects SQLite or PostgreSQL `INSERT ... ON CONFLICT DO UPDATE` |
-| **Atomic job claiming** | Conditional `UPDATE sync_runs ... WHERE id = :id AND status = 'queued'` checking `rowcount == 1` (avoids PostgreSQL-only `FOR UPDATE SKIP LOCKED`) |
-| **Daily report grouping** | Stores local calendar `report_date` (`DATE`) at commit ingest time so `GROUP BY report_date` uses identical SQL on both databases |
+| Portability Concern                 | Implementation                                                                                                                                                                                                                                                                                                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **UUID keys**                       | Portable SQLAlchemy `Uuid(as_uuid=True)`                                                                                                                                                                                                                                                                                                                              |
+| **UTC timestamps**                  | Custom `UTCDateTime` `TypeDecorator` (`app/db/base.py`) normalises writes to UTC and re-attaches `timezone.utc` when reading naive timestamps from SQLite                                                                                                                                                                                                             |
+| **SQLite durability & concurrency** | Engine `connect_args={"timeout": 30}` and `connect` listener enable `PRAGMA foreign_keys=ON`, `PRAGMA busy_timeout=30000`, `PRAGMA journal_mode=WAL`, and `PRAGMA synchronous=NORMAL` for file-backed SQLite databases; parent directories are created with `pathlib.Path`, and worker sync routines complete all GitLab HTTP calls before opening write transactions |
+| **PostgreSQL pooling**              | Enables `pool_pre_ping=True` on `asyncpg` engines                                                                                                                                                                                                                                                                                                                     |
+| **Alembic migrations**              | Explicit constraint `NAMING_CONVENTION` on `Base.metadata` and `render_as_batch=True` in `alembic/env.py` when targeting SQLite                                                                                                                                                                                                                                       |
+| **Idempotent upserts**              | `dialect_upsert(dialect_name, table)` selects SQLite or PostgreSQL `INSERT ... ON CONFLICT DO UPDATE`                                                                                                                                                                                                                                                                 |
+| **Atomic job claiming**             | Conditional `UPDATE sync_runs ... WHERE id = :id AND status = 'queued'` checking `rowcount == 1` (avoids PostgreSQL-only `FOR UPDATE SKIP LOCKED`)                                                                                                                                                                                                                    |
+| **Daily report grouping**           | Stores local calendar `report_date` (`DATE`) at commit ingest time so `GROUP BY report_date` uses identical SQL on both databases                                                                                                                                                                                                                                     |
 
 ---
 
 ## 6. Data Model and Delete Rules
 
-The schema contains 12 tables registered in `app/db/models.py` (see [database.md](database.md) for full column and index details):
+The schema contains 13 tables registered in `app/db/models.py` (see [database.md](database.md) for full column and index details):
 
 ```mermaid
 erDiagram
@@ -204,6 +204,17 @@ erDiagram
         text status
         text trigger
     }
+    system_logs {
+        uuid id PK
+        timestamptz created_at
+        text level
+        text category
+        text event
+        text source
+        uuid actor_user_id FK
+    }
+
+    users |o--o{ system_logs : "SET NULL on delete"
 
     integration_connections ||--o{ projects : "RESTRICT delete"
     integration_connections ||--o{ gitlab_groups : "CASCADE delete"

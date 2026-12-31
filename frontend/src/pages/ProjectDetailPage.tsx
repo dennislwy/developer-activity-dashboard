@@ -18,7 +18,9 @@ import { useAuth } from "@/context/AuthContext";
 import { useFilters } from "@/context/FilterContext";
 import { useDevelopers, useProjects } from "@/hooks/useCatalog";
 import {
+  useAnalyticsCommitInsights,
   useAnalyticsDaily,
+  useAnalyticsFiles,
   useAnalyticsSummary,
   useAnalyticsTimeDistribution,
 } from "@/hooks/useAnalytics";
@@ -44,6 +46,9 @@ import {
 import { CommitTable } from "@/components/reports/CommitTable";
 import { CommitDetailModal } from "@/components/reports/CommitDetailModal";
 import { ExportCsvButton } from "@/components/reports/ExportCsvButton";
+import { LanguageBreakdownCard } from "@/components/reports/LanguageBreakdownCard";
+import { HotspotsCard } from "@/components/reports/HotspotsCard";
+import { CommitInsightsCard } from "@/components/reports/CommitInsightsCard";
 import type { SortDirection } from "@/components/reports/SortableTableHead";
 import {
   ProjectDeleteDialog,
@@ -118,6 +123,7 @@ export function ProjectDetailPage() {
     filterParams.from,
     filterParams.to,
     filterParams.developer_ids,
+    filterParams.max_commit_lines,
     projectId,
     debouncedQuery,
     sortBy,
@@ -138,6 +144,8 @@ export function ProjectDetailPage() {
   const summaryQuery = useAnalyticsSummary(filterParams, Boolean(projectId));
   const dailyQuery = useAnalyticsDaily(filterParams, "developer", Boolean(projectId));
   const timeDistQuery = useAnalyticsTimeDistribution(filterParams, "developer", Boolean(projectId));
+  const filesQuery = useAnalyticsFiles(filterParams, 15, Boolean(projectId));
+  const commitInsightsQuery = useAnalyticsCommitInsights(filterParams, Boolean(projectId));
   const commitsQuery = useCommits(
     {
       ...filterParams,
@@ -187,12 +195,16 @@ export function ProjectDetailPage() {
   );
 
   const contributions = useMemo<ContributionListItem[]>(() => {
+    const deltaByDev = new Map(
+      (summaryQuery.data?.comparison?.developers ?? []).map((item) => [item.id, item]),
+    );
     return (summaryQuery.data?.developers ?? [])
       .map((entry) => {
         const dev = developersById[entry.developer_id];
         if (!dev || entry.commits <= 0) {
           return null;
         }
+        const delta = deltaByDev.get(dev.id);
         return {
           id: dev.id,
           name: dev.display_name,
@@ -205,6 +217,9 @@ export function ProjectDetailPage() {
           totalLines: entry.total_lines,
           commits: entry.commits,
           sharePercent: entry.contribution_percent,
+          deltaDiff: delta?.total_lines_diff,
+          deltaPercent: delta?.total_lines_delta_percent,
+          previousTotalLines: delta?.previous_total_lines,
           to: `/developers/${dev.id}`,
         };
       })
@@ -354,7 +369,10 @@ export function ProjectDetailPage() {
               to: filterParams.to,
               developer_ids: filterParams.developer_ids,
               project_ids: filterParams.project_ids,
+              max_commit_lines: filterParams.max_commit_lines,
               q: debouncedQuery || undefined,
+              sort_by: sortBy,
+              sort_dir: sortDir,
             }}
             fallbackFilename={`${project?.name ?? "project"}-commits.csv`}
           />
@@ -399,6 +417,7 @@ export function ProjectDetailPage() {
 
       <KpiGrid
         totals={summaryQuery.data?.totals}
+        comparison={summaryQuery.data?.comparison}
         isLoading={summaryQuery.isLoading}
         commitsCaption={`Across ${activeDevs} active ${activeDevs === 1 ? "developer" : "developers"}`}
       />
@@ -460,6 +479,20 @@ export function ProjectDetailPage() {
           minScrollWidth={740}
         />
       </div>
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <LanguageBreakdownCard data={filesQuery.data} isLoading={filesQuery.isLoading} />
+        <CommitInsightsCard
+          data={commitInsightsQuery.data}
+          isLoading={commitInsightsQuery.isLoading}
+        />
+      </div>
+
+      <HotspotsCard
+        data={filesQuery.data}
+        developersById={developersById}
+        isLoading={filesQuery.isLoading}
+      />
 
       <section className="surface-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eceef7] px-5 py-4">

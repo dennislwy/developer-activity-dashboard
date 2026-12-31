@@ -42,6 +42,50 @@ class ProjectSummaryItem(BaseModel):
     last_activity_at: datetime | None = None
 
 
+class MetricDelta(BaseModel):
+    """Period-over-period delta for a single integer KPI metric."""
+
+    current: int = 0
+    previous: int = 0
+    diff: int = 0
+    percent: float | None = None
+
+
+class AnalyticsTotalsDelta(BaseModel):
+    """Period-over-period deltas for all top-level KPI metrics."""
+
+    added: MetricDelta
+    removed: MetricDelta
+    total_lines: MetricDelta
+    commits: MetricDelta
+    active_projects: MetricDelta
+    active_developers: MetricDelta
+
+
+class EntityPeriodDelta(BaseModel):
+    """Period-over-period comparison metrics for a single developer or project."""
+
+    id: uuid.UUID
+    previous_total_lines: int = 0
+    previous_commits: int = 0
+    total_lines_diff: int = 0
+    total_lines_delta_percent: float | None = None
+    commits_diff: int = 0
+    commits_delta_percent: float | None = None
+
+
+class AnalyticsSummaryComparison(BaseModel):
+    """Immediately preceding equal-length period summary and deltas."""
+
+    previous_from: date
+    previous_to: date
+    period_days: int
+    previous_totals: AnalyticsTotals
+    deltas: AnalyticsTotalsDelta
+    developers: list[EntityPeriodDelta]
+    projects: list[EntityPeriodDelta]
+
+
 class AnalyticsSummaryResponse(BaseModel):
     """Response model for GET /api/v1/analytics/summary."""
 
@@ -54,6 +98,7 @@ class AnalyticsSummaryResponse(BaseModel):
     developers: list[DeveloperSummaryItem]
     projects: list[ProjectSummaryItem]
     data_as_of: datetime | None = None
+    comparison: AnalyticsSummaryComparison | None = None
 
 
 class BreakdownItem(BaseModel):
@@ -127,3 +172,107 @@ class AnalyticsTimeDistributionResponse(BaseModel):
     timezone: str
     weekdays: list[WeekdayBucketItem]
     hours: list[HourBucketItem]
+
+
+class LanguageSummaryItem(BaseModel):
+    """Aggregated non-excluded line and commit volume for a single language or file type."""
+
+    language: str
+    extensions: list[str]
+    color: str
+    added: int = 0
+    removed: int = 0
+    total_lines: int = 0
+    commits: int = 0
+    files_count: int = 0
+    share_percent: float = 0.0
+
+
+class HotspotContributorItem(BaseModel):
+    """Per-developer contribution breakdown for a hotspot file or directory."""
+
+    developer_id: uuid.UUID
+    total_lines: int = 0
+    commits: int = 0
+
+
+class FileHotspotItem(BaseModel):
+    """Most frequently or heavily changed non-excluded file within the active scope."""
+
+    project_id: uuid.UUID
+    project_name: str
+    repository_path: str
+    file_path: str
+    directory: str
+    language: str
+    language_color: str
+    added: int = 0
+    removed: int = 0
+    total_lines: int = 0
+    commits: int = 0
+    active_developers: int = 0
+    contributors: list[HotspotContributorItem] = Field(default_factory=list)
+
+
+class DirectoryHotspotItem(BaseModel):
+    """Aggregated churn and volume for a repository directory bucket."""
+
+    project_id: uuid.UUID
+    project_name: str
+    directory: str
+    added: int = 0
+    removed: int = 0
+    total_lines: int = 0
+    commits: int = 0
+    files_count: int = 0
+    active_developers: int = 0
+    contributors: list[HotspotContributorItem] = Field(default_factory=list)
+
+
+class AnalyticsFileInsightsResponse(BaseModel):
+    """Response model for GET /api/v1/analytics/files."""
+
+    indexed_commits: int = 0
+    total_commits: int = 0
+    total_file_lines: int = 0
+    languages: list[LanguageSummaryItem]
+    hotspots: list[FileHotspotItem]
+    directories: list[DirectoryHotspotItem]
+
+
+class CommitSizeBucketItem(BaseModel):
+    """Commit count and line volume for a commit size classification bucket."""
+
+    key: Literal["xs", "s", "m", "l", "xl"]
+    label: str
+    range_label: str
+    commits: int = 0
+    total_lines: int = 0
+    added: int = 0
+    removed: int = 0
+    percent_commits: float = 0.0
+
+
+class CommitChurnSummary(BaseModel):
+    """Aggregate commit-size percentiles and additions-vs-deletions churn statistics."""
+
+    total_commits: int = 0
+    added: int = 0
+    removed: int = 0
+    total_lines: int = 0
+    net_lines: int = 0
+    addition_ratio_percent: float = 0.0
+    deletion_ratio_percent: float = 0.0
+    avg_lines_per_commit: float = 0.0
+    median_lines_per_commit: float = 0.0
+    p90_lines_per_commit: float = 0.0
+    max_commit_lines_observed: int = 0
+    outlier_commits_excluded: int = 0
+
+
+class AnalyticsCommitInsightsResponse(BaseModel):
+    """Response model for GET /api/v1/analytics/commit-insights."""
+
+    max_commit_lines: int | None = None
+    summary: CommitChurnSummary
+    size_buckets: list[CommitSizeBucketItem]

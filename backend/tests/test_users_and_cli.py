@@ -22,7 +22,7 @@ async def test_users_crud_and_role_guards(
 
     admin_item = next(item for item in initial_items if item["username"] == "acmeadmin")
 
-    # Create a new admin account and verify login works immediately.
+    # Create a new admin account and verify login works immediately (no forced reset on create).
     create_resp = await api_client.post(
         "/api/v1/users",
         headers=seeded_users["admin"],
@@ -31,7 +31,7 @@ async def test_users_crud_and_role_guards(
             "username": "Alice.Tan",
             "display_name": "Alice Tan",
             "role": "admin",
-            "password": "StrongPassword123!",
+            "password": "StrongPass123",
         },
     )
     assert create_resp.status_code == 201
@@ -40,11 +40,26 @@ async def test_users_crud_and_role_guards(
     assert created["username"] == "alice.tan"
     assert created["role"] == "admin"
     assert created["is_active"] is True
+    assert created["must_change_password"] is False
     assert created["last_login_at"] is None
+
+    # Invalid password policy on user creation returns 422.
+    bad_pw_create = await api_client.post(
+        "/api/v1/users",
+        headers=seeded_users["admin"],
+        json={
+            "email": "badpw@acme.com",
+            "username": "badpw",
+            "display_name": "Bad Pw",
+            "role": "viewer",
+            "password": "StrongPassword123!",
+        },
+    )
+    assert bad_pw_create.status_code == 422
 
     login_resp = await api_client.post(
         "/api/v1/auth/login",
-        json={"email": "alice.tan", "password": "StrongPassword123!"},
+        json={"email": "alice.tan", "password": "StrongPass123"},
     )
     assert login_resp.status_code == 200
 
@@ -64,7 +79,7 @@ async def test_users_crud_and_role_guards(
             "username": "alice2",
             "display_name": "Alice Two",
             "role": "viewer",
-            "password": "StrongPassword123!",
+            "password": "StrongPass123",
         },
     )
     assert dup_email.status_code == 409
@@ -78,7 +93,7 @@ async def test_users_crud_and_role_guards(
             "username": "alice.tan",
             "display_name": "Alice Two",
             "role": "viewer",
-            "password": "StrongPassword123!",
+            "password": "StrongPass123",
         },
     )
     assert dup_username.status_code == 409
@@ -100,24 +115,25 @@ async def test_users_crud_and_role_guards(
     assert self_delete.status_code == 409
     assert self_delete.json()["error"]["code"] == "cannot_delete_self"
 
-    # Update created user's display name, role, and password.
+    # Admin resetting another user's password marks must_change_password=True.
     patch_resp = await api_client.patch(
         f"/api/v1/users/{created['id']}",
         headers=seeded_users["admin"],
         json={
             "display_name": "Alice T.",
             "role": "viewer",
-            "password": "NewPassword456!",
+            "password": "TempPass4567",
         },
     )
     assert patch_resp.status_code == 200
     assert patch_resp.json()["display_name"] == "Alice T."
     assert patch_resp.json()["role"] == "viewer"
+    assert patch_resp.json()["must_change_password"] is True
     assert patch_resp.json()["last_login_at"] == first_login_at
 
     old_pw = await api_client.post(
         "/api/v1/auth/login",
-        json={"email": "alice@acme.com", "password": "StrongPassword123!"},
+        json={"email": "alice@acme.com", "password": "StrongPass123"},
     )
     assert old_pw.status_code == 401
 
@@ -127,9 +143,35 @@ async def test_users_crud_and_role_guards(
 
     new_pw = await api_client.post(
         "/api/v1/auth/login",
-        json={"email": "alice@acme.com", "password": "NewPassword456!"},
+        json={"email": "alice@acme.com", "password": "TempPass4567"},
     )
     assert new_pw.status_code == 200
+    assert new_pw.json()["user"]["must_change_password"] is True
+    alice_headers = {"Authorization": f"Bearer {new_pw.json()['access_token']}"}
+
+    # While must_change_password is True, /me and /me/password work, but data routes return 403.
+    me_forced = await api_client.get("/api/v1/me", headers=alice_headers)
+    assert me_forced.status_code == 200
+    assert me_forced.json()["must_change_password"] is True
+
+    blocked_devs = await api_client.get("/api/v1/developers", headers=alice_headers)
+    assert blocked_devs.status_code == 403
+    assert blocked_devs.json()["error"]["code"] == "password_change_required"
+
+    # Completing self-service password change clears must_change_password and unlocks API access.
+    complete_reset = await api_client.post(
+        "/api/v1/me/password",
+        headers=alice_headers,
+        json={"current_password": "TempPass4567", "new_password": "FinalPass890"},
+    )
+    assert complete_reset.status_code == 200
+
+    me_cleared = await api_client.get("/api/v1/me", headers=alice_headers)
+    assert me_cleared.status_code == 200
+    assert me_cleared.json()["must_change_password"] is False
+
+    unlocked_devs = await api_client.get("/api/v1/developers", headers=alice_headers)
+    assert unlocked_devs.status_code == 200
 
     after_login_list = await api_client.get("/api/v1/users", headers=seeded_users["admin"])
     alice_after_login = next(
@@ -164,7 +206,7 @@ async def test_cli_user_management_commands(
             "--role",
             "admin",
             "--password",
-            "InitialPass123!",
+            "InitialPass123",
         ],
         settings=test_settings,
     )
@@ -183,19 +225,20 @@ async def test_cli_user_management_commands(
     assert fail_demote == 1
     assert "at least one active administrator" in capsys.readouterr().err.lower()
 
-    # Reset password and verify login through the API.
+    # Reset password and verify login reports forced password change until user updates it.
     pw_code = await run_cli(
-        ["set-password", "cliadmin@acme.com", "--password", "UpdatedPass789!"],
+        ["set-password", "cliadmin@acme.com", "--password", "UpdatedPass789"],
         settings=test_settings,
     )
     assert pw_code == 0
 
     login_resp = await api_client.post(
         "/api/v1/auth/login",
-        json={"email": "cliadmin", "password": "UpdatedPass789!"},
+        json={"email": "cliadmin", "password": "UpdatedPass789"},
     )
     assert login_resp.status_code == 200
     assert login_resp.json()["user"]["role"] == "admin"
+    assert login_resp.json()["user"]["must_change_password"] is True
 
     # List users prints the account row cleanly.
     list_code = await run_cli(["list-users"], settings=test_settings)

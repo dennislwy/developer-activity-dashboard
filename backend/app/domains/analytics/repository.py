@@ -4,10 +4,10 @@ import uuid
 from datetime import date, datetime
 from typing import Any, Literal
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domains.commits.models import Commit
+from app.domains.commits.models import Commit, CommitFile
 from app.domains.developers.models import Developer
 from app.domains.projects.models import Project
 from app.domains.sync.models import ProjectSyncState
@@ -180,3 +180,96 @@ class AnalyticsRepository:
             ProjectSyncState.project_id.in_(project_ids)
         )
         return (await self._session.execute(stmt)).scalar_one_or_none()
+
+    async def get_developers_map(
+        self, developer_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, Developer]:
+        """Return a mapping of developer UUID to ORM row for summary CSV rendering."""
+        if not developer_ids:
+            return {}
+        stmt = select(Developer).where(Developer.id.in_(developer_ids))
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return {row.id: row for row in rows}
+
+    async def get_projects_map(self, project_ids: list[uuid.UUID]) -> dict[uuid.UUID, Project]:
+        """Return a mapping of project UUID to ORM row for summary CSV rendering."""
+        if not project_ids:
+            return {}
+        stmt = select(Project).where(Project.id.in_(project_ids))
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return {row.id: row for row in rows}
+
+    async def list_commit_line_facts(
+        self, predicates: list[ColumnElement[Any]]
+    ) -> list[tuple[int, int]]:
+        """Return (additions, deletions) for all qualifying commits for size & churn metrics."""
+        stmt = select(Commit.additions, Commit.deletions).where(*predicates)
+        result = await self._session.execute(stmt)
+        return [(int(row[0]), int(row[1])) for row in result.all()]
+
+    async def count_outlier_commits(
+        self,
+        base_predicates: list[ColumnElement[Any]],
+        *,
+        max_commit_lines: int,
+    ) -> int:
+        """Count qualifying commits excluded because total lines exceeded ``max_commit_lines``."""
+        stmt = select(func.count(Commit.id)).where(
+            *base_predicates,
+            (Commit.additions + Commit.deletions) > max_commit_lines,
+        )
+        return int((await self._session.execute(stmt)).scalar_one())
+
+    async def count_indexed_and_total_commits(
+        self, predicates: list[ColumnElement[Any]]
+    ) -> tuple[int, int]:
+        """Return ``(indexed_commits, total_commits)`` within the active filter scope."""
+        stmt = select(
+            func.coalesce(func.sum(case((Commit.files_indexed.is_(True), 1), else_=0)), 0),
+            func.count(Commit.id),
+        ).where(*predicates)
+        row = (await self._session.execute(stmt)).one()
+        return int(row[0]), int(row[1])
+
+    async def list_non_excluded_commit_files(
+        self, predicates: list[ColumnElement[Any]]
+    ) -> list[tuple[uuid.UUID, uuid.UUID, str, str, uuid.UUID | None, str, int, int]]:
+        """Return non-excluded commit file facts for language and hotspot analytics.
+
+        Returns tuples of:
+            ``(commit_id, project_id, project_name, repository_path,
+               developer_id, file_path, additions, deletions)``.
+        """
+        stmt = (
+            select(
+                Commit.id,
+                Commit.project_id,
+                Project.name,
+                Project.repository_path,
+                Commit.developer_id,
+                CommitFile.file_path,
+                CommitFile.additions,
+                CommitFile.deletions,
+            )
+            .join(CommitFile, CommitFile.commit_id == Commit.id)
+            .join(Project, Project.id == Commit.project_id)
+            .where(
+                *predicates,
+                Commit.files_indexed.is_(True),
+                CommitFile.is_excluded.is_(False),
+            )
+        )
+        result = await self._session.execute(stmt)
+        return [
+            (
+                row[0],
+                row[1],
+                str(row[2]),
+                str(row[3]),
+                row[4],
+                str(row[5]),
+                int(row[6]),
+                int(row[7]),
+            )
+            for row in result.all()
+        ]

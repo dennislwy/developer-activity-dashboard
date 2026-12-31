@@ -1,8 +1,23 @@
 import { useState } from "react";
-import { Info, LogOut, Monitor, Moon, ShieldCheck, Sun, User } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  CheckCircle2,
+  Info,
+  KeyRound,
+  LogOut,
+  Monitor,
+  Moon,
+  ShieldCheck,
+  Sun,
+  User,
+} from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme, type ThemePreference } from "@/context/ThemeContext";
+import { apiRequest } from "@/lib/api";
 import { cn, deriveInitials } from "@/lib/utils";
+import { FRONTEND_VERSION } from "@/lib/version";
+import type { HealthResponse } from "@/types/api";
+import { ChangePasswordForm } from "@/components/auth/ChangePasswordForm";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,12 +35,39 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
  * @returns Account menu trigger, popover, and supporting modal dialogs.
  */
 export function AccountMenu() {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, isAdmin, clearMustChangePassword, logout } = useAuth();
   const { preference, setPreference } = useTheme();
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
+
+  const [passwordSuccess, setPasswordSuccess] = useState(false);
+  const [submittingPassword, setSubmittingPassword] = useState(false);
+
+  const healthQuery = useQuery({
+    queryKey: ["healthz"],
+    queryFn: () => apiRequest<HealthResponse>("/healthz"),
+    enabled: aboutOpen,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+
+  function openChangePasswordDialog() {
+    setPasswordSuccess(false);
+    setChangePasswordOpen(true);
+  }
+
+  function handleChangePasswordOpenChange(nextOpen: boolean) {
+    if (!nextOpen && submittingPassword) {
+      return;
+    }
+    setChangePasswordOpen(nextOpen);
+    if (!nextOpen) {
+      setPasswordSuccess(false);
+    }
+  }
 
   const displayName = user?.display_name ?? "Signed-in User";
   const initials = deriveInitials(displayName);
@@ -152,10 +194,65 @@ export function AccountMenu() {
             <dd className="font-medium text-[#4d15c9]">{roleLabel}</dd>
           </dl>
           <DialogFooter>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setAccountOpen(false);
+                openChangePasswordDialog();
+              }}
+              className="gap-1.5 sm:mr-auto"
+            >
+              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+              Change password
+            </Button>
             <Button variant="secondary" onClick={() => setAccountOpen(false)}>
               Close
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={changePasswordOpen} onOpenChange={handleChangePasswordOpenChange}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-[#4d15c9]" aria-hidden="true" />
+              Change password
+            </DialogTitle>
+            <DialogDescription>
+              Update the password for <span className="font-semibold text-[#191c21]">{displayName}</span>.
+            </DialogDescription>
+          </DialogHeader>
+
+          {passwordSuccess ? (
+            <div className="space-y-4">
+              <div
+                role="status"
+                className="flex items-start gap-2.5 rounded-xl border border-[#b7e4cf] bg-[#e9f8f0] px-3.5 py-3 text-xs text-[#0e6746]"
+              >
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <div>
+                  <p className="font-semibold">Password updated</p>
+                  <p className="mt-0.5">Use your new password the next time you sign in.</p>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button type="button" onClick={() => handleChangePasswordOpenChange(false)}>
+                  Done
+                </Button>
+              </DialogFooter>
+            </div>
+          ) : (
+            <ChangePasswordForm
+              onSuccess={() => {
+                clearMustChangePassword();
+                setPasswordSuccess(true);
+              }}
+              onCancel={() => handleChangePasswordOpenChange(false)}
+              onBusyChange={setSubmittingPassword}
+            />
+          )}
         </DialogContent>
       </Dialog>
 
@@ -168,12 +265,21 @@ export function AccountMenu() {
               developer contribution trends.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-2 rounded-xl border border-[#eceef7] bg-[#f8f8fd] p-4 text-[13px] text-[#5e5f6a]">
+          <div className="space-y-3 rounded-xl border border-[#eceef7] bg-[#f8f8fd] p-4 text-[13px] text-[#5e5f6a]">
             <p>
               Metrics are aggregated from commits synced into the backend database across tracked
               GitLab repositories.
             </p>
-            <p className="font-mono text-xs text-[#777886]">API contract: /api/v1</p>
+            <dl className="grid grid-cols-[110px_1fr] gap-y-1.5 border-t border-[#eceef7] pt-3 text-xs">
+              <dt className="font-medium text-[#5e5f6a]">Frontend</dt>
+              <dd className="font-mono text-[#191c21]">{FRONTEND_VERSION}</dd>
+              <dt className="font-medium text-[#5e5f6a]">Backend</dt>
+              <dd className="font-mono text-[#191c21]">
+                {healthQuery.data?.version ?? (healthQuery.isLoading ? "Loading..." : "Unavailable")}
+              </dd>
+              <dt className="font-medium text-[#5e5f6a]">API contract</dt>
+              <dd className="font-mono text-[#777886]">/api/v1</dd>
+            </dl>
           </div>
           <DialogFooter>
             <Button variant="secondary" onClick={() => setAboutOpen(false)}>

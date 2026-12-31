@@ -413,10 +413,10 @@ input[type=date] { font: 0.875rem/1.25rem var(--font); min-height: 2.75rem; padd
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li>Architecture document <code>frontend/docs/how-frontend-works.md</code> (Last Updated: <code>2026-12-12 16:22:00</code>) and source files in <code>frontend/src/*</code>.</li>
-      <li>Verified against <code>frontend/src/hooks/useIntegrations.ts</code> (sync, GitLab discovery, and file-exclusion hooks), <code>frontend/src/components/charts/InteractiveChartLegend.tsx</code>, and the 13 Vitest suites plus <code>setup.ts</code> under <code>frontend/tests/</code>.</li>
+      <li>Architecture document <code>frontend/docs/how-frontend-works.md</code> (Last Updated: <code>2026-12-30 17:16:00</code>) and source files in <code>frontend/src/*</code>.</li>
+      <li>Verified against <code>FilterContext.tsx</code>, <code>FilterBar.tsx</code>, <code>TrendDeltaBadge.tsx</code>, <code>LanguageBreakdownCard.tsx</code>, <code>HotspotsCard.tsx</code>, <code>CommitInsightsCard.tsx</code>, <code>ExportCsvButton.tsx</code>, and all 18 Vitest suites plus <code>setup.ts</code> under <code>frontend/tests/</code> (74 passing tests).</li>
       <li>This page does not cover FastAPI route handlers or sync worker execution; read <code>backend/docs/how-backend-works.md</code> for those parts.</li>
-      <li>Facts were checked by reading the TypeScript modules directly; no live dev server or Vitest command was run while writing this HTML file.</li>
+      <li>Verified by running <code>pnpm typecheck</code>, <code>pnpm lint</code>, <code>pnpm test</code>, and <code>pnpm build</code> cleanly.</li>
     </ul>
   </div>
 </header>
@@ -424,10 +424,15 @@ input[type=date] { font: 0.875rem/1.25rem var(--font); min-height: 2.75rem; padd
 <section id="key-points">
   <h2>1. Key points</h2>
   <ul>
-    <li>The Browser mounts a Vite 6, React 19, strict TypeScript, Tailwind CSS v4, Radix UI, TanStack Query v5, React Router v7, and Recharts application.</li>
+    <li>The Browser mounts a Vite 6, React 19, strict TypeScript, Tailwind CSS v4, Radix UI, TanStack Query v5, React Router v7, and Recharts application with route-level <code>React.lazy</code> code splitting, hover/focus route prefetching, and vendor chunk splitting (isolating Recharts in an on-demand <code>vendor-charts</code> chunk).</li>
     <li><code>AuthProvider</code> validates saved JWT bearer tokens via <code>GET /api/v1/me</code> and clears all caches on HTTP <code>401</code>.</li>
-    <li><code>FilterProvider</code> detects the Browser timezone once and sends <code>?tz=</code> on analytics, commit, and CSV export requests.</li>
+    <li><code>AdminRoute</code> and <code>AppShell</code> hide the <b>System</b> navigation group (<b>Integrations</b>, <b>Sync</b>, <b>Users</b>, and <b>System logs</b>) from <code>viewer</code> users and redirect direct visits to <code>/dashboard</code>.</li>
+    <li><code>AccountMenu</code> offers self-service password updates and an <b>About Developer Activity</b> modal; <code>ForcePasswordChangeGate</code> blocks dashboard routes when <code>must_change_password</code> is <code>true</code>.</li>
+    <li><code>FilterProvider</code> detects the Browser timezone once, syncs date, entity, and <b>Outlier cap</b> (<code>max_commit_lines</code>) filters with shareable URL parameters, and offers a one-click <b>Share</b> link button.</li>
     <li><code>FilterProvider</code> omits all-selected filters and sends explicit empty strings (<code>developer_ids=</code>) when zero items are selected.</li>
+    <li><code>KpiGrid</code> and <code>ContributionList</code> display period-over-period trend deltas (<code>TrendDeltaBadge</code>) compared against the immediately preceding window.</li>
+    <li><code>LanguageBreakdownCard</code>, <code>HotspotsCard</code>, and <code>CommitInsightsCard</code> display non-excluded file-type shares, top changed files and folders, commit size buckets (XS–XL), and code churn balance.</li>
+    <li><code>ExportCsvButton</code> supports authenticated CSV downloads for commits (<code>/commits/export.csv</code>), summary rollups (<code>/analytics/summary/export.csv</code>), and admin system logs (<code>/system/logs/export.csv</code>).</li>
     <li><code>DailyActivityChart</code> switches automatically to <b>Code activity (Monthly)</b> when the date range spans more than 2 calendar months.</li>
     <li><code>InteractiveChartLegend</code> and <code>useChartSeriesVisibility</code> let users click any chart legend item to toggle a series on or off (or click <b>Show all</b>) while recalculating bar heights, totals, and tooltips.</li>
     <li>Admin mutations across exclusions, developers, integrations, sync, and users invalidate affected Query cache namespaces immediately.</li>
@@ -442,18 +447,24 @@ input[type=date] { font: 0.875rem/1.25rem var(--font); min-height: 2.75rem; padd
       <thead><tr><th>Term</th><th>Meaning</th><th>In the code</th></tr></thead>
       <tbody>
         <tr><td><b>AuthProvider</b></td><td>The React context that manages login, logout, token storage, <code>/me</code> bootstrap, and HTTP <code>401</code> redirects.</td><td><code>AuthProvider</code> in <code>src/context/AuthContext.tsx</code></td></tr>
-        <tr><td><b>FilterProvider</b></td><td>The React context that keeps date range, Browser timezone, developer, and project filters across Report pages.</td><td><code>FilterProvider</code> in <code>src/context/FilterContext.tsx</code></td></tr>
+        <tr><td><b>FilterProvider</b></td><td>The React context that keeps date range, Browser timezone, developer, project, and <b>Outlier cap</b> filters synced with URL query parameters across Report pages.</td><td><code>FilterProvider</code> in <code>src/context/FilterContext.tsx</code></td></tr>
+        <tr><td><b>Outlier cap</b></td><td>The optional <code>max_commit_lines</code> threshold (500–5,000 lines) excluding huge commits from all reconciled reports and exports.</td><td><code>maxCommitLines</code> in <code>FilterContext.tsx</code>, <code>FilterBar.tsx</code></td></tr>
+        <tr><td><b>Period delta</b></td><td>The color-coded percentage change comparing the active window against the preceding equal-length period.</td><td><code>TrendDeltaBadge</code>, <code>AnalyticsSummaryComparison</code></td></tr>
         <tr><td><b>Omitted vs empty filter</b></td><td>The rule that omits <code>developer_ids</code> or <code>project_ids</code> for all items (<code>null</code>), joins subsets with commas, and keeps <code>""</code> for <code>[]</code>.</td><td><code>buildReportFilterParams</code> in <code>FilterContext.tsx</code></td></tr>
         <tr><td><b>Browser timezone</b></td><td>The local IANA timezone detected from the Browser and forwarded as <code>?tz=</code> so date boundaries match the viewer clock.</td><td><code>getBrowserTimeZone</code> in <code>src/lib/utils.ts</code></td></tr>
         <tr><td><b>Daily vs Monthly rollup</b></td><td>The switch in <code>DailyActivityChart</code> that groups daily buckets into calendar months when <code>from..to</code> exceeds 2 calendar months.</td><td><code>isDateRangeMoreThanTwoMonths</code> in <code>src/lib/dates.ts</code></td></tr>
-        <tr><td><b>Stack dimension</b></td><td>The persisted choice between <b>By developer</b> and <b>By repository</b> on stacked charts.</td><td><code>useChartStackBy</code> in <code>src/hooks/useChartStackBy.ts</code></td></tr>
+        <tr><td><b>Stack dimension</b></td><td>The persisted choice between <b>By developer</b> and <b>By repository</b> on stacked charts, synced with <code>?stack_by=</code> in the URL.</td><td><code>useChartStackBy</code> in <code>src/hooks/useChartStackBy.ts</code></td></tr>
         <tr><td><b>Exclusion cascade</b></td><td>The three-level file-exclusion inheritance order from Global rules to Group/Subgroup rules to Project rules.</td><td><code>FileExclusionRulesCard</code>, <code>ProjectGroupExclusionDialog</code></td></tr>
         <tr><td><b>Query cache</b></td><td>The TanStack Query v5 client that caches responses, cancels stale requests via <code>AbortSignal</code>, and runs invalidations.</td><td><code>QueryClient</code> in <code>src/App.tsx</code></td></tr>
         <tr><td><b>API client</b></td><td>The fetch wrapper that attaches the bearer token, preserves empty query values, and parses errors.</td><td><code>apiRequest</code> in <code>src/lib/api.ts</code></td></tr>
         <tr><td><b>Backend API</b></td><td>The FastAPI server under <code>/api/v1</code> that provides auth, catalog, analytics, commits, and admin endpoints.</td><td><code>API_BASE_URL</code> in <code>src/lib/api.ts</code></td></tr>
         <tr><td><b>Catalog</b></td><td>The cached active lists of developers, tracked projects, and synced GitLab groups with a 60-second <code>staleTime</code>.</td><td><code>src/hooks/useCatalog.ts</code></td></tr>
         <tr><td><b>Report page</b></td><td>Any authenticated view inside <code>AppShell</code> that reads <code>FilterProvider</code> and displays analytics or commits.</td><td><code>DashboardPage</code>, <code>ProjectsPage</code>, <code>DevelopersPage</code>, <code>CommitsPage</code></td></tr>
-        <tr><td><b>Role guard</b></td><td>The route and sidebar check that hides <b>Integrations</b>, <b>Sync</b>, and <b>Users</b> from <code>viewer</code> users.</td><td><code>AdminRoute</code> in <code>src/App.tsx</code></td></tr>
+        <tr><td><b>Role guard</b></td><td>The route and sidebar check that hides <b>Integrations</b>, <b>Sync</b>, <b>Users</b>, and <b>System logs</b> from <code>viewer</code> users and redirects direct visits to <code>/dashboard</code>.</td><td><code>AdminRoute</code> in <code>src/App.tsx</code>, <code>AppShell</code></td></tr>
+        <tr><td><b>Password policy</b></td><td>The shared 8–16 character rule requiring at least one letter and one number, allowing symbols, and disallowing spaces.</td><td><code>validatePasswordPolicy</code> in <code>src/lib/passwordPolicy.ts</code></td></tr>
+        <tr><td><b>ForcePasswordChangeGate</b></td><td>The blocking prompt that stops dashboard routes and queries when <code>must_change_password</code> is <code>true</code> until the user sets a new password.</td><td><code>ProtectedRoute</code>, <code>ChangePasswordForm</code></td></tr>
+        <tr><td><b>Build version</b></td><td>The <code>&lt;semver&gt;-&lt;short-sha&gt;</code> label shown for the frontend build and the live backend API.</td><td><code>FRONTEND_VERSION</code> in <code>src/lib/version.ts</code>, <code>GET /api/v1/healthz</code></td></tr>
+        <tr><td><b>System logs</b></td><td>The admin-only event view at <code>/logs</code> with search, severity tabs/KPI cards, category, source, date range, pagination, and JSON details.</td><td><code>useSystemLogs</code>, <code>SystemLogsPage</code></td></tr>
         <tr><td><b>Browser</b></td><td>The web browser running the React SPA and storing <code>dad_access_token</code>, <code>dad_theme</code>, and stack keys.</td><td><code>frontend/src/main.tsx</code></td></tr>
       </tbody>
     </table>
@@ -545,6 +556,7 @@ sequenceDiagram
     Note over CTX,QC: storeToken uses localStorage if Remember me is checked, else sessionStorage
     CTX->>QC: queryClient.clear()
     CTX-->>UI: Redirect to /dashboard
+    Note over UI,CTX: If must_change_password is true, ProtectedRoute renders ForcePasswordChangeGate before dashboard queries
     UI->>QC: Mount Report page queries
     QC->>API: GET /analytics/summary with Bearer token
     break Stored token expired or revoked
@@ -647,43 +659,96 @@ sequenceDiagram
     <pre><code>frontend/
   src/
     components/
+      auth/         # ChangePasswordForm (shared by AccountMenu and ForcePasswordChangeGate)
       ui/           # Button, Checkbox, Dialog, Input, Popover, Select, Skeleton
       icons/        # GitLabLogo
       layout/       # AppShell, AccountMenu, NotificationMenu
       filters/      # DateRangePicker, MultiSelectFilter, FilterBar
-      charts/       # StackedCategoryChart, DailyActivityChart, BucketedActivityChart, InteractiveChartLegend, timeBuckets
+      charts/       # ActivityMatrixChart, activityMatrix, StackedCategoryChart, DailyActivityChart,
+                    # BucketedActivityChart, InteractiveChartLegend, timeBuckets
       projects/     # ProjectLifecycleDialogs, ProjectGroupExclusionDialog
       sync/         # FileExclusionRulesCard
-      reports/      # KpiGrid, ContributionList, DeveloperAvatar, DeveloperAvatarStack,
+      reports/      # KpiGrid, TrendDeltaBadge, ContributionList, LanguageBreakdownCard, HotspotsCard,
+                    # CommitInsightsCard, DeveloperAvatar, DeveloperAvatarStack,
                     # DeveloperManagementModals, SortableTableHead, CommitTable,
                     # CommitDetailModal, ExportCsvButton
     context/        # AuthContext.tsx, FilterContext.tsx, ThemeContext.tsx
     hooks/          # useCatalog, useAnalytics, useChartStackBy, useChartSeriesVisibility,
-                    # useCommits, useDevelopersAdmin, useIntegrations (includes sync &amp; exclusions), useUsers
-    lib/            # api.ts, contributors.ts, dates.ts, projectGroups.ts, utils.ts
-    pages/          # LoginPage + 10 authenticated pages
+                    # useCommits, useDevelopersAdmin, useIntegrations (includes sync &amp; exclusions),
+                    # useSystemLogs, useUsers
+    lib/            # api.ts, contributors.ts, dates.ts, gitlabDiscoveryTree.ts,
+                    # passwordPolicy.ts, projectGroups.ts, utils.ts, version.ts
+    pages/          # LoginPage + 11 authenticated pages (includes SystemLogsPage)
+    routes/         # lazyPages.ts (React.lazy route entries &amp; hover/focus preloadRoute())
     types/          # api.ts DTOs matching backend/docs/endpoints.md
-    App.tsx         # QueryClient, ThemeProvider, AuthProvider, FilterProvider, routes
+    App.tsx         # QueryClient, ThemeProvider, AuthProvider, FilterProvider, Suspense routes
     main.tsx        # React DOM mount
-  tests/            # setup.ts + 13 Vitest suites (*.test.ts / *.test.tsx)</code></pre>
+  tests/            # setup.ts + 18 Vitest suites (*.test.ts / *.test.tsx)</code></pre>
   </div>
   <div class="scroll card">
     <table>
       <thead><tr><th>Folder</th><th>Key exports</th><th>Responsibility</th></tr></thead>
       <tbody>
+        <tr><td><code>components/auth/</code></td><td><code>ChangePasswordForm</code></td><td>Render reusable password-change fields with per-field show/hide eye toggles, shared by <code>AccountMenu</code> and <code>ForcePasswordChangeGate</code>.</td></tr>
         <tr><td><code>components/ui/</code></td><td><code>Button</code>, <code>Dialog</code>, <code>Popover</code>, <code>Checkbox</code>, <code>Input</code>, <code>Select</code>, <code>Skeleton</code></td><td>Wrap Radix UI primitives and styled native controls including custom-chevron <code>Select</code>.</td></tr>
         <tr><td><code>components/icons/</code></td><td><code>GitLabLogo</code></td><td>Render the inline brand SVG mark on login and integration views.</td></tr>
-        <tr><td><code>components/layout/</code></td><td><code>AppShell</code>, <code>AccountMenu</code>, <code>NotificationMenu</code></td><td>Render the collapsible sidebar, topbar, role-filtered navigation, and sync activity alerts.</td></tr>
-        <tr><td><code>components/filters/</code></td><td><code>FilterBar</code>, <code>DateRangePicker</code>, <code>MultiSelectFilter</code></td><td>Control Monday-start calendars (11 presets) and developer/project multi-select popovers.</td></tr>
-        <tr><td><code>components/charts/</code></td><td><code>StackedCategoryChart</code>, <code>DailyActivityChart</code>, <code>BucketedActivityChart</code>, <code>InteractiveChartLegend</code>, <code>timeBuckets</code></td><td>Plot entity-stacked bars, zero-height total labels, clickable series-toggle legends (<b>Show all</b>), collapsible legends, and Daily/Monthly rollups.</td></tr>
+        <tr><td><code>components/layout/</code></td><td><code>AppShell</code>, <code>AccountMenu</code>, <code>NotificationMenu</code></td><td>Render the collapsible sidebar, topbar, role-filtered navigation, self-service password modal, About version modal, and sync activity alerts.</td></tr>
+        <tr><td><code>components/filters/</code></td><td><code>FilterBar</code>, <code>DateRangePicker</code>, <code>MultiSelectFilter</code></td><td>Control Monday-start calendars (11 presets), developer/project multi-select popovers, <b>Outlier cap</b> selector, and one-click <b>Share</b> link copy.</td></tr>
+        <tr><td><code>components/charts/</code></td><td><code>ActivityMatrixChart</code>, <code>activityMatrix</code>, <code>StackedCategoryChart</code>, <code>DailyActivityChart</code>, <code>BucketedActivityChart</code>, <code>InteractiveChartLegend</code>, <code>timeBuckets</code></td><td>Plot 12-month heat maps, entity-stacked bars, zero-height total labels, clickable series-toggle legends (<b>Show all</b>), collapsible legends, and Daily/Monthly rollups.</td></tr>
         <tr><td><code>components/projects/</code></td><td><code>ProjectLifecycleDialogs</code>, <code>ProjectGroupExclusionDialog</code></td><td>Edit/pause/delete projects and configure group <b>Inherit</b> / <b>Extend</b> / <b>Override</b> exclusion rules.</td></tr>
         <tr><td><code>components/sync/</code></td><td><code>FileExclusionRulesCard</code></td><td>Edit global glob rules, toggle GitLab <code>generated_file</code> exclusion, and trigger local recalculation.</td></tr>
-        <tr><td><code>components/reports/</code></td><td><code>KpiGrid</code>, <code>ContributionList</code>, <code>DeveloperAvatar</code>, <code>DeveloperAvatarStack</code>, <code>DeveloperManagementModals</code>, <code>SortableTableHead</code>, <code>CommitTable</code>, <code>CommitDetailModal</code>, <code>ExportCsvButton</code></td><td>Display KPI cards, ranked shares, developer CRUD, sortable commit tables, file-level diff stats, inline author mapping, and CSV downloads.</td></tr>
+        <tr><td><code>components/reports/</code></td><td><code>KpiGrid</code>, <code>TrendDeltaBadge</code>, <code>ContributionList</code>, <code>LanguageBreakdownCard</code>, <code>HotspotsCard</code>, <code>CommitInsightsCard</code>, <code>DeveloperAvatar</code>, <code>DeveloperAvatarStack</code>, <code>DeveloperManagementModals</code>, <code>SortableTableHead</code>, <code>CommitTable</code>, <code>CommitDetailModal</code>, <code>ExportCsvButton</code></td><td>Display KPI cards with period deltas, ranked shares, language breakdown, file/folder hotspots, commit size and churn insights, developer CRUD, sortable commit tables, and CSV downloads.</td></tr>
         <tr><td><code>context/</code></td><td><code>AuthProvider</code>, <code>FilterProvider</code>, <code>ThemeProvider</code></td><td>Manage JWT persistence, global report filters with <code>?tz=</code>, and <code>dad_theme</code> dark mode.</td></tr>
-        <tr><td><code>hooks/</code></td><td><code>useCatalog</code>, <code>useAnalytics</code>, <code>useChartStackBy</code>, <code>useChartSeriesVisibility</code>, <code>useCommits</code>, <code>useDevelopersAdmin</code>, <code>useIntegrations</code>, <code>useUsers</code></td><td>Run TanStack Query requests with <code>AbortSignal</code>, persist <b>Stack dimension</b>, manage chart legend toggles, and invalidate caches after mutations.</td></tr>
-        <tr><td><code>lib/</code></td><td><code>api</code>, <code>contributors</code>, <code>dates</code>, <code>projectGroups</code>, <code>utils</code></td><td>Build query strings, group contributors, compute UTC calendar dates, build group trees, and detect Browser timezone.</td></tr>
-        <tr><td><code>pages/</code></td><td><code>LoginPage</code>, <code>DashboardPage</code>, <code>ProjectsPage</code>, <code>ProjectGroupDetailPage</code>, <code>ProjectDetailPage</code>, <code>DevelopersPage</code>, <code>DeveloperDetailPage</code>, <code>CommitsPage</code>, <code>IntegrationsPage</code>, <code>SyncPage</code>, <code>UsersPage</code></td><td>Compose report screens and admin workflows; <code>AdminRoute</code> guards the last three routes.</td></tr>
-        <tr><td><code>tests/</code></td><td><code>setup.ts</code>, <code>chart-labels.test.ts</code>, <code>chart-legend.test.tsx</code>, <code>commits.test.tsx</code>, <code>dashboard.test.tsx</code>, <code>dates.test.ts</code>, <code>developers.test.tsx</code>, <code>filter-params.test.ts</code>, <code>integrations.test.tsx</code>, <code>project-groups.test.ts</code>, <code>projects.test.tsx</code>, <code>sync.test.tsx</code>, <code>theme.test.tsx</code>, <code>users.test.tsx</code></td><td>Verify date math, filter serialization, chart labels, clickable legends, group trees, theming, and page flows under jsdom.</td></tr>
+        <tr><td><code>hooks/</code></td><td><code>useCatalog</code>, <code>useAnalytics</code>, <code>useChartStackBy</code>, <code>useChartSeriesVisibility</code>, <code>useCommits</code>, <code>useDevelopersAdmin</code>, <code>useIntegrations</code>, <code>useSystemLogs</code>, <code>useUsers</code></td><td>Run TanStack Query requests, persist <b>Stack dimension</b>, manage chart legend toggles, query admin system logs, and invalidate caches after mutations.</td></tr>
+        <tr><td><code>lib/</code></td><td><code>api</code>, <code>contributors</code>, <code>dates</code>, <code>gitlabDiscoveryTree</code>, <code>passwordPolicy</code>, <code>projectGroups</code>, <code>utils</code>, <code>version</code></td><td>Build query strings, group contributors, compute UTC calendar dates, build GitLab discovery and group trees, validate 8–16 character passwords, detect Browser timezone, and format <code>FRONTEND_VERSION</code>.</td></tr>
+        <tr><td><code>pages/</code></td><td><code>LoginPage</code>, <code>DashboardPage</code>, <code>ProjectsPage</code>, <code>ProjectGroupDetailPage</code>, <code>ProjectDetailPage</code>, <code>DevelopersPage</code>, <code>DeveloperDetailPage</code>, <code>CommitsPage</code>, <code>IntegrationsPage</code>, <code>SyncPage</code>, <code>SystemLogsPage</code>, <code>UsersPage</code></td><td>Compose report screens and admin workflows; <code>AdminRoute</code> guards the last four routes (<code>/integrations</code>, <code>/sync</code>, <code>/logs</code>, <code>/users</code>).</td></tr>
+        <tr><td><code>routes/</code></td><td><code>lazyPages.ts</code></td><td>Wraps all 12 pages in <code>React.lazy</code> with error-safe cached preloaders and exposes <code>preloadRoute()</code> for sidebar hover/focus prefetching.</td></tr>
+        <tr><td><code>tests/</code></td><td><code>setup.ts</code>, <code>account-password.test.tsx</code>, <code>activity-matrix.test.tsx</code>, <code>chart-labels.test.ts</code>, <code>chart-legend.test.tsx</code>, <code>commits.test.tsx</code>, <code>dashboard.test.tsx</code>, <code>dates.test.ts</code>, <code>developers.test.tsx</code>, <code>filter-params.test.ts</code>, <code>gitlab-discovery-tree.test.ts</code>, <code>insights-and-exports.test.tsx</code>, <code>integrations.test.tsx</code>, <code>project-groups.test.ts</code>, <code>projects.test.tsx</code>, <code>sync.test.tsx</code>, <code>system-logs.test.tsx</code>, <code>theme.test.tsx</code>, <code>users.test.tsx</code></td><td>Verify password changes, heat maps, date math, filter serialization, URL filter hydration, period deltas, language/hotspot/churn insights, CSV exports, discovery trees, chart labels, clickable legends, group trees, system logs, theming, and page flows under jsdom.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Swipe sideways to see all of it.</p>
+</section>
+
+<section id="auth-guards">
+  <h2>7. Authentication, themes, and role guards</h2>
+  <p>The frontend enforces role access, appearance settings, password rules, and version visibility before rendering protected screens.</p>
+  <div class="grid2">
+    <div class="card">
+      <h3>Session &amp; role guards</h3>
+      <ul class="small">
+        <li><code>LoginPage</code> sends <code>{ email, password, remember_me }</code> to <code>POST /api/v1/auth/login</code>; <code>email</code> accepts an email address or a username.</li>
+        <li><code>storeToken</code> saves the JWT bearer token in <code>localStorage</code> (<code>dad_access_token</code>) when <b>Remember me</b> is checked, or <code>sessionStorage</code> when unchecked.</li>
+        <li><code>AuthProvider</code> validates stored tokens via <code>GET /api/v1/me</code> on startup and populates <code>user</code> and <code>isAdmin</code>.</li>
+        <li><code>AdminRoute</code> and <code>AppShell</code> hide the <b>System</b> navigation group (<b>Integrations</b>, <b>Sync</b>, <b>Users</b>, and <b>System logs</b>) for <code>viewer</code> accounts and redirect direct visits to <code>/integrations</code>, <code>/sync</code>, <code>/users</code>, and <code>/logs</code> back to <code>/dashboard</code>.</li>
+        <li><code>ThemeProvider</code> stores <code>light</code>, <code>dark</code>, or <code>system</code> in <code>localStorage</code> (<code>dad_theme</code>), syncs <code>&lt;html class="dark"&gt;</code>, and listens for OS color-scheme changes.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Account menu &amp; password gate</h3>
+      <ul class="small">
+        <li><code>AccountMenu</code> opens a self-service <b>Change password</b> modal inside <b>My account</b> for both <code>admin</code> and <code>viewer</code> accounts.</li>
+        <li><code>ChangePasswordForm</code> provides per-field show/hide eye toggles, enforces the 8–16 character policy from <code>lib/passwordPolicy.ts</code> (at least one letter and one number, symbols allowed, no spaces), and calls <code>POST /api/v1/me/password</code>.</li>
+        <li><code>ForcePasswordChangeGate</code> runs inside <code>ProtectedRoute</code> when <code>must_change_password</code> is <code>true</code>. It blocks dashboard routes and queries until the user sets a new password.</li>
+        <li><b>About Developer Activity</b> in <code>AccountMenu</code> displays the build-time <code>Frontend</code> version (<code>__APP_VERSION__</code> + <code>__APP_GIT_SHA__</code> via <code>FRONTEND_VERSION</code>) and the live <code>Backend</code> version (<code>GET /api/v1/healthz</code>) formatted as <code>&lt;semver&gt;-&lt;short-sha&gt;</code>.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="admin-workflows">
+  <h2>8. Admin management workflows</h2>
+  <p>Administrator routes sit inside the <b>System</b> navigation group and project management views. Every workflow updates backend state and invalidates affected Query cache namespaces.</p>
+  <div class="scroll card">
+    <table>
+      <thead><tr><th>Workflow</th><th>Routes</th><th>Key capabilities</th></tr></thead>
+      <tbody>
+        <tr><td><b>Projects &amp; Groups</b></td><td><code>/projects</code>, <code>/projects/groups/:groupKey</code>, <code>/integrations</code></td><td>Discover and bulk-track GitLab groups, nested subgroups, and repositories in the collapsible <b>Group &amp; repositories tracking</b> tree (<b>Hide tracked</b> filter, archived/deletion exclusion, totals, inline-confirmed <b>Remove</b>), sync moved metadata, edit/pause/delete projects, and view group rollups.</td></tr>
+        <tr><td><b>File Exclusion Rules</b></td><td><code>/sync</code>, <code>/projects/groups/:groupKey</code>, <code>ProjectEditDialog</code></td><td>Configure global glob/folder rules on <b>Sync</b> (presets, <code>.gitattributes</code> <code>generated_file</code> toggle, local recalculation) and set <b>Inherit</b> / <b>Extend</b> / <b>Override</b> cascades on groups or repositories.</td></tr>
+        <tr><td><b>Developers &amp; Identities</b></td><td><code>/developers</code>, <code>/developers/:developerId</code></td><td>Create, edit, deactivate, and delete developers (inline confirmation, <code>409</code> force-delete escalation, redirect from detail page); choose 16 color-blind-friendly chart colors; upload/import avatars (max <code>200 KB</code>); map Git author emails; and triage unmapped authors.</td></tr>
+        <tr><td><b>Sync</b></td><td><code>/sync</code></td><td>Monitor repository sync health (<code>GET /api/v1/sync/status</code>), trigger incremental <code>manual</code> or date-windowed <code>backfill</code> runs (<code>POST /api/v1/sync/runs</code>), and poll live job telemetry while queued or running.</td></tr>
+        <tr><td><b>Users</b></td><td><code>/users</code></td><td>View, filter, and search accounts (with <b>Last login</b> and <b>Reset pending</b> badges); create <code>admin</code> or <code>viewer</code> users; edit profiles or reset passwords using the 8–16 character policy with optional symbols (forcing password change on next login); and delete accounts with self-lockout and last-admin safeguards.</td></tr>
+        <tr><td><b>System logs</b></td><td><code>/logs</code></td><td>Search and filter persisted auth, user administration, sync worker, and server error events via <code>GET /api/v1/system/logs</code> using severity tabs/KPI cards, category, source, date range, pagination, CSV export (<code>/system/logs/export.csv</code>), and a structured JSON detail modal.</td></tr>
       </tbody>
     </table>
   </div>
@@ -691,7 +756,7 @@ sequenceDiagram
 </section>
 
 <section id="rules">
-  <h2>7. Interactive rules: Daily-to-Monthly rollup and Filter contract</h2>
+  <h2>9. Interactive rules: Daily-to-Monthly rollup and Filter contract</h2>
   <p>Two frontend rules prevent silent misinterpretation of charts and empty filter selections.</p>
 
   <div class="callout">
@@ -759,6 +824,7 @@ sequenceDiagram
     </fieldset>
     <div class="controls">
       <label class="check-chip"><input type="checkbox" id="lockDetail"> Lock to <code>dev-1</code> (<code>DeveloperDetailPage</code>)</label>
+      <label class="check-chip"><input type="checkbox" id="capOutliers"> Cap at <code>max_commit_lines=1000</code></label>
       <button type="button" id="selectAllBtn">Select all (<code>null</code>)</button>
       <button type="button" id="clearAllBtn">Uncheck all (<code>[]</code>)</button>
     </div>
@@ -774,7 +840,7 @@ sequenceDiagram
 </section>
 
 <section id="states">
-  <h2>8. UI state previews</h2>
+  <h2>10. UI state previews</h2>
   <p>The cards below mirror real component states and verbatim captions rendered in the Browser.</p>
   <div class="grid2">
     <div class="panel">
@@ -819,11 +885,39 @@ sequenceDiagram
         <div class="cp">Shown in <code>CommitDetailModal</code> when an admin maps an author email or inspects excluded diff files.</div>
       </div>
     </div>
+    <div class="panel warn">
+      <span class="ic">!</span>
+      <div>
+        <div class="hd">Reset pending · Change password required</div>
+        <div class="cp">Shown as a status badge on <code>/users</code> after an admin password reset; <code>ForcePasswordChangeGate</code> blocks dashboard routes until cleared.</div>
+      </div>
+    </div>
+    <div class="panel">
+      <span class="ic">i</span>
+      <div>
+        <div class="hd">About Developer Activity · System logs</div>
+        <div class="cp"><code>AccountMenu</code> shows build-time <code>Frontend</code> and live <code>Backend</code> <code>&lt;semver&gt;-&lt;short-sha&gt;</code> versions; <code>/logs</code> exports CSV and opens structured JSON details.</div>
+      </div>
+    </div>
+    <div class="panel ok">
+      <span class="ic">↗</span>
+      <div>
+        <div class="hd">+50.0% vs prev 7d · Share · Outlier cap</div>
+        <div class="cp"><code>KpiGrid</code> and <code>ContributionList</code> show <b>Period delta</b> badges; <code>FilterBar</code> copies reproducible filter URLs and filters outliers via <code>max_commit_lines</code>.</div>
+      </div>
+    </div>
+    <div class="panel">
+      <span class="ic">{}</span>
+      <div>
+        <div class="hd">Language breakdown · Code hotspots · Commit churn</div>
+        <div class="cp"><code>LanguageBreakdownCard</code>, <code>HotspotsCard</code>, and <code>CommitInsightsCard</code> display file-type shares, top files/folders, XS–XL size spread, and additions-vs-deletions balance.</div>
+      </div>
+    </div>
   </div>
 </section>
 
 <section id="procedures">
-  <h2>9. Procedures</h2>
+  <h2>11. Procedures</h2>
   <div class="callout">
     <span class="label">Before you start</span>
     <ul class="small">
@@ -855,7 +949,7 @@ sequenceDiagram
         <li>Run <code>pnpm --dir frontend build</code>.</li>
         <li>Check that every command exits with status <code>0</code>.</li>
       </ol>
-      <p class="small muted">All 13 Vitest suites run in jsdom using polyfills from <code>frontend/tests/setup.ts</code>.</p>
+      <p class="small muted">All 18 Vitest suites run in jsdom using polyfills from <code>frontend/tests/setup.ts</code>.</p>
     </div>
   </div>
   <div class="callout warn">
@@ -868,20 +962,21 @@ sequenceDiagram
 </section>
 
 <section id="sources">
-  <h2>10. Sources</h2>
+  <h2>12. Sources</h2>
   <p>Every fact on this page comes from the files listed below.</p>
   <div class="scroll card">
     <table>
       <thead><tr><th>Area</th><th>Source files</th></tr></thead>
       <tbody>
-        <tr><td>Primary architecture spec</td><td><code>frontend/docs/how-frontend-works.md</code> (Last Updated: <code>2026-12-12 16:22:00</code>)</td></tr>
+        <tr><td>Primary architecture spec</td><td><code>frontend/docs/how-frontend-works.md</code> (Last Updated: <code>2026-12-30 17:16:00</code>)</td></tr>
         <tr><td>Workspace and scripts</td><td><code>frontend/package.json</code>, <code>frontend/pnpm-workspace.yaml</code>, <code>frontend/vite.config.ts</code></td></tr>
-        <tr><td>Routing and QueryClient</td><td><code>frontend/src/App.tsx</code>, <code>frontend/src/main.tsx</code></td></tr>
+        <tr><td>Routing and QueryClient</td><td><code>frontend/src/App.tsx</code>, <code>frontend/src/routes/lazyPages.ts</code>, <code>frontend/src/main.tsx</code></td></tr>
         <tr><td>Auth, Filter, and Theme contexts</td><td><code>frontend/src/context/AuthContext.tsx</code>, <code>frontend/src/context/FilterContext.tsx</code>, <code>frontend/src/context/ThemeContext.tsx</code></td></tr>
-        <tr><td>HTTP client, dates, and helpers</td><td><code>frontend/src/lib/api.ts</code>, <code>frontend/src/lib/dates.ts</code>, <code>frontend/src/lib/utils.ts</code>, <code>frontend/src/lib/contributors.ts</code>, <code>frontend/src/lib/projectGroups.ts</code></td></tr>
-        <tr><td>TanStack Query hooks</td><td><code>frontend/src/hooks/useCatalog.ts</code>, <code>useAnalytics.ts</code>, <code>useChartStackBy.ts</code>, <code>useChartSeriesVisibility.ts</code>, <code>useCommits.ts</code>, <code>useDevelopersAdmin.ts</code>, <code>useIntegrations.ts</code>, <code>useUsers.ts</code></td></tr>
-        <tr><td>Charts and exclusion components</td><td><code>frontend/src/components/charts/DailyActivityChart.tsx</code>, <code>StackedCategoryChart.tsx</code>, <code>BucketedActivityChart.tsx</code>, <code>InteractiveChartLegend.tsx</code>, <code>timeBuckets.ts</code>, <code>src/components/sync/FileExclusionRulesCard.tsx</code>, <code>src/components/projects/ProjectGroupExclusionDialog.tsx</code></td></tr>
-        <tr><td>Reports, UI, icons, and tests</td><td><code>frontend/src/components/reports/CommitDetailModal.tsx</code>, <code>ContributionList.tsx</code>, <code>src/components/ui/select.tsx</code>, <code>src/components/icons/GitLabLogo.tsx</code>, <code>frontend/tests/*</code></td></tr>
+        <tr><td>Auth and layout components</td><td><code>frontend/src/components/auth/ChangePasswordForm.tsx</code>, <code>frontend/src/components/layout/AccountMenu.tsx</code>, <code>frontend/src/components/layout/AppShell.tsx</code></td></tr>
+        <tr><td>HTTP client, dates, policy, and helpers</td><td><code>frontend/src/lib/api.ts</code>, <code>frontend/src/lib/dates.ts</code>, <code>frontend/src/lib/gitlabDiscoveryTree.ts</code>, <code>frontend/src/lib/passwordPolicy.ts</code>, <code>frontend/src/lib/utils.ts</code>, <code>frontend/src/lib/contributors.ts</code>, <code>frontend/src/lib/projectGroups.ts</code>, <code>frontend/src/lib/version.ts</code></td></tr>
+        <tr><td>TanStack Query hooks</td><td><code>frontend/src/hooks/useCatalog.ts</code>, <code>useAnalytics.ts</code>, <code>useChartStackBy.ts</code>, <code>useChartSeriesVisibility.ts</code>, <code>useCommits.ts</code>, <code>useDevelopersAdmin.ts</code>, <code>useIntegrations.ts</code>, <code>useSystemLogs.ts</code>, <code>useUsers.ts</code></td></tr>
+        <tr><td>Charts and exclusion components</td><td><code>frontend/src/components/charts/ActivityMatrixChart.tsx</code>, <code>DailyActivityChart.tsx</code>, <code>StackedCategoryChart.tsx</code>, <code>BucketedActivityChart.tsx</code>, <code>InteractiveChartLegend.tsx</code>, <code>timeBuckets.ts</code>, <code>src/components/sync/FileExclusionRulesCard.tsx</code>, <code>src/components/projects/ProjectGroupExclusionDialog.tsx</code></td></tr>
+        <tr><td>Pages, reports, UI, icons, and tests</td><td><code>frontend/src/pages/SystemLogsPage.tsx</code>, <code>frontend/src/components/reports/{TrendDeltaBadge,LanguageBreakdownCard,HotspotsCard,CommitInsightsCard,CommitDetailModal,ContributionList,ExportCsvButton}.tsx</code>, <code>src/components/ui/select.tsx</code>, <code>src/components/icons/GitLabLogo.tsx</code>, <code>frontend/tests/*</code> (18 suites + <code>setup.ts</code>)</td></tr>
       </tbody>
     </table>
   </div>
@@ -1353,9 +1448,11 @@ function buildQueryString(params) {
   var ALL_DEVS = ['dev-1', 'dev-2', 'dev-3'];
   var devChecks = Array.prototype.slice.call(document.querySelectorAll('[data-dev]'));
   var lockCheck = document.getElementById('lockDetail');
+  var capCheck = document.getElementById('capOutliers');
 
   function updateFilterDemo() {
     var locked = lockCheck.checked;
+    var capped = capCheck && capCheck.checked;
     devChecks.forEach(function (c) { c.disabled = locked; });
     var selected = devChecks.filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.dev; });
     var devParam;
@@ -1366,7 +1463,13 @@ function buildQueryString(params) {
     } else if (selected.length < ALL_DEVS.length) {
       devParam = selected.join(',');
     }
-    var qs = buildQueryString({ from: '2026-11-26', to: '2026-12-02', developer_ids: devParam, tz: 'Asia/Kuala_Lumpur' });
+    var qs = buildQueryString({
+      from: '2026-11-26',
+      to: '2026-12-02',
+      developer_ids: devParam,
+      tz: 'Asia/Kuala_Lumpur',
+      max_commit_lines: capped ? 1000 : undefined,
+    });
     var fullUrl = '/api/v1/analytics/summary' + qs;
     var cls, icon, head, body;
     if (locked) {
@@ -1390,6 +1493,9 @@ function buildQueryString(params) {
       head = 'Subset selected (' + selected.length + ' of ' + ALL_DEVS.length + ' developers)';
       body = 'FilterProvider sends the selected UUIDs separated by commas.';
     }
+    if (capped) {
+      body += ' Outlier cap max_commit_lines=1000 excludes commits over 1,000 lines.';
+    }
     document.getElementById('demoResult').className = 'result ' + cls;
     document.getElementById('demoIcon').textContent = icon;
     document.getElementById('demoHead').textContent = head;
@@ -1399,8 +1505,10 @@ function buildQueryString(params) {
 
   devChecks.forEach(function (c) { c.addEventListener('change', updateFilterDemo); });
   lockCheck.addEventListener('change', updateFilterDemo);
+  if (capCheck) capCheck.addEventListener('change', updateFilterDemo);
   document.getElementById('selectAllBtn').addEventListener('click', function () {
     lockCheck.checked = false;
+    if (capCheck) capCheck.checked = false;
     devChecks.forEach(function (c) { c.checked = true; });
     updateFilterDemo();
   });

@@ -23,6 +23,9 @@ WORKDIR /app
 
 COPY --from=builder /app /app
 
+ARG APP_GIT_SHA=
+ENV APP_GIT_SHA=${APP_GIT_SHA}
+
 RUN mkdir -p /app/data
 
 EXPOSE 8000

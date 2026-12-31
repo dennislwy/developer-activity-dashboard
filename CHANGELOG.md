@@ -4,6 +4,35 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.9.2] - 2026-12-30
+
+### Added
+
+- **Frontend route & vendor code splitting**: added route-level `React.lazy` with sidebar hover/focus prefetching (`frontend/src/routes/lazyPages.ts`) and Vite `manualChunks` separating `vendor-react`, `vendor-charts`, `vendor-radix`, `vendor-query`, and `vendor-icons` (cutting initial entry bundle size from `1,242.74 kB` to `72.18 kB` and keeping Recharts off non-chart pages).
+- **Language, file-type & hotspot analytics** (`GET /api/v1/analytics/files`): deterministic language/extension classification and directory bucketing over non-excluded indexed `commit_files` rows, rendered via `LanguageBreakdownCard` (Dashboard, Project Group, Project, and Developer views) and `HotspotsCard` (Top files / Top folders tabs, By lines / By commits sorting, inline search, and clickable developer avatar stacks in the **Devs** column on Project and Project Group detail pages).
+- **Period-over-period trend deltas** on `GET /api/v1/analytics/summary` (`?compare=true` by default), surfacing equal-length prior-window comparisons (`TrendDeltaBadge` with `+N%`, `−N%`, `New`, and `vs prev Nd`) across `KpiGrid` and ranked `ContributionList` panels.
+- **Shareable URL filter state & expanded CSV exports**: synchronized `from`, `to`, `developer_ids`, `project_ids`, `max_commit_lines`, and `stack_by` with URL query parameters, added a one-click **Share** link button to `FilterBar`, and added formula-safe CSV exports for per-developer/per-project rollups (`GET /api/v1/analytics/summary/export.csv` on Dashboard, Projects, and Developers) and filtered admin system logs (`GET /api/v1/system/logs/export.csv` on **System logs**).
+- **Commit size & code churn insights + Outlier cap** (`GET /api/v1/analytics/commit-insights` and shared `?max_commit_lines=` reporting filter): XS–XL commit size buckets, avg/median/P90 size stats, net lines, additions-vs-deletions balance (`CommitInsightsCard`), and a `FilterBar` **Outlier cap** selector (`500`–`5,000` lines/commit) reconciled across all analytics, commit tables, and CSV exports.
+- Admin-only **System logs** page (`/logs`) under the **System** navigation section, backed by the `system_logs` table (Alembic migration `0008_system_logs`), `GET /api/v1/system/logs` (search, severity/category/source/date filters, severity summary counts, and pagination), secret-redacted automatic logging for auth, user administration, sync runs, and `5xx`/unhandled errors, and configurable retention pruning (`SYSTEM_LOG_RETENTION_DAYS`, default `90`).
+- Build-time `<semver>-<short-sha>` frontend and backend version reporting in `GET /api/v1/healthz` and the **About Developer Activity** dialog (`APP_GIT_SHA` / `VITE_GIT_SHA` build args with local git SHA fallback).
+- Self-service password change (`POST /api/v1/me/password`) accessible from **My account -> Change password** for all signed-in users (`admin` and `viewer`), including per-field show/hide password toggles (`Eye` / `EyeOff`) in `ChangePasswordForm`.
+- Forced password change on next login (`users.must_change_password`, Alembic migration `0007_user_must_change_password`) whenever an administrator or CLI resets another user's password, enforced by HTTP `403` (`password_change_required`) on non-auth API routes, a non-dismissible **Password change required** screen in the frontend, and a **Reset pending** status badge on the **Users** page.
+- Reusable database schema documentation template (`backend/docs/templates/database.template.md`) and structured **Automatic documentation update** rules in `backend/AGENTS.md` and `frontend/AGENTS.md`.
+
+### Changed
+
+- Reduced GitLab API rate-limit bursts (`HTTP 429`) in `GitLabClient` and `SyncService`: pruned stale non-default branches older than `since - 24h` during `all_refs` sync, recorded walked branch memberships directly instead of calling `/commits/{sha}/refs` per commit when `GITLAB_SYNC_ALL_REFS=true`, added proactive `RateLimit-Remaining` / `RateLimit-Reset` throttling plus `GITLAB_MIN_REQUEST_INTERVAL_SECONDS` (`0.05s`) host pacing, and raised the `Retry-After` cap to `60s`.
+- Prioritized `manual` sync runs (**Sync now**) ahead of queued `backfill` and `scheduled` runs in `SyncRepository.list_queued_run_ids`, and updated `SyncService.process_queued_runs` to re-query the queue between jobs so manual requests run immediately after the active repository finishes.
+- Enforced an **8–16 character** password policy (at least one letter and one number, symbols allowed, no spaces) on user creation, password resets, and self-service password changes while still allowing legacy passwords on sign-in and as `current_password`.
+- Tuned file-backed SQLite pragmas (`busy_timeout=30000`, `connect_args timeout=30`, `synchronous=NORMAL` alongside WAL) and switched sync worker ingestion to fetch-then-write 20-commit batches.
+
+### Fixed
+
+- Fixed `sqlite3.OperationalError: database is locked` when tracking groups or writing via the API while the sync worker runs on shared SQLite volumes by completing all GitLab HTTP requests before opening database write transactions in `SyncService.execute_run` and `IntegrationService.sync_connection_metadata`.
+- Fixed `handle_validation_error` (`backend/app/core/exceptions.py`) to serialize Pydantic `ValueError` validation context with `jsonable_encoder` so HTTP `422` responses never fail with a JSON serialization `TypeError`.
+
 ## [0.9.1] - 2026-12-16
 
 ### Added

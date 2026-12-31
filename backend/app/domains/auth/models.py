@@ -21,4 +21,7 @@ class User(TimestampMixin, Base):
     role: Mapped[str] = mapped_column(Text(), nullable=False, default="viewer")
     password_hash: Mapped[str] = mapped_column(Text(), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean(), nullable=False, default=True)
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean(), nullable=False, default=False, server_default="0"
+    )
     last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)

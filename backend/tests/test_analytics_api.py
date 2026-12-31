@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.security import CredentialCipher
-from app.domains.commits.models import Commit
+from app.domains.commits.models import Commit, CommitFile
 from app.domains.developers.models import Developer
 from app.domains.integrations.models import IntegrationConnection
 from app.domains.projects.models import Project
@@ -403,3 +403,225 @@ async def test_dynamic_timezone_override_across_analytics_and_exports(
     )
     assert bad_tz_resp.status_code == 422
     assert bad_tz_resp.json()["error"]["code"] == "invalid_timezone"
+
+
+async def test_period_comparison_deltas_and_summary_csv_exports(
+    api_client: httpx.AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    seeded_users: dict[str, dict[str, str]],
+) -> None:
+    """Verify period-over-period deltas on /analytics/summary and summary CSV exports."""
+    async with session_factory() as session:
+        ids = await _seed_analytics_fixture(session, test_settings)
+
+    headers = seeded_users["viewer"]
+    # Current: 2026-11-26..2026-11-28 (3 days) -> 1500 lines, 2 commits (dev1: 900, dev2: 600).
+    # Previous: 2026-11-23..2026-11-25 (3 days) -> commit 'c' on 2026-11-25 (dev1: 1000, 1 commit).
+    params = {"from": "2026-11-26", "to": "2026-11-28"}
+
+    summary_resp = await api_client.get("/api/v1/analytics/summary", headers=headers, params=params)
+    assert summary_resp.status_code == 200
+    summary = summary_resp.json()
+    comp = summary["comparison"]
+    assert comp is not None
+    assert comp["previous_from"] == "2026-11-23"
+    assert comp["previous_to"] == "2026-11-25"
+    assert comp["period_days"] == 3
+    assert comp["previous_totals"]["total_lines"] == 1000
+    assert comp["previous_totals"]["commits"] == 1
+    assert comp["deltas"]["total_lines"]["diff"] == 500
+    assert comp["deltas"]["total_lines"]["percent"] == 50.0
+    assert comp["deltas"]["commits"]["percent"] == 100.0
+
+    dev_deltas = {item["id"]: item for item in comp["developers"]}
+    # dev1 went from 1000 -> 900 (-10.0%); dev2 went from 0 -> 600 (percent None = "New").
+    assert dev_deltas[ids["dev1"]]["total_lines_delta_percent"] == -10.0
+    assert dev_deltas[ids["dev2"]]["previous_total_lines"] == 0
+    assert dev_deltas[ids["dev2"]]["total_lines_delta_percent"] is None
+
+    # compare=false omits comparison payload.
+    no_comp_resp = await api_client.get(
+        "/api/v1/analytics/summary",
+        headers=headers,
+        params={**params, "compare": "false"},
+    )
+    assert no_comp_resp.status_code == 200
+    assert no_comp_resp.json()["comparison"] is None
+
+    # Developer summary CSV export.
+    dev_csv_resp = await api_client.get(
+        "/api/v1/analytics/summary/export.csv",
+        headers=headers,
+        params={**params, "group_by": "developer"},
+    )
+    assert dev_csv_resp.status_code == 200
+    assert "text/csv" in dev_csv_resp.headers["content-type"]
+    assert "Developer,Role,Commits,Lines added,Lines removed,Total lines" in dev_csv_resp.text
+    expected_dev_row = "Dennis,Software Developer,1,600,300,900,300,900.0,66.7%,60.0%,1,1000,-10.0%"
+    assert expected_dev_row in dev_csv_resp.text
+
+    # Project summary CSV export.
+    proj_csv_resp = await api_client.get(
+        "/api/v1/analytics/summary/export.csv",
+        headers=headers,
+        params={**params, "group_by": "project"},
+    )
+    assert proj_csv_resp.status_code == 200
+    assert "Project,Repository,Commits,Lines added,Lines removed,Total lines" in proj_csv_resp.text
+    assert "Face Recognition,acme/fr-processing-worker,1,600,300,900" in proj_csv_resp.text
+
+
+async def test_commit_insights_and_outlier_cap_filtering(
+    api_client: httpx.AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    seeded_users: dict[str, dict[str, str]],
+) -> None:
+    """Verify commit size buckets, churn stats, and max_commit_lines outlier cap."""
+    async with session_factory() as session:
+        await _seed_analytics_fixture(session, test_settings)
+
+    headers = seeded_users["viewer"]
+    params = {"from": "2026-11-26", "to": "2026-11-28"}
+
+    # Without cap: 2 commits (900 lines and 600 lines -> both in xl bucket).
+    resp = await api_client.get("/api/v1/analytics/commit-insights", headers=headers, params=params)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["max_commit_lines"] is None
+    assert body["summary"]["total_commits"] == 2
+    assert body["summary"]["added"] == 1000
+    assert body["summary"]["removed"] == 500
+    assert body["summary"]["net_lines"] == 500
+    assert body["summary"]["addition_ratio_percent"] == 66.7
+    assert body["summary"]["deletion_ratio_percent"] == 33.3
+    assert body["summary"]["avg_lines_per_commit"] == 750.0
+    assert body["summary"]["median_lines_per_commit"] == 750.0
+    assert body["summary"]["max_commit_lines_observed"] == 900
+    assert body["summary"]["outlier_commits_excluded"] == 0
+    buckets = {item["key"]: item for item in body["size_buckets"]}
+    assert buckets["xl"]["commits"] == 2
+    assert buckets["xl"]["percent_commits"] == 100.0
+
+    # With max_commit_lines=700: excludes the 900-line commit across summary and commit-insights.
+    capped_params = {**params, "max_commit_lines": 700}
+    capped_summary = (
+        await api_client.get("/api/v1/analytics/summary", headers=headers, params=capped_params)
+    ).json()
+    assert capped_summary["totals"]["commits"] == 1
+    assert capped_summary["totals"]["total_lines"] == 600
+
+    capped_insights = (
+        await api_client.get(
+            "/api/v1/analytics/commit-insights", headers=headers, params=capped_params
+        )
+    ).json()
+    assert capped_insights["max_commit_lines"] == 700
+    assert capped_insights["summary"]["total_commits"] == 1
+    assert capped_insights["summary"]["outlier_commits_excluded"] == 1
+    assert capped_insights["summary"]["max_commit_lines_observed"] == 600
+
+
+async def test_file_language_and_hotspot_analytics(
+    api_client: httpx.AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    seeded_users: dict[str, dict[str, str]],
+) -> None:
+    """Verify language breakdown, file hotspots, directory hotspots, and excluded file filtering."""
+    async with session_factory() as session:
+        ids = await _seed_analytics_fixture(session, test_settings)
+        # Mark commits a and b as files_indexed and attach counted + excluded CommitFile rows.
+        from sqlalchemy import select
+
+        commits = (
+            (await session.execute(select(Commit).where(Commit.sha.in_(["a" * 40, "b" * 40]))))
+            .scalars()
+            .all()
+        )
+        by_sha = {c.sha: c for c in commits}
+        by_sha["a" * 40].files_indexed = True
+        by_sha["b" * 40].files_indexed = True
+        session.add_all(
+            [
+                CommitFile(
+                    commit_id=by_sha["a" * 40].id,
+                    file_path="backend/app/service.py",
+                    additions=400,
+                    deletions=100,
+                    is_generated=False,
+                    is_excluded=False,
+                ),
+                CommitFile(
+                    commit_id=by_sha["a" * 40].id,
+                    file_path="frontend/src/App.tsx",
+                    additions=200,
+                    deletions=200,
+                    is_generated=False,
+                    is_excluded=False,
+                ),
+                # Excluded lockfile must not appear in languages or hotspots.
+                CommitFile(
+                    commit_id=by_sha["a" * 40].id,
+                    file_path="pnpm-lock.yaml",
+                    additions=5000,
+                    deletions=1000,
+                    is_generated=True,
+                    is_excluded=True,
+                ),
+                CommitFile(
+                    commit_id=by_sha["b" * 40].id,
+                    file_path="backend/app/service.py",
+                    additions=300,
+                    deletions=100,
+                    is_generated=False,
+                    is_excluded=False,
+                ),
+                CommitFile(
+                    commit_id=by_sha["b" * 40].id,
+                    file_path="Dockerfile",
+                    additions=100,
+                    deletions=100,
+                    is_generated=False,
+                    is_excluded=False,
+                ),
+            ]
+        )
+        await session.commit()
+
+    headers = seeded_users["viewer"]
+    resp = await api_client.get(
+        "/api/v1/analytics/files",
+        headers=headers,
+        params={"from": "2026-11-26", "to": "2026-11-28"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["indexed_commits"] == 2
+    assert body["total_commits"] == 2
+    assert body["total_file_lines"] == 1500
+
+    langs = {item["language"]: item for item in body["languages"]}
+    assert "YAML" not in langs
+    assert langs["Python"]["total_lines"] == 900
+    assert langs["Python"]["commits"] == 2
+    assert langs["Python"]["share_percent"] == 60.0
+    assert langs["TypeScript"]["total_lines"] == 400
+    assert langs["Docker"]["total_lines"] == 200
+
+    assert len(body["hotspots"]) == 4
+    assert body["hotspots"][0]["file_path"] == "backend/app/service.py"
+    assert body["hotspots"][0]["project_id"] == ids["proj1"]
+    assert body["hotspots"][0]["total_lines"] == 500
+    assert body["hotspots"][0]["contributors"] == [
+        {"developer_id": ids["dev1"], "total_lines": 500, "commits": 1}
+    ]
+
+    dirs = {(d["project_id"], d["directory"]): d for d in body["directories"]}
+    assert dirs[(ids["proj1"], "backend/app")]["total_lines"] == 500
+    assert dirs[(ids["proj1"], "backend/app")]["active_developers"] == 1
+    assert dirs[(ids["proj1"], "backend/app")]["contributors"] == [
+        {"developer_id": ids["dev1"], "total_lines": 500, "commits": 1}
+    ]
+    assert dirs[(ids["proj2"], "/")]["total_lines"] == 200

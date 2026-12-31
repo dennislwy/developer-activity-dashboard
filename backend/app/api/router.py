@@ -9,6 +9,7 @@ from app.api.v1 import (
     developers,
     health,
     integrations,
+    logs,
     projects,
     settings,
     sync,
@@ -26,3 +27,4 @@ api_v1_router.include_router(analytics.router)
 api_v1_router.include_router(commits.router)
 api_v1_router.include_router(sync.router)
 api_v1_router.include_router(settings.router)
+api_v1_router.include_router(logs.router)

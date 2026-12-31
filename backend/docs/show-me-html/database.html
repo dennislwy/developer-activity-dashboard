@@ -361,13 +361,13 @@ svg text { font-family: var(--font); fill: var(--text); }
 <header>
   <span class="pill">Backend · Database</span>
   <h1>Backend Database Schema</h1>
-  <p class="lead">This handbook documents all twelve relational tables shared by SQLite (<code>aiosqlite</code>) and PostgreSQL (<code>asyncpg</code>). It explains entity relationships, portability rules, foreign key delete actions, and the exclusion cascade.</p>
+  <p class="lead">This handbook documents all thirteen relational tables shared by SQLite (<code>aiosqlite</code>) and PostgreSQL (<code>asyncpg</code>). It explains entity relationships, portability rules, foreign key delete actions, and the exclusion cascade.</p>
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li>Schema reference <code>backend/docs/database.md</code> (Last Updated: <code>2026-12-12 16:07:00</code>), central model registry <code>backend/app/db/models.py</code>, and Alembic migrations <code>0001_initial_schema.py</code> through <code>0006_group_file_exclusions.py</code>.</li>
+      <li>Schema reference <code>backend/docs/database.md</code> (Last Updated: <code>2026-12-28 23:28:00</code>, commit <code>0a0cbb5</code>), central model registry <code>backend/app/db/models.py</code>, and Alembic migrations <code>0001_initial_schema.py</code> through <code>0008_system_logs.py</code>.</li>
       <li>This page does not cover HTTP request payloads (<code>backend/docs/endpoints.md</code>) or sync worker polling loops (<code>backend/docs/how-sync-worker-works.md</code>).</li>
-      <li>Facts were checked directly against <code>backend/app/db/base.py</code>, <code>backend/app/db/session.py</code>, <code>backend/app/domains/*/models.py</code>, <code>backend/app/domains/commits/file_exclusions.py</code>, <code>backend/app/domains/commits/exclusion_service.py</code>, and <code>backend/app/domains/sync/repository.py</code> without running live database commands.</li>
+      <li>Facts were checked directly against <code>backend/app/db/base.py</code>, <code>backend/app/db/session.py</code>, <code>backend/app/db/models.py</code>, <code>backend/app/domains/*/models.py</code>, <code>backend/alembic/versions/0007_user_must_change_password.py</code>, <code>backend/alembic/versions/0008_system_logs.py</code>, <code>backend/app/domains/commits/file_exclusions.py</code>, <code>backend/app/domains/commits/exclusion_service.py</code>, and <code>backend/app/domains/sync/repository.py</code> without running live database commands.</li>
     </ul>
   </div>
 </header>
@@ -375,8 +375,8 @@ svg text { font-family: var(--font); fill: var(--text); }
 <section id="key-points">
   <h2>1. Key points</h2>
   <ul>
-    <li>One SQLAlchemy 2.0 schema and six Alembic migrations (<code>0001</code>–<code>0006</code>) serve both SQLite (<code>aiosqlite</code>) and PostgreSQL (<code>asyncpg</code>).</li>
-    <li>Twelve tables store users, integrations and projects, developers and identities, commits and exclusion rules, and sync state and queue runs.</li>
+    <li>One SQLAlchemy 2.0 schema and eight Alembic migrations (<code>0001</code>–<code>0008</code>) serve both SQLite (<code>aiosqlite</code>) and PostgreSQL (<code>asyncpg</code>).</li>
+    <li>Thirteen tables store users, integrations and projects, developers and identities, commits and exclusion rules, sync state and queue runs, and system logs.</li>
     <li>Explicit naming rules in <code>app/db/base.py</code> enable portable batch table alterations on SQLite.</li>
     <li>The <code>commits</code> table keeps raw line counts alongside effective stats, while <code>commit_files</code> supports instant local recalculation.</li>
     <li>The exclusion cascade resolves Global, Group, Subgroup, and Project rules top-down via <code>resolve_effective_matcher_chain</code>.</li>
@@ -390,7 +390,7 @@ svg text { font-family: var(--font); fill: var(--text); }
     <table>
       <thead><tr><th>Term</th><th>Meaning</th><th>In the code</th></tr></thead>
       <tbody>
-        <tr><td><b>Migration</b></td><td>A versioned Alembic script that creates or alters database tables across SQLite and PostgreSQL.</td><td><code>backend/alembic/versions/0001..0006</code></td></tr>
+        <tr><td><b>Migration</b></td><td>A versioned Alembic script that creates or alters database tables across SQLite and PostgreSQL.</td><td><code>backend/alembic/versions/0001..0008</code></td></tr>
         <tr><td><b>UTCDateTime</b></td><td>The SQLAlchemy column type that normalizes naive SQLite timestamps to timezone-aware UTC on read and write.</td><td><code>app/db/base.py</code></td></tr>
         <tr><td><b>Upsert</b></td><td>An idempotent insert statement that updates the existing row on unique key conflict.</td><td><code>dialect_upsert</code></td></tr>
         <tr><td><b>Watermark</b></td><td>The monotonic high-water mark timestamp stored per project for incremental sync windows.</td><td><code>project_sync_state.watermark_at</code></td></tr>
@@ -405,11 +405,11 @@ svg text { font-family: var(--font); fill: var(--text); }
 
 <section id="relationships">
   <h2>3. Entity-relationship overview</h2>
-  <p>The backend groups all twelve tables into five domains and links them with explicit foreign key actions.</p>
+  <p>The backend groups all thirteen tables into six domains and links them with explicit foreign key actions.</p>
   <div class="card">
     <div class="scroll">
       <svg class="dg" id="erSvg" viewBox="0 0 960 645" width="100%" style="min-width:46rem" role="img"
-        aria-label="Entity-relationship diagram of all twelve tables grouped into Users, Integrations and Projects/Groups, Developers and Identities, Commits and Files and Exclusions, and Sync State and Queue."></svg>
+        aria-label="Entity-relationship diagram of all thirteen tables grouped into Users, Integrations and Projects/Groups, Developers and Identities, Commits and Files and Exclusions, Sync State and Queue, and System Logs."></svg>
     </div>
     <p class="scroll-hint">Swipe sideways to see all of it.</p>
     <div class="controls small">
@@ -643,7 +643,7 @@ svg text { font-family: var(--font); fill: var(--text); }
   <p class="scroll-hint">Swipe sideways to see all of it.</p>
 
   <div class="scroll card">
-    <h3>Alembic migration chain (<code>0001</code>–<code>0006</code>)</h3>
+    <h3>Alembic migration chain (<code>0001</code>–<code>0008</code>)</h3>
     <table>
       <thead><tr><th>Revision</th><th>Create Date</th><th>Schema changes</th></tr></thead>
       <tbody>
@@ -653,6 +653,8 @@ svg text { font-family: var(--font); fill: var(--text); }
         <tr><td><code>0004_user_last_login_at</code></td><td class="tabular">2026-12-09</td><td>Adds nullable <code>last_login_at</code> to <code>users</code>.</td></tr>
         <tr><td><code>0005_commit_files_and_ignore_rules</code></td><td class="tabular">2026-12-10</td><td>Creates <code>commit_files</code> and <code>file_exclusion_config</code>; adds raw counts, <code>files_indexed</code>, and project exclusion columns.</td></tr>
         <tr><td><code>0006_group_file_exclusions</code></td><td class="tabular">2026-12-12</td><td>Adds <code>file_exclusion_mode</code>, <code>file_exclusion_patterns_json</code>, and <code>exclude_gitlab_generated_override</code> to <code>gitlab_groups</code>.</td></tr>
+        <tr><td><code>0007_user_must_change_password</code></td><td class="tabular">2026-12-16</td><td>Adds non-null <code>must_change_password</code> (default <code>false</code>) to <code>users</code>.</td></tr>
+        <tr><td><code>0008_system_logs</code></td><td class="tabular">2026-12-28</td><td>Creates <code>system_logs</code> with four query indexes (<code>created_at</code>, <code>level</code>, <code>category</code>, <code>source</code>).</td></tr>
       </tbody>
     </table>
   </div>
@@ -666,6 +668,7 @@ svg text { font-family: var(--font); fill: var(--text); }
     <table>
       <thead><tr><th>Parent table</th><th>Child table</th><th><code>ON DELETE</code> rule</th><th>Effect</th></tr></thead>
       <tbody>
+        <tr><td><code>users</code></td><td><code>system_logs</code></td><td><span class="pill warn">SET NULL</span></td><td>Deleting a user preserves historical log entries and sets <code>actor_user_id = NULL</code>.</td></tr>
         <tr><td><code>integration_connections</code></td><td><code>projects</code></td><td><span class="pill err">RESTRICT</span></td><td>Prevents deleting a connection while tracked projects reference it (<code>409 connection_in_use</code>).</td></tr>
         <tr><td><code>integration_connections</code></td><td><code>gitlab_groups</code></td><td><span class="pill">CASCADE</span></td><td>Deleting a connection removes all cached GitLab groups under that connection.</td></tr>
         <tr><td><code>projects</code></td><td><code>commits</code></td><td><span class="pill">CASCADE</span></td><td>Deleting a project removes all of its ingested commits.</td></tr>
@@ -683,19 +686,20 @@ svg text { font-family: var(--font); fill: var(--text); }
 
 <section id="tables">
   <h2>8. Table and column reference</h2>
-  <p>Filter by domain group or search by table name, column name, or constraint across all twelve tables.</p>
+  <p>Filter by domain group or search by table name, column name, or constraint across all thirteen tables.</p>
   <div class="card no-print" style="gap:0.75rem">
     <fieldset class="ctrl-group">
       <legend>Filter tables by domain group</legend>
-      <button type="button" data-group-filter="all" aria-pressed="true">All (12)</button>
+      <button type="button" data-group-filter="all" aria-pressed="true">All (13)</button>
       <button type="button" data-group-filter="users" aria-pressed="false">Users (1)</button>
       <button type="button" data-group-filter="integrations" aria-pressed="false">Integrations &amp; Projects/Groups (3)</button>
       <button type="button" data-group-filter="developers" aria-pressed="false">Developers (2)</button>
       <button type="button" data-group-filter="commits" aria-pressed="false">Commits &amp; Exclusions (4)</button>
       <button type="button" data-group-filter="sync" aria-pressed="false">Sync (2)</button>
+      <button type="button" data-group-filter="logs" aria-pressed="false">System Logs (1)</button>
       <input type="search" id="tableSearch" class="search-input" placeholder="Search tables, columns, indexes…" aria-label="Search tables, columns, and constraints">
     </fieldset>
-    <p class="small muted tabular" id="tableCount" aria-live="polite">Showing 12 of 12 tables.</p>
+    <p class="small muted tabular" id="tableCount" aria-live="polite">Showing 13 of 13 tables.</p>
   </div>
 
   <!-- Group 1: Users -->
@@ -718,6 +722,7 @@ svg text { font-family: var(--font); fill: var(--text); }
             <tr><td><code>role</code></td><td><code>TEXT</code></td><td>No</td><td><code>"viewer"</code></td><td>Access role (<code>"admin"</code> or <code>"viewer"</code>).</td></tr>
             <tr><td><code>password_hash</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Argon2 password hash (<code>pwdlib</code>).</td></tr>
             <tr><td><code>is_active</code></td><td><code>BOOLEAN</code></td><td>No</td><td><code>true</code></td><td>Disabled accounts cannot authenticate.</td></tr>
+            <tr><td><code>must_change_password</code></td><td><code>BOOLEAN</code></td><td>No</td><td><code>false</code></td><td>Forces the user to change their password on next login (set <code>true</code> after admin/CLI password resets).</td></tr>
             <tr><td><code>last_login_at</code></td><td><code>UTCDateTime</code></td><td>Yes</td><td><code>NULL</code></td><td>Most recent successful sign-in timestamp (UTC).</td></tr>
             <tr><td><code>created_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code></td><td>Account creation timestamp (UTC).</td></tr>
             <tr><td><code>updated_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code> (on update)</td><td>Last modification timestamp (UTC).</td></tr>
@@ -1039,6 +1044,41 @@ svg text { font-family: var(--font); fill: var(--text); }
       <p class="scroll-hint">Swipe sideways to see all of it.</p>
     </div>
   </div>
+
+  <!-- Group 6: System Logs -->
+  <div class="table-group" data-group="logs">
+    <h3>System Logs</h3>
+
+    <div class="table-card" data-table="system_logs">
+      <div class="table-head">
+        <strong><code>system_logs</code></strong>
+        <span class="pill neutral">app/domains/logs/models.py</span>
+      </div>
+      <p class="small muted">Persisted audit, authentication, user-administration, sync worker, and server error events visible to administrators on System -&gt; System logs (<code>GET /api/v1/system/logs</code>). Indexes: <code>ix_system_logs_created_at</code>, <code>ix_system_logs_level_created_at</code>, <code>ix_system_logs_category_created_at</code>, <code>ix_system_logs_source_created_at</code>.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Column</th><th>Type</th><th>Nullable</th><th>Default / Constraint</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td><code>UUID</code></td><td>No</td><td>PK (<code>pk_system_logs</code>), UUIDv4</td><td>Unique log event identifier.</td></tr>
+            <tr><td><code>created_at</code></td><td><code>UTCDateTime</code></td><td>No</td><td><code>utc_now</code></td><td>Event timestamp (UTC).</td></tr>
+            <tr><td><code>level</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Severity level (<code>"INFO"</code>, <code>"WARNING"</code>, <code>"ERROR"</code>).</td></tr>
+            <tr><td><code>category</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Functional category (<code>"auth"</code>, <code>"users"</code>, <code>"sync"</code>, <code>"integrations"</code>, <code>"system"</code>).</td></tr>
+            <tr><td><code>event</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Machine-readable event key (e.g. <code>"auth.login.succeeded"</code>, <code>"sync.run.failed"</code>).</td></tr>
+            <tr><td><code>message</code></td><td><code>TEXT</code></td><td>No</td><td>—</td><td>Human-readable redacted event summary.</td></tr>
+            <tr><td><code>actor_user_id</code></td><td><code>UUID</code></td><td>Yes</td><td>FK -&gt; <code>users.id</code> (<code>ON DELETE SET NULL</code>)</td><td>Optional acting user UUID.</td></tr>
+            <tr><td><code>actor_label</code></td><td><code>TEXT</code></td><td>Yes</td><td><code>NULL</code></td><td>Display actor string (e.g. <code>"admin (admin@acme.com)"</code> or <code>"worker"</code>).</td></tr>
+            <tr><td><code>source</code></td><td><code>TEXT</code></td><td>No</td><td><code>"api"</code></td><td>Process origin (<code>"api"</code> or <code>"worker"</code>).</td></tr>
+            <tr><td><code>request_method</code></td><td><code>TEXT</code></td><td>Yes</td><td><code>NULL</code></td><td>Optional HTTP method (<code>POST</code>, <code>PATCH</code>, <code>DELETE</code>, <code>GET</code>).</td></tr>
+            <tr><td><code>request_path</code></td><td><code>TEXT</code></td><td>Yes</td><td><code>NULL</code></td><td>Optional HTTP request path.</td></tr>
+            <tr><td><code>status_code</code></td><td><code>INTEGER</code></td><td>Yes</td><td><code>NULL</code></td><td>Optional HTTP status code.</td></tr>
+            <tr><td><code>ip_address</code></td><td><code>TEXT</code></td><td>Yes</td><td><code>NULL</code></td><td>Optional client IP address.</td></tr>
+            <tr><td><code>details_json</code></td><td><code>TEXT</code></td><td>Yes</td><td><code>NULL</code></td><td>Optional redacted JSON object with event metadata.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="scroll-hint">Swipe sideways to see all of it.</p>
+    </div>
+  </div>
 </section>
 
 <section id="sources">
@@ -1047,15 +1087,15 @@ svg text { font-family: var(--font); fill: var(--text); }
     <table>
       <thead><tr><th>Content</th><th>Source</th></tr></thead>
       <tbody>
-        <tr><td>Schema reference and column descriptions (Last Updated: <code>2026-12-12 16:07:00</code>)</td><td><code>backend/docs/database.md</code></td></tr>
+        <tr><td>Schema reference and column descriptions (Last Updated: <code>2026-12-28 23:28:00</code>)</td><td><code>backend/docs/database.md</code></td></tr>
         <tr><td>Central ORM metadata registry</td><td><code>backend/app/db/models.py</code></td></tr>
         <tr><td>Constraint naming, <code>UTCDateTime</code>, and <code>dialect_upsert</code></td><td><code>backend/app/db/base.py</code></td></tr>
         <tr><td>SQLite pragmas and PostgreSQL pool settings</td><td><code>backend/app/db/session.py</code></td></tr>
-        <tr><td>Domain ORM table definitions</td><td><code>backend/app/domains/auth/models.py</code>, <code>integrations/models.py</code>, <code>projects/models.py</code>, <code>developers/models.py</code>, <code>commits/models.py</code>, <code>sync/models.py</code></td></tr>
+        <tr><td>Domain ORM table definitions</td><td><code>backend/app/domains/auth/models.py</code>, <code>integrations/models.py</code>, <code>projects/models.py</code>, <code>developers/models.py</code>, <code>commits/models.py</code>, <code>sync/models.py</code>, <code>logs/models.py</code></td></tr>
         <tr><td>Glob compilation and <code>resolve_effective_matcher_chain</code></td><td><code>backend/app/domains/commits/file_exclusions.py</code></td></tr>
         <tr><td>Local commit recalculation and cascade resolution</td><td><code>backend/app/domains/commits/exclusion_service.py</code></td></tr>
         <tr><td>Portable atomic run claim and commit/file upserts</td><td><code>backend/app/domains/sync/repository.py</code></td></tr>
-        <tr><td>Alembic migration revisions <code>0001</code>–<code>0006</code></td><td><code>backend/alembic/versions/0001_initial_schema.py</code> through <code>0006_group_file_exclusions.py</code></td></tr>
+        <tr><td>Alembic migration revisions <code>0001</code>–<code>0008</code></td><td><code>backend/alembic/versions/0001_initial_schema.py</code> through <code>0008_system_logs.py</code></td></tr>
       </tbody>
     </table>
   </div>
@@ -1246,7 +1286,7 @@ function computeEffectiveCommitStats(files, rawAdd, rawDel, matcher) {
 </script>
 
 <script>
-// ---------- ER Diagram (Section 3: all 12 tables in 5 domain groups) ----------
+// ---------- ER Diagram (Section 3: all 13 tables in 6 domain groups) ----------
 (function () {
   var svg = document.getElementById('erSvg');
   if (!svg) return;
@@ -1267,9 +1307,10 @@ function computeEffectiveCommitStats(files, rawAdd, rawDel, matcher) {
   });
 
   var groups = [
-    { x: 16, y: 16, w: 204, h: 124, title: '1. Users' },
+    { x: 16, y: 16, w: 204, h: 128, title: '1. Users' },
     { x: 244, y: 16, w: 700, h: 198, title: '2. Integrations & Projects/Groups' },
-    { x: 16, y: 166, w: 204, h: 228, title: '3. Developers & Identities' },
+    { x: 16, y: 168, w: 204, h: 160, title: '6. System Logs' },
+    { x: 16, y: 356, w: 204, h: 242, title: '3. Developers & Identities' },
     { x: 244, y: 244, w: 462, h: 386, title: '4. Commits, Files & Exclusions' },
     { x: 730, y: 244, w: 214, h: 386, title: '5. Sync State & Queue' },
   ];
@@ -1279,12 +1320,13 @@ function computeEffectiveCommitStats(files, rawAdd, rawDel, matcher) {
   });
 
   var tables = [
-    { x: 30, y: 46, w: 176, h: 78, name: 'users', lines: ['PK id · UK email, username', 'role, is_active, last_login_at'] },
+    { x: 30, y: 44, w: 176, h: 88, name: 'users', lines: ['PK id · UK email, username', 'role, is_active, last_login_at', 'must_change_password'] },
     { x: 260, y: 56, w: 196, h: 80, name: 'integration_connections', lines: ['PK id · UK (provider, base_url)', 'encrypted_credential, status'] },
     { x: 498, y: 46, w: 198, h: 92, name: 'gitlab_groups', lines: ['PK id · FK connection_id', 'parent_gitlab_group_id', 'file_exclusion_mode'] },
     { x: 738, y: 46, w: 192, h: 152, name: 'projects', lines: ['PK id · FK connection_id', 'gitlab_group_id, archived', 'marked_for_deletion', 'file_exclusion_mode'] },
-    { x: 30, y: 198, w: 176, h: 82, name: 'developers', lines: ['PK id · display_name', 'avatar_data (BLOB/BYTEA)'] },
-    { x: 30, y: 308, w: 176, h: 70, name: 'developer_identities', lines: ['PK id · FK developer_id', 'UK email_normalized'] },
+    { x: 30, y: 202, w: 176, h: 112, name: 'system_logs', lines: ['PK id · FK actor_user_id', 'created_at, level, category', 'event, message, source', 'request_*, status_code', 'ip_address, details_json'] },
+    { x: 30, y: 388, w: 176, h: 82, name: 'developers', lines: ['PK id · display_name', 'avatar_data (BLOB/BYTEA)'] },
+    { x: 30, y: 500, w: 176, h: 74, name: 'developer_identities', lines: ['PK id · FK developer_id', 'UK email_normalized'] },
     { x: 260, y: 278, w: 212, h: 140, name: 'commits', lines: ['PK id · FK project_id, developer_id', 'UK (project_id, sha)', 'additions, raw_additions', 'files_indexed, stats_complete'] },
     { x: 504, y: 278, w: 186, h: 74, name: 'commit_branches', lines: ['PK (commit_id, branch_name)', 'observed_at'] },
     { x: 504, y: 378, w: 186, h: 96, name: 'commit_files', lines: ['PK (commit_id, file_path)', 'is_generated, is_excluded', 'too_large'] },
@@ -1302,11 +1344,12 @@ function computeEffectiveCommitStats(files, rawAdd, rawDel, matcher) {
   });
 
   var links = [
+    { cls: 'setnull', mk: 'er-s', d: 'M174 132 V199', lbl: 'SET NULL', lx: 168, ly: 159, anchor: 'end' },
     { cls: 'cascade', mk: 'er-c', d: 'M456 92 H495', lbl: 'CASCADE', lx: 476, ly: 84 },
     { cls: 'restrict', mk: 'er-r', d: 'M358 136 V174 H735', lbl: 'RESTRICT', lx: 580, ly: 168 },
     { cls: 'logic', mk: 'er-l', d: 'M696 92 H735', lbl: 'group_id', lx: 716, ly: 84 },
-    { cls: 'cascade', mk: 'er-c', d: 'M118 280 V305', lbl: 'CASCADE', lx: 152, ly: 296 },
-    { cls: 'setnull', mk: 'er-s', d: 'M206 239 H232 V336 H257', lbl: 'SET NULL', lx: 232, ly: 229 },
+    { cls: 'cascade', mk: 'er-c', d: 'M118 470 V497', lbl: 'CASCADE', lx: 126, ly: 487, anchor: 'start' },
+    { cls: 'setnull', mk: 'er-s', d: 'M206 404 H232 V360 H257', lbl: 'SET NULL', lx: 232, ly: 345 },
     { cls: 'cascade', mk: 'er-c', d: 'M764 198 V229 H366 V275', lbl: 'CASCADE', lx: 540, ly: 223 },
     { cls: 'cascade', mk: 'er-c', d: 'M472 315 H501', lbl: 'CASCADE', lx: 486, ly: 306 },
     { cls: 'cascade', mk: 'er-c', d: 'M472 396 H501', lbl: 'CASCADE', lx: 486, ly: 387 },

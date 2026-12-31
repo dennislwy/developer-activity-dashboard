@@ -113,14 +113,86 @@ SHOWCASE_SEQUENCE = [
     "dashboard-overview.png",
     "dashboard-dark.png",
     "activity-trends.png",
+    "insights-and-churn.png",
     "projects-groups.png",
     "project-group-detail.png",
     "project-detail.png",
+    "project-hotspots.png",
     "developers-overview.png",
     "developer-detail.png",
     "commits-modal.png",
     "sync-file-exclusions.png",
 ]
+
+PROJECT_FILE_POOLS: dict[str, list[str]] = {
+    "Core API": [
+        "backend/app/domains/analytics/service.py",
+        "backend/app/domains/analytics/repository.py",
+        "backend/app/domains/analytics/filters.py",
+        "backend/app/api/v1/analytics.py",
+        "backend/app/domains/sync/service.py",
+        "backend/alembic/versions/0009_reporting_indexes.sql",
+        "Dockerfile",
+        "backend/pyproject.toml",
+    ],
+    "Auth Gateway": [
+        "services/auth/token_service.go",
+        "services/auth/rbac_middleware.go",
+        "services/auth/policies.sql",
+        "deploy/helm/values.yaml",
+        "scripts/rotate-keys.sh",
+    ],
+    "Billing Engine": [
+        "billing/ledger/invoice_service.py",
+        "billing/ledger/metering.py",
+        "billing/migrations/0014_usage_rollup.sql",
+        "billing/config.yaml",
+    ],
+    "Notification Hub": [
+        "hub/dispatch/webhook_worker.go",
+        "hub/dispatch/retry_queue.go",
+        "hub/templates/digest.html",
+        "Dockerfile",
+    ],
+    "Stream Worker": [
+        "worker/ingest/rtsp_pipeline.py",
+        "worker/ingest/frame_buffer.cpp",
+        "worker/ingest/frame_buffer.hpp",
+        "Dockerfile",
+    ],
+    "Inference Engine": [
+        "inference/models/embeddings.py",
+        "inference/models/batch_runner.py",
+        "inference/protos/predict.proto",
+        "inference/requirements.toml",
+    ],
+    "Edge Telemetry": [
+        "edge/agent/heartbeat.rs",
+        "edge/agent/metrics_collector.rs",
+        "edge/deploy/systemd.sh",
+    ],
+    "Web Console": [
+        "frontend/src/pages/DashboardPage.tsx",
+        "frontend/src/components/reports/KpiGrid.tsx",
+        "frontend/src/components/reports/HotspotsCard.tsx",
+        "frontend/src/components/filters/FilterBar.tsx",
+        "frontend/src/context/FilterContext.tsx",
+        "frontend/src/index.css",
+        "frontend/package.json",
+    ],
+    "CLI Toolkit": [
+        "cli/src/commands/provision.ts",
+        "cli/src/commands/migrate.ts",
+        "cli/src/lib/config.ts",
+        "scripts/release.sh",
+    ],
+    "Design System": [
+        "packages/ui/src/tokens.css",
+        "packages/ui/src/charts/StackedBar.tsx",
+        "packages/ui/src/primitives/Dialog.tsx",
+        "packages/ui/package.json",
+    ],
+}
 
 
 def resolve_binary(name: str) -> str:
@@ -307,8 +379,19 @@ async def seed_demo_db(settings: Settings) -> tuple[str, str, str]:
                 if committed_at > now_utc:
                     committed_at = now_utc - timedelta(minutes=rng.randint(15, 90))
 
-                additions = rng.randint(35, 420)
-                deletions = rng.randint(10, int(additions * 0.55) + 12)
+                # Varied XS/S/M/L/XL commit sizes for realistic commit-size distribution bars.
+                size_profiles = [
+                    (6, 2),
+                    (22, 10),
+                    (85, 35),
+                    (210, 90),
+                    (460, 180),
+                ]
+                base_add, base_del = rng.choices(
+                    size_profiles, weights=[14, 28, 32, 18, 8], k=1
+                )[0]
+                additions = max(2, int(base_add * rng.uniform(0.7, 1.35)))
+                deletions = max(1, int(base_del * rng.uniform(0.65, 1.35)))
                 title = COMMIT_TITLES[(commit_counter + proj_idx) % len(COMMIT_TITLES)]
                 sha = hashlib.sha1(f"{proj.id}:{commit_counter}:{title}".encode()).hexdigest()
 
@@ -339,16 +422,30 @@ async def seed_demo_db(settings: Settings) -> tuple[str, str, str]:
                     )
                 )
 
-                files_batch.append(
-                    CommitFile(
-                        commit_id=commit_id,
-                        file_path=f"src/{proj.name.lower().replace(' ', '_')}/service.py",
-                        additions=additions,
-                        deletions=deletions,
-                        is_generated=False,
-                        is_excluded=False,
-                    )
+                file_pool = PROJECT_FILE_POOLS.get(
+                    proj.name,
+                    [f"src/{proj.name.lower().replace(' ', '_')}/service.py"],
                 )
+                chosen_files = rng.sample(file_pool, k=min(len(file_pool), rng.randint(2, 3)))
+                rem_add, rem_del = additions, deletions
+                for idx_f, file_path in enumerate(chosen_files):
+                    if idx_f == len(chosen_files) - 1:
+                        fa, fd = rem_add, rem_del
+                    else:
+                        fa = max(1, rem_add // 2)
+                        fd = max(0, rem_del // 2)
+                        rem_add -= fa
+                        rem_del -= fd
+                    files_batch.append(
+                        CommitFile(
+                            commit_id=commit_id,
+                            file_path=file_path,
+                            additions=fa,
+                            deletions=fd,
+                            is_generated=False,
+                            is_excluded=False,
+                        )
+                    )
                 if excluded_add > 0:
                     files_batch.append(
                         CommitFile(
@@ -515,9 +612,14 @@ def main() -> None:
     ffmpeg_bin = None if args.skip_gif else resolve_binary("ffmpeg")
     base_url = f"http://127.0.0.1:{args.port}"
 
+    t0 = time.monotonic()
+
+    def log(msg: str) -> None:
+        print(f"[{time.monotonic() - t0:6.1f}s] {msg}", flush=True)
+
     def run_ab(*ab_args: str, check: bool = True) -> str:
         cmd = [agent_browser, "--session", SESSION_NAME, *ab_args]
-        res = subprocess.run(cmd, capture_output=True, text=True, shell=False)
+        res = subprocess.run(cmd, capture_output=True, text=True, shell=False, timeout=45)
         if check and res.returncode != 0:
             raise RuntimeError(
                 f"agent-browser failed ({res.returncode}): {' '.join(cmd)}\nSTDOUT: {res.stdout}\nSTDERR: {res.stderr}"
@@ -527,6 +629,13 @@ def main() -> None:
     def run_eval(js: str) -> str:
         encoded = base64.b64encode(js.encode("utf-8")).decode("ascii")
         return run_ab("eval", "-b", encoded)
+
+    def capture_png(filename: str) -> None:
+        href = run_eval("window.location.href")
+        if base_url not in href:
+            raise RuntimeError(f"Browser navigated away before capturing {filename}: {href}")
+        run_ab("screenshot", str(MEDIA_DIR / filename))
+        log(f"Captured {filename} ({href})")
 
     def blur_focus() -> None:
         run_eval("if (document.activeElement instanceof HTMLElement) document.activeElement.blur();")
@@ -552,12 +661,12 @@ def main() -> None:
 
     MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 
-    with tempfile.TemporaryDirectory(prefix="dad-media-") as tmp_dir:
+    with tempfile.TemporaryDirectory(prefix="dad-media-", ignore_cleanup_errors=True) as tmp_dir:
         work_dir = Path(tmp_dir)
         db_path = work_dir / "demo_preview.db"
         settings = build_settings(db_path)
         dennis_id, core_api_id, cloud_platform_group_id = asyncio.run(seed_demo_db(settings))
-        print(
+        log(
             f"Seeded temporary demo DB (Dennis Lee: {dennis_id}, Core API: {core_api_id}, "
             f"Cloud Platform: {cloud_platform_group_id})"
         )
@@ -573,8 +682,9 @@ def main() -> None:
         try:
             wait_for_server(base_url)
             token = login_api(base_url)
-            print(f"Demo server healthy at {base_url} and authenticated as Dennis Lee.")
+            log(f"Demo server healthy at {base_url} and authenticated as Dennis Lee.")
 
+            run_ab("close", check=False)
             run_ab("open", f"{base_url}/login")
             run_ab("set", "viewport", str(args.width), str(args.height))
             run_eval(
@@ -590,8 +700,7 @@ def main() -> None:
             run_ab("open", f"{base_url}/dashboard")
             time.sleep(1.5)
             select_last_30_days()
-            run_ab("screenshot", str(MEDIA_DIR / "dashboard-overview.png"))
-            print("Captured dashboard-overview.png")
+            capture_png("dashboard-overview.png")
 
             # 2. Activity Trends (Weekly, Weekday & Hour charts scrolled cleanly below sticky topbar)
             run_eval(
@@ -606,8 +715,22 @@ def main() -> None:
                 })()"""
             )
             time.sleep(0.5)
-            run_ab("screenshot", str(MEDIA_DIR / "activity-trends.png"))
-            print("Captured activity-trends.png")
+            capture_png("activity-trends.png")
+
+            # 2b. Language & File-Type Breakdown + Commit Size & Code Churn (Dashboard insights row)
+            run_eval(
+                """(() => {
+                    const headings = Array.from(document.querySelectorAll('h2'));
+                    const target = headings.find((h) => h.textContent && h.textContent.includes('Language'));
+                    const card = target ? target.closest('section') : null;
+                    if (card) {
+                        const rect = card.getBoundingClientRect();
+                        window.scrollTo({ top: Math.max(0, window.scrollY + rect.top - 84), behavior: 'instant' });
+                    }
+                })()"""
+            )
+            time.sleep(0.5)
+            capture_png("insights-and-churn.png")
 
             # 3. Dashboard Dark Mode (By repository — full-width 3-column Repository breakdown + Lines changed)
             run_eval(
@@ -616,11 +739,10 @@ def main() -> None:
                     localStorage.setItem('dad_dashboard_stack_by', 'project');
                 })()"""
             )
-            run_ab("reload")
+            run_ab("open", f"{base_url}/dashboard?stack_by=project")
             time.sleep(1.5)
             select_last_30_days()
-            run_ab("screenshot", str(MEDIA_DIR / "dashboard-dark.png"))
-            print("Captured dashboard-dark.png")
+            capture_png("dashboard-dark.png")
 
             # Return to Light mode for remaining pages
             run_eval("localStorage.setItem('dad_theme', 'light')")
@@ -639,36 +761,46 @@ def main() -> None:
             )
             time.sleep(0.4)
             blur_focus()
-            run_ab("screenshot", str(MEDIA_DIR / "projects-groups.png"))
-            print("Captured projects-groups.png")
+            capture_png("projects-groups.png")
 
             # 5. Individual Project Group Page (Cloud Platform — header with File exclusion rules, KPIs, charts)
             run_ab("open", f"{base_url}/projects/groups/{cloud_platform_group_id}")
             time.sleep(1.5)
             select_last_30_days()
-            run_ab("screenshot", str(MEDIA_DIR / "project-group-detail.png"))
-            print("Captured project-group-detail.png")
+            capture_png("project-group-detail.png")
 
             # 6. Individual Project Page (Core API — KPIs, Daily, Weekly, Weekday & Hour)
             run_ab("open", f"{base_url}/projects/{core_api_id}")
             time.sleep(1.5)
             select_last_30_days()
-            run_ab("screenshot", str(MEDIA_DIR / "project-detail.png"))
-            print("Captured project-detail.png")
+            capture_png("project-detail.png")
+
+            # 6b. Project Code Hotspots (Core API — Top files / Top folders, Devs avatar stacks)
+            run_eval(
+                """(() => {
+                    const headings = Array.from(document.querySelectorAll('h2'));
+                    const target = headings.find((h) => h.textContent && h.textContent.includes('Code hotspots'));
+                    const card = target ? target.closest('section') : null;
+                    if (card) {
+                        const rect = card.getBoundingClientRect();
+                        window.scrollTo({ top: Math.max(0, window.scrollY + rect.top - 84), behavior: 'instant' });
+                    }
+                })()"""
+            )
+            time.sleep(0.5)
+            capture_png("project-hotspots.png")
 
             # 7. Developers Overview Page (photo + initials avatar mix across cards & table)
             run_ab("open", f"{base_url}/developers")
             time.sleep(1.5)
             select_last_30_days()
-            run_ab("screenshot", str(MEDIA_DIR / "developers-overview.png"))
-            print("Captured developers-overview.png")
+            capture_png("developers-overview.png")
 
             # 8. Individual Developer Page (Dennis Lee — KPIs, Daily, Project distribution & Weekly)
             run_ab("open", f"{base_url}/developers/{dennis_id}")
             time.sleep(1.5)
             select_last_30_days()
-            run_ab("screenshot", str(MEDIA_DIR / "developer-detail.png"))
-            print("Captured developer-detail.png")
+            capture_png("developer-detail.png")
 
             # 9. Commit Explorer & Commit Detail Modal
             run_ab("open", f"{base_url}/commits")
@@ -682,8 +814,7 @@ def main() -> None:
             )
             time.sleep(0.9)
             blur_focus()
-            run_ab("screenshot", str(MEDIA_DIR / "commits-modal.png"))
-            print("Captured commits-modal.png")
+            capture_png("commits-modal.png")
 
             # 10. Sync & File Exclusion Rules (expanded global exclusion patterns + healthy sync table)
             run_ab("open", f"{base_url}/sync")
@@ -708,8 +839,7 @@ def main() -> None:
                 })()"""
             )
             time.sleep(0.4)
-            run_ab("screenshot", str(MEDIA_DIR / "sync-file-exclusions.png"))
-            print("Captured sync-file-exclusions.png")
+            capture_png("sync-file-exclusions.png")
 
         finally:
             run_ab("close", check=False)
@@ -719,7 +849,7 @@ def main() -> None:
         if ffmpeg_bin:
             gif_path = build_showcase_gif(ffmpeg_bin, work_dir, gif_width=args.gif_width)
             size_mb = gif_path.stat().st_size / (1024 * 1024)
-            print(f"Generated {gif_path.name} ({size_mb:.2f} MB)")
+            log(f"Generated {gif_path.name} ({size_mb:.2f} MB)")
 
 
 if __name__ == "__main__":

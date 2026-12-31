@@ -18,7 +18,7 @@
 
 <br />
 
-<img src="../media/dashboard-showcase.gif" alt="라이트 및 다크 모드, 리포지토리별 분석, 일별 및 주별 활동 추세, GitLab 그룹, 12개월 활동 매트릭스가 포함된 개발자 프로필, 커밋 파일 제외 항목, 전역 제외 규칙을 보여주는 Developer Activity Dashboard 애니메이션 미리보기" width="100%" />
+<img src="../media/dashboard-showcase.gif" alt="라이트 및 다크 모드, 전기 대비 KPI 증감, 리포지토리별 분석, 일별 및 주별 활동 추세, 언어별 분포 및 커밋 크기·코드 변동 인사이트, GitLab 그룹, 기여자 아바타 스택이 포함된 코드 핫스팟, 12개월 활동 매트릭스가 포함된 개발자 프로필, 커밋 파일 제외 항목, 전역 제외 규칙을 보여주는 Developer Activity Dashboard 애니메이션 미리보기" width="100%" />
 
 </div>
 
@@ -38,6 +38,11 @@ Developer Activity Dashboard는 GitLab 리포지토리에서 커밋 이력과 �
 |               ![로컬 시간대 기준 일별, 주별, 요일별, 시간대별 코드 활동 누적 차트](../media/activity-trends.png)                         | ![아바타 스택이 포함된 활성 제품 그룹 카드와 펼쳐진 프로젝트 비교 트리를 보여주는 Projects 페이지](../media/projects-groups.png) |
 | *빈 날짜까지 채워진 타임라인은 14일 이상 조회 시 **Code activity (Weekly)** 차트를 추가하며, 2개월을 초과하면 자동으로 **Daily → Monthly** 보기로 전환됩니다.* |                      *중첩된 GitLab 그룹, 활성 리포지토리 수, 아바타 스택, 접이식 그룹 트리를 탐색합니다.*                       |
 
+|                                                     언어별 분포, 커밋 크기 및 코드 변동(Churn)                                                      |                                                           코드 핫스팟 및 기여자 아바타 스택                                                           |
+| :-------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------: |
+| ![언어 및 파일 유형 분포와 XS–XL 커밋 크기 분포, 코드 변동 균형을 함께 보여주는 대시보드 인사이트](../media/insights-and-churn.png) | ![Top files, 언어 유형, 기여자 아바타 스택, 추가/삭제 줄 수를 보여주는 개별 프로젝트 Code hotspots 테이블](../media/project-hotspots.png) |
+|   *제외되지 않은 파일 유형 비중과 함께 XS–XL 커밋 크기 분포, 평균/중앙값/P90 크기, 순증 줄 수, 선택형 **Outlier cap** 필터를 확인합니다.*    |       ***Top files**와 **Top folders**를 전환하고 줄 수·커밋 수 정렬, 경로 검색, 아바타 클릭으로 기여자 프로필 이동을 바로 수행합니다.*        |
+
 |                                                     제품 그룹 분석 및 제외 규칙 계층                                                     |                                                         개별 프로젝트 분석                                                          |
 | :--------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------: |
 | ![Cloud Platform KPI, 그룹 제외 규칙 배지, 누적 차트를 보여주는 개별 제품 그룹 페이지](../media/project-group-detail.png)               | ![Core API KPI, 일별 및 주별 활동 차트, Developer contribution을 보여주는 개별 프로젝트 페이지](../media/project-detail.png)        |
@@ -56,10 +61,12 @@ Developer Activity Dashboard는 GitLab 리포지토리에서 커밋 이력과 �
 ## 주요 기능
 
 ### 분석 및 인사이트
-- **핵심 KPI 및 누적 트렌드** — Dashboard, 그룹, 프로젝트, 개발자 화면에서 변경 줄 수, 추가, 삭제, 커밋 수를 한눈에 추적합니다.
+- **핵심 KPI, 전기 대비 증감 및 누적 트렌드** — Dashboard, 그룹, 프로젝트, 개발자 화면에서 변경 줄 수, 추가, 삭제, 커밋 수를 추적하며 KPI 카드와 기여 순위에 전기 대비 증감 배지(`vs prev Nd`, `New`)를 자동 표시합니다.
+- **언어·파일 유형 및 코드 핫스팟 분석** — 제외되지 않은 파일의 언어·확장자 비중(`.py`, `.ts`, `.dart`, `Dockerfile`, `.sql` 등)을 확인하고 **Code hotspots**(**Top files** / **Top folders**, 줄 수·커밋 수 정렬, **Devs** 열의 기여자 아바타 스택)를 탐색합니다.
+- **커밋 크기 및 코드 변동(Churn) 인사이트** — XS–XL 커밋 크기 분포, 평균/중앙값/P90 크기, 순증 줄 수, 추가·삭제 균형을 확인하고, 선택형 **Outlier cap**(커밋당 `500`–`5,000`줄 상한)을 모든 리포트와 내보내기에 일관 적용합니다.
 - **유연한 관점 전환 및 인터랙티브 차트** — **By developer**와 **By repository** 뷰를 자유롭게 전환하고, 범례 항목을 클릭해 개별 시리즈를 표시/숨김 처리할 수 있습니다. 14일 이상 기간에서는 **Code activity (Weekly)**가 표시되며, 2개월 초과 기간은 **Daily → Monthly**로 자동 집계합니다.
 - **작업 리듬 가시화** — **Commits / Lines** 전환 및 날짜 클릭 필터링을 지원하는 12개월 개발자 **Activity matrix**와 각 사용자의 브라우저 시간대에 맞춰 조정되는 **Weekday** 및 로컬 **Hour** 차트로 코딩 패턴을 파악합니다.
-- **빠른 전역 필터링** — 11개 달력 프리셋과 상태가 유지되는 다중 선택 개발자·프로젝트 필터로 모든 화면을 즉시 좁혀 봅니다.
+- **공유 가능한 URL 필터 및 CSV 내보내기** — 11개 달력 프리셋, 다중 선택 개발자·프로젝트 필터, URL 동기화 쿼리 파라미터 및 원클릭 **Share** 링크 복사를 지원하며, 수식 안전한 **Summary CSV**와 **Commit CSV**를 내보냅니다.
 
 ### GitLab 동기화 및 조직화
 - **자동 그룹 계층 추적** — GitLab 그룹과 중첩 하위 그룹을 일괄 추적하고, 리포지토리가 이동해도 경로와 소속을 자동 갱신합니다.
@@ -75,7 +82,8 @@ Developer Activity Dashboard는 GitLab 리포지토리에서 커밋 이력과 �
 
 ### 보안 및 배포
 - **역할 기반 접근 제어 및 암호화** — `admin`·`viewer` 권한, Argon2id 비밀번호 해싱, HS256 JWT 인증, Fernet 암호화 GitLab 토큰을 제공합니다.
-- **사용자 및 테마 관리** — UI 또는 CLI에서 **Last login** 추적과 함께 계정을 관리하며 라이트 / 다크 / 시스템 테마를 지원합니다.
+- **사용자·비밀번호 및 테마 관리** — UI 또는 CLI에서 **Last login** 추적과 함께 계정을 관리하며, 셀프 서비스 비밀번호 변경, 관리자 초기화 시 다음 로그인 강제 변경, 라이트 / 다크 / 시스템 테마를 지원합니다.
+- **관리자 시스템 로그 및 CSV 내보내기** — **System -> System logs**에서 인증, 사용자 관리, 동기화 워커, 오류 이벤트를 검색·필터링하고 구조화된 JSON 상세 보기 및 CSV 내보내기를 수행합니다.
 - **부담 없는 데이터베이스 선택** — SQLite(WAL 모드)로 즉시 시작하고, 하나의 코드베이스와 마이그레이션 이력으로 PostgreSQL까지 확장할 수 있습니다.
 
 ## 아키텍처
@@ -286,7 +294,7 @@ developer-activity-dashboard/
 │   │   ├── api/v1/           # 버전별 REST 엔드포인트 (/api/v1)
 │   │   ├── core/             # 설정, JWT 인증, Fernet 암호화, 마스킹 로깅
 │   │   ├── db/               # 비동기 엔진/세션, ORM 레지스트리, 시드 스크립트
-│   │   ├── domains/          # analytics, auth, commits, developers, integrations, projects, sync
+│   │   ├── domains/          # analytics, auth, commits, developers, integrations, logs, projects, sync
 │   │   ├── cli.py            # 사용자 관리용 관리자 CLI
 │   │   ├── main.py           # FastAPI 앱 진입점
 │   │   └── worker_main.py    # 독립 GitLab 동기화 워커 루프
@@ -297,7 +305,7 @@ developer-activity-dashboard/
 │   │   ├── components/       # 차트, 필터, 레이아웃, 프로젝트, 리포트, Radix/shadcn UI
 │   │   ├── context/          # 인증, 전역 필터, 테마 컨텍스트
 │   │   ├── hooks/            # TanStack Query 및 UI 설정 저장 훅
-│   │   ├── pages/            # Dashboard, Projects, Project Groups, Developers, Commits, Integrations, Sync, Users
+│   │   ├── pages/            # Dashboard, Projects, Project Groups, Developers, Commits, Integrations, Sync, Users, System Logs
 │   │   ├── types/            # 공유 TypeScript API 요청/응답 타입
 │   │   └── lib/              # API 클라이언트, 날짜 프리셋, 그룹/기여자 헬퍼, 포맷팅 유틸리티
 │   ├── docs/                 # 프론트엔드 아키텍처 문서

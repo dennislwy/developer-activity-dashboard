@@ -5,7 +5,9 @@ import { useAuth } from "@/context/AuthContext";
 import { useFilters } from "@/context/FilterContext";
 import { useDevelopers, useProjects } from "@/hooks/useCatalog";
 import {
+  useAnalyticsCommitInsights,
   useAnalyticsDaily,
+  useAnalyticsFiles,
   useAnalyticsSummary,
   useAnalyticsTimeDistribution,
 } from "@/hooks/useAnalytics";
@@ -31,6 +33,8 @@ import { CommitTable } from "@/components/reports/CommitTable";
 import { CommitDetailModal } from "@/components/reports/CommitDetailModal";
 import { EditDeveloperDialog } from "@/components/reports/DeveloperManagementModals";
 import { ExportCsvButton } from "@/components/reports/ExportCsvButton";
+import { LanguageBreakdownCard } from "@/components/reports/LanguageBreakdownCard";
+import { CommitInsightsCard } from "@/components/reports/CommitInsightsCard";
 import type { SortDirection } from "@/components/reports/SortableTableHead";
 import type { StackedSeriesMeta } from "@/components/charts/StackedCategoryChart";
 import { Button } from "@/components/ui/button";
@@ -87,6 +91,7 @@ export function DeveloperDetailPage() {
     filterParams.from,
     filterParams.to,
     filterParams.project_ids,
+    filterParams.max_commit_lines,
     developerId,
     debouncedQuery,
     sortBy,
@@ -137,6 +142,8 @@ export function DeveloperDetailPage() {
   const dailyQuery = useAnalyticsDaily(filterParams, "project", Boolean(developerId));
   const matrixQuery = useAnalyticsDaily(matrixParams, "developer", Boolean(developerId));
   const timeDistQuery = useAnalyticsTimeDistribution(filterParams, "project", Boolean(developerId));
+  const filesQuery = useAnalyticsFiles(filterParams, 15, Boolean(developerId));
+  const commitInsightsQuery = useAnalyticsCommitInsights(filterParams, Boolean(developerId));
   const commitsQuery = useCommits(
     {
       ...filterParams,
@@ -187,12 +194,16 @@ export function DeveloperDetailPage() {
 
   const projectDistribution = useMemo<ContributionListItem[]>(() => {
     const totalLines = summaryQuery.data?.totals.total_lines ?? 0;
+    const deltaByProj = new Map(
+      (summaryQuery.data?.comparison?.projects ?? []).map((item) => [item.id, item]),
+    );
     return (summaryQuery.data?.projects ?? [])
       .map((entry) => {
         const proj = projectsById[entry.project_id];
         if (!proj || entry.commits <= 0) {
           return null;
         }
+        const delta = deltaByProj.get(proj.id);
         return {
           id: proj.id,
           name: proj.name,
@@ -203,6 +214,9 @@ export function DeveloperDetailPage() {
           totalLines: entry.total_lines,
           commits: entry.commits,
           sharePercent: totalLines > 0 ? (entry.total_lines / totalLines) * 100 : 0,
+          deltaDiff: delta?.total_lines_diff,
+          deltaPercent: delta?.total_lines_delta_percent,
+          previousTotalLines: delta?.previous_total_lines,
           to: `/projects/${proj.id}`,
         };
       })
@@ -293,7 +307,10 @@ export function DeveloperDetailPage() {
               to: filterParams.to,
               developer_ids: filterParams.developer_ids,
               project_ids: filterParams.project_ids,
+              max_commit_lines: filterParams.max_commit_lines,
               q: debouncedQuery || undefined,
+              sort_by: sortBy,
+              sort_dir: sortDir,
             }}
             fallbackFilename={`${developer?.display_name ?? "developer"}-commits.csv`}
           />
@@ -319,6 +336,7 @@ export function DeveloperDetailPage() {
 
       <KpiGrid
         totals={summaryQuery.data?.totals}
+        comparison={summaryQuery.data?.comparison}
         isLoading={summaryQuery.isLoading}
         commitsCaption={`Across ${activeProjects} active ${activeProjects === 1 ? "project" : "projects"}`}
       />
@@ -382,6 +400,14 @@ export function DeveloperDetailPage() {
           emptyBucketMessage="No commits recorded during this hour."
           compactBarLabels
           minScrollWidth={740}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <LanguageBreakdownCard data={filesQuery.data} isLoading={filesQuery.isLoading} />
+        <CommitInsightsCard
+          data={commitInsightsQuery.data}
+          isLoading={commitInsightsQuery.isLoading}
         />
       </div>
 

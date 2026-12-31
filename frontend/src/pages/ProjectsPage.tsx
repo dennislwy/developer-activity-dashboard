@@ -46,6 +46,7 @@ import { cn, formatNumber, formatTimestampParts } from "@/lib/utils";
 import type { Project } from "@/types/api";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { DeveloperAvatarStack } from "@/components/reports/DeveloperAvatarStack";
+import { ExportCsvButton } from "@/components/reports/ExportCsvButton";
 import { KpiGrid } from "@/components/reports/KpiGrid";
 import { SortableTableHead, type SortDirection } from "@/components/reports/SortableTableHead";
 import {
@@ -693,39 +694,54 @@ export function ProjectsPage() {
           </p>
         </div>
 
-        {isAdmin && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => setShowInactive((prev) => !prev)}
-              className={cn(
-                "h-9 gap-1.5 text-xs",
-                showInactive && "border-[#c4b8f8] bg-[#f2f3ff] text-[#4d15c9]",
-              )}
-            >
-              {showInactive ? (
-                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              {showInactive ? "Hide paused" : "Show paused"}
-              {inactiveCount > 0 && (
-                <span className="rounded-full bg-[#e6e7f2] px-1.5 py-0.2 text-[10px] font-semibold text-[#191c21]">
-                  {inactiveCount}
-                </span>
-              )}
-            </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ExportCsvButton
+            endpoint="/analytics/summary/export.csv"
+            label="Export summary CSV"
+            params={{
+              from: filterParams.from,
+              to: filterParams.to,
+              developer_ids: filterParams.developer_ids,
+              project_ids: filterParams.project_ids,
+              max_commit_lines: filterParams.max_commit_lines,
+              group_by: "project",
+            }}
+            fallbackFilename={`projects-summary-${filterParams.from}-to-${filterParams.to}.csv`}
+          />
+          {isAdmin && (
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setShowInactive((prev) => !prev)}
+                className={cn(
+                  "h-9 gap-1.5 text-xs",
+                  showInactive && "border-[#c4b8f8] bg-[#f2f3ff] text-[#4d15c9]",
+                )}
+              >
+                {showInactive ? (
+                  <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {showInactive ? "Hide paused" : "Show paused"}
+                {inactiveCount > 0 && (
+                  <span className="rounded-full bg-[#e6e7f2] px-1.5 py-0.2 text-[10px] font-semibold text-[#191c21]">
+                    {inactiveCount}
+                  </span>
+                )}
+              </Button>
 
-            <Button asChild size="sm" className="h-9 gap-1.5 text-xs">
-              <Link to="/integrations">
-                <FolderGit2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Add repository
-              </Link>
-            </Button>
-          </div>
-        )}
+              <Button asChild size="sm" className="h-9 gap-1.5 text-xs">
+                <Link to="/integrations">
+                  <FolderGit2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add repository
+                </Link>
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
       <FilterBar
@@ -773,7 +789,11 @@ export function ProjectsPage() {
         </div>
       )}
 
-      <KpiGrid totals={summaryQuery.data?.totals} isLoading={summaryQuery.isLoading} />
+      <KpiGrid
+        totals={summaryQuery.data?.totals}
+        comparison={summaryQuery.data?.comparison}
+        isLoading={summaryQuery.isLoading}
+      />
 
       <section aria-label="Tracked projects">
         {projectsQuery.isLoading || summaryQuery.isLoading ? (

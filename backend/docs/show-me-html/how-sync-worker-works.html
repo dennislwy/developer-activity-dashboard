@@ -415,7 +415,7 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
   <div class="based-on">
     <span class="label">Based on</span>
     <ul>
-      <li><code>backend/docs/how-sync-worker-works.md</code> (Last Updated: 2026-12-12 16:07:00).</li>
+      <li><code>backend/docs/how-sync-worker-works.md</code> (Last Updated: 2026-12-30 17:30:00).</li>
       <li><code>backend/app/worker_main.py</code>, <code>backend/app/domains/sync/*</code>, and <code>backend/app/domains/integrations/gitlab/client.py</code>.</li>
       <li>Supporting code in <code>backend/app/core/config.py</code>, <code>backend/app/domains/commits/exclusion_service.py</code>, and <code>backend/app/domains/integrations/service.py</code>.</li>
       <li>This page does not cover the React frontend or the analytics report endpoints.</li>
@@ -432,7 +432,7 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
       <thead><tr><th>Term</th><th>Meaning</th><th>In the code</th></tr></thead>
       <tbody>
         <tr><td><b>Worker</b></td><td>The standalone background process started with <code>python -m app.worker_main</code>.</td><td><code>app/worker_main.py</code></td></tr>
-        <tr><td><b>Worker loop</b></td><td>The continuous loop that syncs metadata, queues due projects, processes runs, and sleeps 5 seconds.</td><td><code>run_worker_loop</code></td></tr>
+        <tr><td><b>Worker loop</b></td><td>The continuous loop that syncs metadata, queues due projects, re-queries queued runs by priority, and sleeps 5 seconds.</td><td><code>run_worker_loop</code></td></tr>
         <tr><td><b>API</b></td><td>The FastAPI web process that serves dashboard reports and queues manual or backfill runs.</td><td><code>app/main.py</code></td></tr>
         <tr><td><b>Sync service</b></td><td>The shared service that queues runs, executes sync runs, and updates watermarks.</td><td><code>SyncService</code></td></tr>
         <tr><td><b>GitLab client</b></td><td>The async HTTP client that calls GitLab REST API v4 with pagination and retries.</td><td><code>GitLabClient</code></td></tr>
@@ -443,8 +443,12 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
         <tr><td><b>Atomic claim</b></td><td>The conditional SQL update that moves one queued sync run to <code>running</code> when <code>rowcount == 1</code>.</td><td><code>SyncRepository.claim_run</code></td></tr>
         <tr><td><b>Per-file diff indexing</b></td><td>Fetching <code>/commits/{sha}/diff</code> once per unindexed non-merge commit to store <code>commit_files</code>.</td><td><code>GITLAB_COLLECT_FILE_DIFFS</code></td></tr>
         <tr><td><b>too_large fallback</b></td><td>Using raw commit stats when no file is excluded and a non-excluded file is flagged <code>too_large</code>.</td><td><code>compute_effective_commit_stats</code></td></tr>
-        <tr><td><b>Rate-limit backoff</b></td><td>Waiting up to 30 seconds from <code>Retry-After</code> or exponential delay before retrying HTTP 429 or 5xx.</td><td><code>GitLabClient._retry_delay</code></td></tr>
-        <tr><td><b>Batch</b></td><td>A group of up to 50 commits committed in one database transaction.</td><td><code>_COMMIT_BATCH_SIZE</code></td></tr>
+        <tr><td><b>Rate-limit backoff</b></td><td>Waiting up to 60 seconds from <code>Retry-After</code> or exponential delay before retrying HTTP 429 or 5xx.</td><td><code>GitLabClient._retry_delay</code></td></tr>
+        <tr><td><b>Batch</b></td><td>A group of up to 20 commits fetched over HTTP first and then committed in one short database transaction.</td><td><code>_COMMIT_BATCH_SIZE</code></td></tr>
+        <tr><td><b>Queue priority</b></td><td>Re-querying queued runs before each job by trigger (<code>manual</code> &gt; <code>backfill</code> &gt; <code>scheduled</code>), then oldest first.</td><td><code>process_queued_runs</code></td></tr>
+        <tr><td><b>Stale branch pruning</b></td><td>Skipping non-default branches whose head commit is older than <code>since - 24h</code> when listing commits.</td><td><code>GITLAB_SYNC_ALL_REFS</code></td></tr>
+        <tr><td><b>Walked branch membership</b></td><td>Saving branch names seen during the active-branch walk into <code>commit_branches</code> with zero extra <code>/refs</code> calls.</td><td><code>GitLabCommitData.branches</code></td></tr>
+        <tr><td><b>Proactive throttling</b></td><td>Reading <code>RateLimit-Remaining</code> and <code>RateLimit-Reset</code> headers to pace or pause requests before HTTP 429.</td><td><code>GITLAB_MIN_REQUEST_INTERVAL_SECONDS</code></td></tr>
       </tbody>
     </table>
   </div>
@@ -457,25 +461,25 @@ input[type=range] { width: 100%; min-height: 2.75rem; accent-color: var(--primar
   <div class="card">
     <div class="scroll">
       <svg class="dg" id="flowSvg" viewBox="0 0 920 440" width="100%" style="min-width:44rem" role="img"
-        aria-label="Sync worker overall flow. Arrow 1 (optional): the API inserts a queued sync run into the database. Arrow 2: the worker syncs GitLab groups and project metadata. Arrow 3: the worker enqueues due scheduled runs into the database. Arrow 4: the worker performs an atomic claim on a queued sync run. Arrow 5: the GitLab client lists branches and paginated commits. Arrow 6 (optional): the GitLab client fetches per-file diffs once and applies Global, Group, and Project rules. Arrow 7: the sync service upserts batches of 50 commits and commit_files into the database. Arrow 8 (optional): the GitLab client collects branch refs. Arrow 9: the sync service advances the watermark and marks the sync run succeeded."></svg>
+        aria-label="Sync worker overall flow. Arrow 1 (optional): the API inserts a queued sync run into the database. Arrow 2: the worker completes GitLab metadata HTTP requests before opening a database write transaction. Arrow 3: the worker enqueues due scheduled runs into the database. Arrow 4: the worker re-queries queued runs by priority and claims one atomically. Arrow 5: the GitLab client lists active branches (pruning stale non-default branches) and paginated commits, recording walked branch names. Arrow 6 (optional): the GitLab client fetches per-file diffs before any database write lock and applies Global, Group, and Project rules. Arrow 7: the sync service upserts batches of 20 commits, commit_files, and commit_branches in one short transaction. Arrow 8 (optional): fallback /refs call when GITLAB_SYNC_ALL_REFS is false or the branch list is empty. Arrow 9: the sync service advances the watermark and marks the sync run succeeded."></svg>
     </div>
     <p class="scroll-hint">Swipe sideways to see all of it.</p>
     <div class="grid2 small">
       <div><span class="pill">Main worker order</span>
         <ol class="order" style="margin-top:0.5rem">
-          <li><span class="num">2</span>The worker refreshes GitLab groups and project metadata on startup and every 15 minutes.</li>
+          <li><span class="num">2</span>The worker refreshes GitLab groups and project metadata before opening a database write lock (on startup and every 15 minutes).</li>
           <li><span class="num">3</span>The worker enqueues due scheduled sync runs into <code>sync_runs</code>.</li>
-          <li><span class="num">4</span>The sync service performs an atomic claim on one queued sync run.</li>
-          <li><span class="num">5</span>The GitLab client lists branches and fetches paginated commits with <code>with_stats=true</code>.</li>
-          <li><span class="num">7</span>The sync service upserts commits and <code>commit_files</code> in batches of 50.</li>
+          <li><span class="num">4</span>The worker re-queries queued runs by priority (<code>manual</code> &gt; <code>backfill</code> &gt; <code>scheduled</code>, then oldest first, limit 20 per cycle) and claims one atomically.</li>
+          <li><span class="num">5</span>The GitLab client walks active branches (default, timestamp-less, or <code>committed_at &gt;= since - 24h</code>) and records branch names in <code>GitLabCommitData.branches</code>.</li>
+          <li><span class="num">7</span>The sync service upserts commits, <code>commit_files</code>, and <code>commit_branches</code> in fetch-then-write batches of 20 (<code>_COMMIT_BATCH_SIZE = 20</code>).</li>
           <li><span class="num">9</span>The sync service advances the watermark and marks the sync run <code>succeeded</code>.</li>
         </ol>
       </div>
       <div><span class="pill warn">Conditional or manual (dashed)</span>
         <ol class="order" style="margin-top:0.5rem">
           <li><span class="num opt">1</span>The API inserts a manual or backfill sync run when an admin calls <code>POST /api/v1/sync/runs</code>.</li>
-          <li><span class="num opt">6</span>The GitLab client fetches <code>/diff</code> once for unindexed non-merge commits when <code>GITLAB_COLLECT_FILE_DIFFS=true</code>.</li>
-          <li><span class="num opt">8</span>The GitLab client fetches branch refs when <code>GITLAB_COLLECT_BRANCH_REFS=true</code>.</li>
+          <li><span class="num opt">6</span>The GitLab client fetches <code>/diff</code> once for unindexed non-merge commits (before DB writes) when <code>GITLAB_COLLECT_FILE_DIFFS=true</code>.</li>
+          <li><span class="num opt">8</span>The GitLab client falls back to <code>/commits/{sha}/refs?type=branch</code> only when <code>GITLAB_SYNC_ALL_REFS=false</code> or the branch list is empty.</li>
         </ol>
       </div>
     </div>
@@ -527,34 +531,35 @@ sequenceDiagram
     S->>DB: SELECT active projects, project_sync_state, open runs
     DB-->>S: Due project (last_success_at <= now - 900s)
     S->>DB: INSERT sync_runs (status="queued", window_from=watermark_at - 3600s)
+    W->>DB: process_queued_runs (order: manual > backfill > scheduled, requested_at ASC, id ASC; limit 20)
     W->>S: execute_run(run_id, worker_id)
     S->>DB: claim_run: UPDATE sync_runs SET status="running" WHERE status="queued"
     DB-->>S: rowcount == 1
     S->>C: get_project(gitlab_project_id)
-    C->>GL: GET /api/v4/projects/{id}?simple=true
-    GL-->>C: 200 Project metadata (unchanged)
+    C->>GL: GET /api/v4/projects/{id}
+    GL-->>C: 200 Project metadata (commit before listing commits)
     S->>C: list_commits(since=window_from, until=window_to, all_refs=true)
     C->>GL: GET /api/v4/projects/{id}/repository/branches?per_page=100
-    GL-->>C: 200 Branch names
+    GL-->>C: 200 Branch metadata + head committed_date
+    Note over C,GL: Always walk default & timestamp-less; skip non-default older than since - 24h
     C->>GL: GET /api/v4/projects/{id}/repository/commits?with_stats=true
-    GL-->>C: 200 Commit page (follows Link rel="next" or x-next-page)
+    GL-->>C: 200 Commit page (merges GitLabCommitData.branches)
     S->>DB: list_indexed_commit_shas(project_id, shas)
     DB-->>S: SHAs with files_indexed=true
     alt SHA already has files_indexed=true
         Note over S,DB: Skips /diff and keeps filtered additions and deletions
         S->>DB: upsert_commit(..., preserve_effective_stats=true)
-    else New or unindexed non-merge commit
+    else New or unindexed non-merge commit (HTTP before DB lock)
         C->>GL: GET /api/v4/projects/{id}/repository/commits/{sha}/diff
         GL-->>C: 200 Per-file diffs
         S->>S: compute_effective_commit_stats (Global -> Group -> Project)
-        S->>DB: upsert_commit & replace_commit_files (files_indexed=true)
     end
-    opt GITLAB_COLLECT_BRANCH_REFS=true
+    opt GITLAB_COLLECT_BRANCH_REFS=true & (GITLAB_SYNC_ALL_REFS=false or empty branches)
         C->>GL: GET /api/v4/projects/{id}/repository/commits/{sha}/refs?type=branch
-        GL-->>C: 200 Branch names
-        S->>DB: upsert_commit_branches
+        GL-->>C: 200 Fallback branch names
     end
-    S->>DB: COMMIT batch of 50 commits
+    S->>DB: Upsert batch of 20 commits, commit_files, commit_branches
+    S->>DB: COMMIT batch transaction (milliseconds)
     S->>DB: update_sync_state_success & UPDATE sync_runs SET status="succeeded"
   </script>
 
@@ -580,7 +585,7 @@ sequenceDiagram
     C->>GL: GET /api/v4/projects/{id}/repository/commits/{sha}
     alt Single commit returns valid stats
         GL-->>C: 200 Commit detail with non-negative stats
-        S->>DB: Upsert batches of 50 & advance watermark_at
+        S->>DB: Upsert batches of 20 & advance watermark_at
     else Stats still missing after fallback
         GL-->>C: 200 Commit detail without valid stats
         break Stats missing after single-commit fetch
@@ -602,14 +607,15 @@ sequenceDiagram
     W->>S: execute_run(run_id, worker_id)
     S->>DB: claim_run (queued -> running)
     DB-->>S: rowcount == 1
+    Note over C,GL: Spaces requests by 0.05s; paces at RateLimit-Remaining 3-10, pauses at <= 2
     S->>C: list_commits(...) or list_commit_diffs(...)
     C->>GL: GET /api/v4/projects/{id}/repository/commits (attempt 0)
     GL-->>C: 429 Too Many Requests (Retry-After: 12)
-    Note over C,GL: Wait min(Retry-After, 30.0) or min(0.5 * 2^attempt, 30.0) seconds
+    Note over C,GL: Advances host cooldown clock; wait min(Retry-After, 60.0) or min(0.5 * 2^attempt, 60.0) s
     C->>GL: Retry request (up to GITLAB_MAX_RETRIES=4)
     alt Retry returns HTTP 200
         GL-->>C: 200 Commit page
-        S->>DB: Upsert batches of 50 & advance watermark_at
+        S->>DB: Upsert batches of 20 & advance watermark_at
     else Retries exhausted at attempt 4
         GL-->>C: 429 Too Many Requests
         break Max retries (4) reached
@@ -631,10 +637,10 @@ sequenceDiagram
 
     W->>S: sync_all_active_connections_metadata()
     S->>DB: SELECT active GitLab IntegrationConnection rows
-    S->>C: list_groups() & list_projects()
+    S->>C: list_groups() & list_projects() (network before DB write lock)
     C->>GL: GET /api/v4/groups & GET /api/v4/projects
     GL-->>C: 200 Updated groups & project namespace
-    S->>DB: upsert_groups & apply_remote_project_metadata
+    S->>DB: Open write tx: upsert_groups & apply_remote_project_metadata
     Note over S,DB: Updates repository_path, web_url, default_branch, gitlab_group_id; keeps name, color, is_active
     alt repository_path or gitlab_group_id changed (project_moved=true)
         S->>S: FileExclusionService.recalculate_commits(project_ids)
@@ -657,8 +663,11 @@ sequenceDiagram
       <li>On an incremental sync, the scheduler skips projects whose <code>last_success_at</code> is within <code>SYNC_INTERVAL_SECONDS=900</code> (15 minutes).</li>
       <li>When 15 minutes or more have passed, the scheduler sets <code>window_from = watermark_at - 3600 seconds</code> (<code>SYNC_OVERLAP_SECONDS=3600</code>).</li>
       <li>The sync service advances <code>watermark_at</code> monotonically to <code>max(existing_watermark, window_to)</code> only after the full window succeeds.</li>
-      <li>On HTTP <code>429</code> or <code>5xx</code>, the GitLab client retries up to <code>GITLAB_MAX_RETRIES=4</code> times.</li>
-      <li>The GitLab client waits <code>min(Retry-After, 30.0)</code> seconds when <code>Retry-After</code> is numeric, or <code>min(0.5 * 2^attempt, 30.0)</code> seconds otherwise.</li>
+      <li><code>process_queued_runs</code> re-queries queued runs before each job (limit up to 20 per cycle), ordered by <code>manual</code> &gt; <code>backfill</code> &gt; <code>scheduled</code>, then <code>requested_at ASC</code>, <code>id ASC</code>.</li>
+      <li>The GitLab client spaces request starts by <code>GITLAB_MIN_REQUEST_INTERVAL_SECONDS=0.05</code> seconds via a shared per-host cooldown clock (alongside <code>GITLAB_MAX_CONCURRENCY_PER_HOST=4</code>).</li>
+      <li>When <code>RateLimit-Remaining</code> is <code>3–10</code>, the client spaces requests evenly until reset (capped at <code>5s</code>). When it is <code>&lt;= 2</code>, the client pauses the host until <code>RateLimit-Reset</code> (capped at <code>60s</code>).</li>
+      <li>On HTTP <code>429</code> or <code>5xx</code>, the GitLab client retries up to <code>GITLAB_MAX_RETRIES=4</code> times. HTTP <code>429</code> also advances the shared host cooldown clock.</li>
+      <li>The GitLab client waits <code>min(Retry-After, 60.0)</code> seconds when <code>Retry-After</code> is numeric, or <code>min(0.5 * 2^attempt, 60.0)</code> seconds otherwise.</li>
     </ul>
   </div>
 
@@ -705,8 +714,8 @@ sequenceDiagram
         <input type="range" id="bkAttempt" min="0" max="4" value="2" aria-label="Retry attempt index">
       </div>
       <div id="bkHeaderWrap" hidden>
-        <p class="small muted"><code>Retry-After</code> header value (seconds, capped at 30.0 s):</p>
-        <input type="range" id="bkRetryAfter" min="1" max="60" value="12" aria-label="Retry-After seconds">
+        <p class="small muted"><code>Retry-After</code> header value (seconds, capped at 60.0 s):</p>
+        <input type="range" id="bkRetryAfter" min="1" max="90" value="12" aria-label="Retry-After seconds">
       </div>
       <div class="result" id="bkResult" aria-live="polite">
         <span class="icon" id="bkIcon"></span>
@@ -723,7 +732,7 @@ sequenceDiagram
   <h2>6. Sync run states</h2>
   <p>Each row in <code>sync_runs</code> moves through these four states.</p>
   <div class="grid2">
-    <div class="panel"><span class="ic">⋯</span><div><div class="hd">queued</div><div class="cp">Waiting for a worker to claim the sync run atomically.</div></div></div>
+    <div class="panel"><span class="ic">⋯</span><div><div class="hd">queued</div><div class="cp">Waiting in priority order (manual &gt; backfill &gt; scheduled, oldest first) for a worker to claim atomically.</div></div></div>
     <div class="panel"><span class="ic"><span class="spin">◌</span></span><div><div class="hd">running</div><div class="cp">Claimed by one worker; fetching GitLab pages and writing batches.</div></div></div>
     <div class="panel ok"><span class="ic">✓</span><div><div class="hd">succeeded</div><div class="cp">Full window ingested; watermark_at and last_success_at advanced.</div></div></div>
     <div class="panel err"><span class="ic">⚠</span><div><div class="hd">failed</div><div class="cp">Secrets redacted from error_message; watermark_at unchanged.</div></div></div>
@@ -744,9 +753,10 @@ sequenceDiagram
         <tr><td><code>commits</code></td><td>Stores commits keyed by <code>(project_id, sha)</code> with effective counts, raw counts, <code>files_indexed</code>, and <code>report_date</code>.</td></tr>
         <tr><td><code>commit_files</code></td><td>Stores per-file counts, <code>is_generated</code>, <code>is_excluded</code>, and <code>too_large</code> for local recalculation.</td></tr>
         <tr><td><code>file_exclusion_config</code></td><td>Stores the global file-exclusion glob patterns and <code>exclude_gitlab_generated</code> policy.</td></tr>
-        <tr><td><code>commit_branches</code></td><td>Stores observed <code>(commit_id, branch_name)</code> rows when <code>GITLAB_COLLECT_BRANCH_REFS=true</code>.</td></tr>
+        <tr><td><code>commit_branches</code></td><td>Stores observed <code>(commit_id, branch_name)</code> memberships from walked branches or fallback <code>/refs</code>.</td></tr>
         <tr><td><code>project_sync_state</code></td><td>Stores <code>last_success_at</code> and monotonic <code>watermark_at</code> per project.</td></tr>
         <tr><td><code>sync_runs</code></td><td>Serves as the job queue (<code>queued</code> to <code>running</code>) and execution log (<code>succeeded</code> or <code>failed</code>).</td></tr>
+        <tr><td><code>system_logs</code></td><td>Persists worker error/failure events (<code>sync.run.failed</code>, <code>sync.metadata.failed</code>, <code>sync.worker.error</code>) and is pruned daily past retention.</td></tr>
       </tbody>
     </table>
   </div>
@@ -763,16 +773,18 @@ sequenceDiagram
         <tr><td><code>DATABASE_URL</code></td><td><code>sqlite+aiosqlite:///./data/app.db</code></td><td>Sets the async SQLite or PostgreSQL connection string.</td></tr>
         <tr><td><code>CREDENTIAL_ENCRYPTION_KEY</code></td><td>Dev fallback</td><td>Decrypts stored GitLab tokens in memory. Production requires this key.</td></tr>
         <tr><td><code>REPORTING_TIMEZONE</code></td><td><code>Asia/Kuala_Lumpur</code></td><td>Sets the IANA timezone used to compute <code>commits.report_date</code>.</td></tr>
-        <tr><td><code>GITLAB_SYNC_ALL_REFS</code></td><td><code>true</code></td><td>Lists all branches and fetches each branch when <code>true</code>. Fetches only <code>default_branch</code> when <code>false</code>.</td></tr>
-        <tr><td><code>GITLAB_COLLECT_BRANCH_REFS</code></td><td><code>true</code></td><td>Fetches branch names per commit via <code>/commits/{sha}/refs?type=branch</code>.</td></tr>
+        <tr><td><code>GITLAB_SYNC_ALL_REFS</code></td><td><code>true</code></td><td>Walks active branches (default, timestamp-less, or <code>committed_at &gt;= since - 24h</code>) when <code>true</code>. Fetches only <code>project.default_branch</code> when <code>false</code>.</td></tr>
+        <tr><td><code>GITLAB_COLLECT_BRANCH_REFS</code></td><td><code>true</code></td><td>Records walked branch names into <code>commit_branches</code> when <code>GITLAB_SYNC_ALL_REFS=true</code>, or calls <code>/commits/{sha}/refs?type=branch</code> as fallback.</td></tr>
         <tr><td><code>GITLAB_COLLECT_FILE_DIFFS</code></td><td><code>true</code></td><td>Fetches <code>/commits/{sha}/diff</code> once per unindexed non-merge commit to apply file-exclusion rules.</td></tr>
         <tr><td><code>GITLAB_REQUEST_TIMEOUT_SECONDS</code></td><td class="tabular"><code>30.0</code></td><td>Sets the per-request HTTP timeout to GitLab in seconds.</td></tr>
         <tr><td><code>GITLAB_MAX_CONCURRENCY_PER_HOST</code></td><td class="tabular"><code>4</code></td><td>Caps concurrent HTTP requests per <code>GitLabClient</code> via <code>asyncio.Semaphore</code>.</td></tr>
         <tr><td><code>GITLAB_MAX_RETRIES</code></td><td class="tabular"><code>4</code></td><td>Sets maximum retry attempts on HTTP <code>429</code>, <code>5xx</code>, and transport errors.</td></tr>
+        <tr><td><code>GITLAB_MIN_REQUEST_INTERVAL_SECONDS</code></td><td class="tabular"><code>0.05</code></td><td>Sets the minimum spacing in seconds between GitLab HTTP requests per host.</td></tr>
         <tr><td><code>SYNC_INTERVAL_SECONDS</code></td><td class="tabular"><code>900</code></td><td>Sets the minimum wait (15 minutes) between scheduled syncs and metadata refreshes.</td></tr>
         <tr><td><code>SYNC_OVERLAP_SECONDS</code></td><td class="tabular"><code>3600</code></td><td>Subtracts 1 hour from <code>watermark_at</code> on incremental syncs.</td></tr>
         <tr><td><code>SYNC_INITIAL_BACKFILL_DAYS</code></td><td class="tabular"><code>90</code></td><td>Sets the lookback window in days for first syncs and backfills.</td></tr>
         <tr><td><code>WORKER_POLL_INTERVAL_SECONDS</code></td><td class="tabular"><code>5</code></td><td>Sets the sleep interval in seconds between worker loop cycles.</td></tr>
+        <tr><td><code>SYSTEM_LOG_RETENTION_DAYS</code></td><td class="tabular"><code>90</code></td><td>Retention window in days before the worker prunes old rows from <code>system_logs</code>.</td></tr>
       </tbody>
     </table>
   </div>
@@ -806,7 +818,7 @@ sequenceDiagram
         <li>Send <code>POST /api/v1/sync/runs</code> with <code>"trigger": "backfill"</code> and optional <code>project_ids</code>.</li>
         <li>Check that the API returns HTTP <code>202 Accepted</code> with queued run IDs.</li>
       </ol>
-      <p class="small muted">When you omit <code>window_from</code>, <code>trigger="backfill"</code> fetches the last <code>SYNC_INITIAL_BACKFILL_DAYS</code> (90 days).</p>
+      <p class="small muted">When you omit <code>window_from</code>, <code>trigger="backfill"</code> fetches the last <code>SYNC_INITIAL_BACKFILL_DAYS</code> (90 days). Clicking <b>Sync now</b> (<code>trigger="manual"</code>) jumps ahead of queued backfill and scheduled runs once the active repository finishes.</p>
     </div>
     <div class="card">
       <h3>To monitor failed runs</h3>
@@ -819,11 +831,12 @@ sequenceDiagram
     </div>
   </div>
   <div class="callout warn">
-    <span class="label">Cautions</span>
+    <span class="label">Cautions and known operational trade-offs</span>
     <ul class="small">
       <li>On the first poll cycle, the worker queues a 90-day backfill for every active project with <code>last_success_at IS NULL</code>.</li>
-      <li>With <code>GITLAB_COLLECT_FILE_DIFFS=true</code> and <code>GITLAB_COLLECT_BRANCH_REFS=true</code>, large backfills send extra API calls per commit and can trigger HTTP <code>429</code>.</li>
-      <li>Failed runs do not re-queue immediately using <code>max_attempts</code>; they wait for <code>SYNC_INTERVAL_SECONDS</code> or a manual trigger.</li>
+      <li>Because <code>GITLAB_COLLECT_BRANCH_REFS=true</code> records branch names traversed during the active-branch walk, branch badges reflect branches active in that sync window rather than retroactively tagging older commits merged into a new branch later (unless re-synced or backfilled).</li>
+      <li>With <code>GITLAB_COLLECT_FILE_DIFFS=true</code>, the worker sends one <code>/commits/{sha}/diff</code> request per new or unindexed non-merge commit. Once indexed (<code>files_indexed = true</code>), incremental syncs skip <code>/diff</code> and rule changes recalculate locally from <code>commit_files</code> with zero GitLab calls.</li>
+      <li>Failed runs are not automatically re-queued immediately using <code>max_attempts</code>; they recover on the next <code>SYNC_INTERVAL_SECONDS</code> cycle or a manual trigger.</li>
     </ul>
   </div>
 </section>
@@ -839,7 +852,10 @@ sequenceDiagram
         <tr><td>No file is excluded, but a non-excluded file has <code>too_large = true</code>.</td><td><span class="pill warn">Fallback</span> The sync service uses GitLab's <code>raw_additions</code> and <code>raw_deletions</code> so real edits are not undercounted.</td></tr>
         <tr><td>A <code>/diff</code> lookup fails with a transient error.</td><td><span class="pill warn">Retried later</span> The sync service logs the redacted error, stores raw stats with <code>files_indexed = false</code>, and allows a later backfill to retry.</td></tr>
         <tr><td>GitLab omits <code>stats</code> on a commit list entry.</td><td><span class="pill warn">Fallback</span> The GitLab client fetches <code>GET /commits/{sha}</code>. If stats remain missing, the run fails with <code>gitlab_missing_commit_stats</code>.</td></tr>
-        <tr><td>GitLab returns HTTP <code>429</code>, <code>5xx</code>, or a transport error.</td><td><span class="pill warn">Retried</span> The GitLab client waits up to 30 seconds and retries up to <code>GITLAB_MAX_RETRIES</code> (4) times.</td></tr>
+        <tr><td>An admin clicks <b>Sync now</b> while backfill or scheduled runs are queued.</td><td><span class="pill ok">Preempted</span> <code>process_queued_runs</code> re-queries before each job, so manual runs jump ahead of backfill and scheduled runs once the active job finishes.</td></tr>
+        <tr><td>A non-default branch head commit is older than <code>since - 24h</code>.</td><td><span class="pill ok">Skipped</span> The GitLab client skips stale non-default branches during active-branch traversal. The default branch and timestamp-less branches are always walked.</td></tr>
+        <tr><td><code>RateLimit-Remaining</code> drops to 10 or fewer.</td><td><span class="pill warn">Throttled</span> At <code>3–10</code> remaining, requests space evenly until reset (max 5s). At <code>&lt;= 2</code> remaining, the host pauses until <code>RateLimit-Reset</code> (max 60s).</td></tr>
+        <tr><td>GitLab returns HTTP <code>429</code>, <code>5xx</code>, or a transport error.</td><td><span class="pill warn">Retried</span> The GitLab client waits up to 60 seconds, advances the shared host cooldown clock on <code>429</code>, and retries up to <code>GITLAB_MAX_RETRIES</code> (4) times.</td></tr>
         <tr><td>GitLab returns HTTP <code>401</code> or <code>403</code>.</td><td><span class="pill err">Failed</span> The GitLab client fails immediately with <code>gitlab_auth_error</code> and does not retry.</td></tr>
         <tr><td>Only a tag reaches a commit, and no branch contains it.</td><td><span class="pill warn">Skipped</span> The GitLab client reads branches only, so the sync run does not fetch the commit.</td></tr>
         <tr><td>A commit author email has no match in <code>developer_identities</code>.</td><td><span class="pill">Kept</span> The sync service stores <code>developer_id = NULL</code> and increments <code>sync_runs.commits_unmapped</code>.</td></tr>
@@ -856,7 +872,7 @@ sequenceDiagram
     <table>
       <thead><tr><th>Content</th><th>Source</th></tr></thead>
       <tbody>
-        <tr><td>Primary worker specification (Last Updated: 2026-12-12 16:07:00)</td><td><code>backend/docs/how-sync-worker-works.md</code></td></tr>
+        <tr><td>Primary worker specification (Last Updated: 2026-12-30 17:30:00)</td><td><code>backend/docs/how-sync-worker-works.md</code></td></tr>
         <tr><td>Worker loop, polling, and signal handling</td><td><code>backend/app/worker_main.py</code></td></tr>
         <tr><td>Scheduling, time windows, commit ingestion, and batching</td><td><code>backend/app/domains/sync/service.py</code></td></tr>
         <tr><td>Portable atomic claim, batch upserts, and watermark updates</td><td><code>backend/app/domains/sync/repository.py</code></td></tr>
@@ -904,8 +920,8 @@ function pct(v, maxVal) {
 
 // Mirrors GitLabClient._retry_delay in backend/app/domains/integrations/gitlab/client.py
 function calcBackoffDelay(attempt, useHeader, retryAfterSec) {
-  if (useHeader) return Math.min(retryAfterSec, 30.0);
-  return Math.min(0.5 * Math.pow(2, attempt), 30.0);
+  if (useHeader) return Math.min(retryAfterSec, 60.0);
+  return Math.min(0.5 * Math.pow(2, attempt), 60.0);
 }
 
 (function () {
@@ -920,11 +936,11 @@ function calcBackoffDelay(attempt, useHeader, retryAfterSec) {
     { id: '1', d: 'M115 104 V157', b: [115, 130], l: ['POST /sync/runs', 132, 134, 'start'], opt: true },
     { id: '2', d: 'M570 154 H707', b: [638, 154], l: ['sync metadata', 638, 136, 'middle'] },
     { id: '3', d: 'M350 190 H213', b: [281, 190], l: ['enqueue due runs', 281, 174, 'middle'] },
-    { id: '4', d: 'M350 250 H213', b: [281, 250], l: ['claim run atomically', 281, 234, 'middle'] },
-    { id: '5', d: 'M570 220 H707', b: [638, 220], l: ['branches & commits', 638, 202, 'middle'] },
-    { id: '6', d: 'M570 286 H707', b: [638, 286], l: ['GET /diff (unindexed)', 638, 268, 'middle'], opt: true },
-    { id: '7', d: 'M350 315 H213', b: [281, 315], l: ['upsert batch (50)', 281, 299, 'middle'] },
-    { id: '8', d: 'M570 352 H707', b: [638, 352], l: ['GET /refs (branch)', 638, 334, 'middle'], opt: true },
+    { id: '4', d: 'M350 250 H213', b: [281, 250], l: ['priority claim run', 281, 234, 'middle'] },
+    { id: '5', d: 'M570 220 H707', b: [638, 220], l: ['active branches & commits', 638, 202, 'middle'] },
+    { id: '6', d: 'M570 286 H707', b: [638, 286], l: ['GET /diff (before DB lock)', 638, 268, 'middle'], opt: true },
+    { id: '7', d: 'M350 315 H213', b: [281, 315], l: ['upsert batch (20)', 281, 299, 'middle'] },
+    { id: '8', d: 'M570 352 H707', b: [638, 352], l: ['GET /refs (fallback)', 638, 334, 'middle'], opt: true },
     { id: '9', d: 'M350 380 H213', b: [281, 380], l: ['advance watermark', 281, 364, 'middle'] }
   ];
   var STAGES = [
@@ -933,17 +949,17 @@ function calcBackoffDelay(attempt, useHeader, retryAfterSec) {
       n: ['worker', 'gitlab', 'db'],
       e: ['2'],
       p: [
-        'The worker syncs gitlab_groups and project paths on startup and every 15 minutes.',
-        'When a project moves groups, FileExclusionService recalculates its indexed commits locally.'
+        'The worker syncs gitlab_groups and project metadata on startup and every 15 minutes. All GitLab HTTP requests complete before any database write lock opens.',
+        'Single sync runs also refresh project metadata before listing commits. When a project moves groups, FileExclusionService recalculates indexed commits locally.'
       ]
     },
     {
-      t: 'Enqueue due runs',
+      t: 'Enqueue & prioritize',
       n: ['api', 'worker', 'db'],
       e: ['1', '3'],
       p: [
-        'The worker queues a scheduled run for each active project past SYNC_INTERVAL_SECONDS with no open run.',
-        'An admin can also queue a manual or backfill run through POST /api/v1/sync/runs.'
+        'The worker queues a scheduled run for each active project past SYNC_INTERVAL_SECONDS with no open run. Admins can also queue manual or backfill runs via POST /api/v1/sync/runs.',
+        'process_queued_runs re-queries queued runs before each job (limit up to 20 per cycle), ordered by manual > backfill > scheduled, then requested_at ASC, id ASC.'
       ]
     },
     {
@@ -951,44 +967,44 @@ function calcBackoffDelay(attempt, useHeader, retryAfterSec) {
       n: ['worker', 'db'],
       e: ['4'],
       p: [
-        'The sync service verifies no other running run exists for that project.',
-        'The sync service runs a conditional UPDATE on sync_runs and checks rowcount == 1.'
+        'The sync service verifies no other running run exists for that project and claims the highest-priority queued run.',
+        'The conditional UPDATE checks rowcount == 1. Manual runs preempt remaining backfill or scheduled runs as soon as the active repository finishes.'
       ]
     },
     {
-      t: 'Branches & commits',
+      t: 'Active branches & commits',
       n: ['worker', 'gitlab'],
       e: ['5'],
       p: [
-        'The GitLab client lists branches when GITLAB_SYNC_ALL_REFS is true and fetches commits with with_stats=true.',
-        'The GitLab client follows Link or x-next-page headers and falls back to single-commit lookup if stats are missing.'
+        'When GITLAB_SYNC_ALL_REFS is true, the GitLab client walks the default branch and timestamp-less branches, and skips non-default branches with committed_at < since - 24h.',
+        'The client merges observed branch names in GitLabCommitData.branches, follows Link or x-next-page headers, and falls back to single-commit lookup if stats are missing.'
       ]
     },
     {
-      t: 'Per-file diff rules',
+      t: 'Fetch diffs (no DB lock)',
       n: ['worker', 'gitlab'],
       e: ['6'],
       p: [
-        'The GitLab client fetches /diff once per new or unindexed non-merge commit when GITLAB_COLLECT_FILE_DIFFS is true.',
+        'For each batch of 20 commits, the GitLab client completes all /diff HTTP requests before writing to the database so SQLite write locks are never held during network I/O.',
         'The sync service applies Global, ancestor Group, and Project exclusion rules to compute effective line counts.'
       ]
     },
     {
-      t: 'Upsert batches of 50',
+      t: 'Upsert batches of 20',
       n: ['worker', 'db'],
       e: ['7'],
       p: [
         'The sync service maps author emails to developer_id and computes report_date in REPORTING_TIMEZONE.',
-        'The sync service upserts commits and commit_files in batches of 50 so database transactions remain short.'
+        'The sync service upserts commits, replaces commit_files, and upserts commit_branches in one short transaction (milliseconds) for up to 20 commits (_COMMIT_BATCH_SIZE = 20).'
       ]
     },
     {
-      t: 'Collect branch refs',
+      t: 'Branch refs (walk or fallback)',
       n: ['worker', 'gitlab', 'db'],
       e: ['8'],
       p: [
-        'When GITLAB_COLLECT_BRANCH_REFS is true, the GitLab client calls /commits/{sha}/refs?type=branch.',
-        'The sync service upserts branch names into commit_branches and logs non-fatal lookup errors.'
+        'When GITLAB_COLLECT_BRANCH_REFS and GITLAB_SYNC_ALL_REFS are true, the worker records walked branch names directly into commit_branches with zero extra /refs calls.',
+        'When GITLAB_SYNC_ALL_REFS is false (or the branch list is empty), it falls back to /commits/{sha}/refs?type=branch and logs non-fatal errors.'
       ]
     },
     {
@@ -1286,9 +1302,9 @@ function calcBackoffDelay(attempt, useHeader, retryAfterSec) {
       var delay = calcBackoffDelay(attempt, bkUseHeader, retryAfter);
       head = 'Attempt ' + attempt + ': wait ' + delay.toFixed(1) + ' s before retry ' + (attempt + 1);
       if (bkUseHeader) {
-        body = 'Formula: min(Retry-After=' + retryAfter + ', 30.0) = ' + delay.toFixed(1) + ' s.';
+        body = 'Formula: min(Retry-After=' + retryAfter + ', 60.0) = ' + delay.toFixed(1) + ' s. HTTP 429 also advances the shared host cooldown clock.';
       } else {
-        body = 'Formula: min(0.5 * 2^' + attempt + ', 30.0) = ' + delay.toFixed(1) + ' s.';
+        body = 'Formula: min(0.5 * 2^' + attempt + ', 60.0) = ' + delay.toFixed(1) + ' s. HTTP 429 also advances the shared host cooldown clock.';
       }
     }
     document.getElementById('bkResult').className = 'result ' + cls;

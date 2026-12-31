@@ -40,6 +40,7 @@ async def test_alembic_upgrade_and_downgrade_roundtrip(db_url: str) -> None:
             "file_exclusion_config",
             "project_sync_state",
             "sync_runs",
+            "system_logs",
         }
         assert expected.issubset(tables)
         async with engine.connect() as conn:
@@ -64,6 +65,11 @@ async def test_alembic_upgrade_and_downgrade_roundtrip(db_url: str) -> None:
             user_cols = await conn.run_sync(
                 lambda sync_conn: {col["name"] for col in inspect(sync_conn).get_columns("users")}
             )
+            log_cols = await conn.run_sync(
+                lambda sync_conn: {
+                    col["name"] for col in inspect(sync_conn).get_columns("system_logs")
+                }
+            )
         assert {
             "gitlab_group_id",
             "archived",
@@ -79,7 +85,15 @@ async def test_alembic_upgrade_and_downgrade_roundtrip(db_url: str) -> None:
         }.issubset(group_cols)
         assert {"raw_additions", "raw_deletions", "files_indexed"}.issubset(commit_cols)
         assert {"avatar_data", "avatar_content_type", "avatar_updated_at"}.issubset(developer_cols)
-        assert "last_login_at" in user_cols
+        assert {"last_login_at", "must_change_password"}.issubset(user_cols)
+        assert {
+            "level",
+            "category",
+            "event",
+            "message",
+            "source",
+            "details_json",
+        }.issubset(log_cols)
     finally:
         await engine.dispose()
 

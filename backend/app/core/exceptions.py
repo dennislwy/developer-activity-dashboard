@@ -1,10 +1,14 @@
 """Domain exceptions and FastAPI exception handlers."""
 
+import logging
 from typing import Any
 
 from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+
+logger = logging.getLogger(__name__)
 
 
 class AppError(Exception):
@@ -102,7 +106,23 @@ def register_exception_handlers(app: FastAPI) -> None:
     """Attach consistent JSON exception handlers to the FastAPI application."""
 
     @app.exception_handler(AppError)
-    async def handle_app_error(_request: Request, exc: AppError) -> JSONResponse:
+    async def handle_app_error(request: Request, exc: AppError) -> JSONResponse:
+        if exc.status_code >= status.HTTP_500_INTERNAL_SERVER_ERROR:
+            from app.domains.logs.service import extract_client_ip, record_system_log_safely
+
+            session_factory = getattr(request.app.state, "session_factory", None)
+            await record_system_log_safely(
+                session_factory,
+                level="ERROR",
+                category="system",
+                event=f"api.{exc.code}",
+                message=exc.message,
+                request_method=request.method,
+                request_path=request.url.path,
+                status_code=exc.status_code,
+                ip_address=extract_client_ip(request),
+                details={"error_code": exc.code, **exc.details},
+            )
         return JSONResponse(
             status_code=exc.status_code,
             content={
@@ -124,7 +144,38 @@ def register_exception_handlers(app: FastAPI) -> None:
                 "error": {
                     "code": "validation_error",
                     "message": "Invalid request parameters or payload",
-                    "details": {"errors": exc.errors()},
+                    "details": {"errors": jsonable_encoder(exc.errors())},
+                }
+            },
+        )
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        from app.core.logging import redact_secrets
+        from app.domains.logs.service import extract_client_ip, record_system_log_safely
+
+        logger.exception("Unhandled server error on %s %s", request.method, request.url.path)
+        session_factory = getattr(request.app.state, "session_factory", None)
+        sanitized = redact_secrets(str(exc)) or type(exc).__name__
+        await record_system_log_safely(
+            session_factory,
+            level="ERROR",
+            category="system",
+            event="system.unhandled_exception",
+            message=f"Unhandled error: {sanitized}",
+            request_method=request.method,
+            request_path=request.url.path,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            ip_address=extract_client_ip(request),
+            details={"error_type": type(exc).__name__},
+        )
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={
+                "error": {
+                    "code": "internal_error",
+                    "message": "Internal server error",
+                    "details": {},
                 }
             },
         )

@@ -52,9 +52,13 @@ When a repository’s documentation and its existing code disagree, follow the c
 
 When proving summary or required next actions after you done something, give me a little bit of context, talk in 80% of ASD-STE100 Simplified Technical English
 
-## UI layout proposals
+## Ask questions
 
-When suggesting UI layout changes or design options, build an interactive HTML visual preview (using the `generative_ui` skill) before asking me to decide. Show each proposed option alongside the current state with realistic sample data and working controls (tabs, search, filters, or toggles), then wait for my choice before editing app code.
+When need ask user question or need clarity, ask question along with your recommendation & reasons
+
+## README.md
+
+When create/update `README.md`, use the `create-readme` skill to generate the content. If the skill not found, install using `npx skills add https://github.com/github/awesome-copilot --skill create-readme`
 
 ## Multilingual README sync
 

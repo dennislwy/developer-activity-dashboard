@@ -18,7 +18,7 @@
 
 <br />
 
-<img src="../media/dashboard-showcase.gif" alt="Developer Activity Dashboard 功能展示動畫，呈現淺色與深色主題、儲存庫分佈、每日與每週活躍趨勢、GitLab 群組、含 12 個月活躍度矩陣的開發者個人頁面、提交檔案排除明細與全域排除規則" width="100%" />
+<img src="../media/dashboard-showcase.gif" alt="Developer Activity Dashboard 功能展示動畫，呈現淺色與深色主題、KPI 前期比較變動、儲存庫分佈、每日與每週活躍趨勢、語言分佈與提交規模程式碼變動洞察、GitLab 群組、含貢獻者頭像堆疊的程式碼熱點、12 個月活躍度矩陣的開發者個人頁面、提交檔案排除明細與全域排除規則" width="100%" />
 
 </div>
 
@@ -38,6 +38,11 @@ Developer Activity Dashboard 會從 GitLab 儲存庫同步提交歷史與程式�
 | ![本機時區下的每日、每週、星期與小時程式碼活躍度堆疊圖表](../media/activity-trends.png)                                      | ![專案頁面，顯示包含頭像堆疊的活躍產品群組卡片以及可展開的專案比較樹](../media/projects-groups.png) |
 | *完整補零的時間軸在 14 天以上區間會新增 **Code activity (Weekly)**，並在超過 2 個月時自動彙整為 **Daily → Monthly**。*       |               *瀏覽巢狀 GitLab 群組、活躍儲存庫數量、開發者頭像堆疊與可摺疊群組樹。*                |
 
+|                                                     語言分佈、提交規模與程式碼變動                                                     |                                                   程式碼熱點與貢獻者頭像堆疊                                                    |
+| :------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------: |
+| ![總覽儀表板洞察列，顯示語言與檔案類型占比、XS–XL 提交規模分佈與程式碼增刪變動比例](../media/insights-and-churn.png) | ![單一專案的 Code hotspots 表格，顯示高頻檔案、語言類型、貢獻者頭像堆疊與增刪行數](../media/project-hotspots.png) |
+|      *檢視未排除檔案的語言占比、XS–XL 提交規模分佈、平均/中位數/P90 規模、淨增行數，以及可選的 **Outlier cap** 異常值過濾。*       |       *在 **Top files** 與 **Top folders** 間切換，依行數或提交數排序，內嵌搜尋路徑，並點擊頭像直達任意貢獻者個人檔案。*        |
+
 |                                            產品群組分析與排除規則級聯                                             |                                                    單一專案分析                                                     |
 | :---------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------: |
 | ![單一產品群組頁面，顯示 Cloud Platform KPI、群組排除規則徽章與堆疊圖表](../media/project-group-detail.png)       | ![單一專案詳情頁，顯示 Core API KPI、每日與每週活躍度圖表及開發者貢獻](../media/project-detail.png)                 |
@@ -56,10 +61,12 @@ Developer Activity Dashboard 會從 GitLab 儲存庫同步提交歷史與程式�
 ## 核心功能
 
 ### 活躍度分析與洞察
-- **核心 KPI 與堆疊趨勢** — 於 Dashboard、專案群組、單一專案與開發者檢視中，即時追蹤變更行數、新增、刪除與提交數。
+- **核心 KPI、區間比較與堆疊趨勢** — 於 Dashboard、專案群組、單一專案與開發者檢視中，即時追蹤變更行數、新增、刪除與提交數，並在 KPI 卡片與貢獻排名自動呈現前期比較變動徽章（`vs prev Nd` 與 `New`）。
+- **語言、檔案類型與程式碼熱點分析** — 檢視未排除檔案的語言與副檔名占比（`.py`、`.ts`、`.dart`、`Dockerfile`、`.sql` 等），並深入檢視 **Code hotspots**（**Top files** 與 **Top folders**，支援依行數或提交數排序，並在 **Devs** 欄位顯示貢獻者頭像堆疊）。
+- **提交規模與程式碼變動洞察** — 掌握 XS–XL 提交規模分佈、平均/中位數/P90 規模、淨行數與增刪比例，搭配可選的 **Outlier cap**（單筆提交 `500`–`5,000` 行上限），跨所有報表與匯出維持一致。
 - **多維視角與互動圖表** — 一鍵切換 **By developer** 與 **By repository** 視角，點擊圖例項目即可顯示或隱藏個別系列；在 14 天以上區間顯示 **Code activity (Weekly)**，並於超過 2 個月時自動將 **Daily → Monthly** 彙整。
 - **開發節奏一目了然** — 透過 12 個月開發者 **Activity matrix**（支援 **Commits / Lines** 切換與點擊日期篩選），搭配依檢視者瀏覽器時區自動調整的 **Weekday** 與本機 **Hour** 圖表，掌握開發時段習慣。
-- **全域篩選秒級切片** — 內建 11 個日曆快捷預設，搭配記憶式多選開發者與專案篩選器，跨頁切換流暢不中斷。
+- **可分享 URL 篩選與 CSV 匯出** — 內建 11 個日曆快捷預設、記憶式多選開發者與專案篩選器及同步至 URL 的查詢參數，支援一鍵 **Share** 複製連結，並提供防公式注入的 **Summary CSV** 與 **Commit CSV** 匯出。
 
 ### GitLab 同步與專案組織
 - **自動對應群組層級** — 批次追蹤 GitLab 群組與巢狀子群組；儲存庫跨命名空間搬移時自動更新路徑與歸屬。
@@ -75,7 +82,8 @@ Developer Activity Dashboard 會從 GitLab 儲存庫同步提交歷史與程式�
 
 ### 安全與部署
 - **角色權限與憑證加密** — 支援 `admin` / `viewer` 角色、Argon2id 密碼雜湊、HS256 JWT 驗證與 Fernet 加密 GitLab 權杖。
-- **使用者管理與多主題體驗** — 透過介面或 CLI 管理帳號、追蹤 **Last login**，並支援淺色 / 深色 / 依系統外觀主題。
+- **使用者、密碼與多主題體驗** — 透過介面或 CLI 管理帳號、追蹤 **Last login**、支援自助變更密碼與管理員重設後強制變更密碼，並支援淺色 / 深色 / 依系統外觀主題。
+- **管理員系統日誌與 CSV 匯出** — 在 **System -> System logs** 中搜尋、篩選、檢視結構化 JSON 明細並匯出持久化的驗證、使用者管理、同步 Worker 與錯誤事件。
 - **零摩擦雙資料庫選擇** — 預設以 SQLite（WAL 模式）立即啟動，隨時無縫擴充至 PostgreSQL，共用同一套程式碼與遷移紀錄。
 
 ## 系統架構
@@ -286,7 +294,7 @@ developer-activity-dashboard/
 │   │   ├── api/v1/           # 版本化 REST 路由 (/api/v1)
 │   │   ├── core/             # 設定、JWT 驗證、Fernet 加密、遮蔽日誌
 │   │   ├── db/               # 非同步引擎/工作階段、ORM 註冊與種子資料腳本
-│   │   ├── domains/          # analytics, auth, commits, developers, integrations, projects, sync
+│   │   ├── domains/          # analytics, auth, commits, developers, integrations, logs, projects, sync
 │   │   ├── cli.py            # 使用者管理管理員 CLI
 │   │   ├── main.py           # FastAPI 應用程式進入點
 │   │   └── worker_main.py    # 獨立 GitLab 同步 Worker 主迴圈
@@ -297,7 +305,7 @@ developer-activity-dashboard/
 │   │   ├── components/       # 圖表、篩選器、版面配置、專案對話框、報表元件與 Radix/shadcn UI
 │   │   ├── context/          # 驗證、全域篩選與主題 Context
 │   │   ├── hooks/            # TanStack Query 與記憶 UI 偏好 Hooks
-│   │   ├── pages/            # Dashboard, Projects, Project Groups, Developers, Commits, Integrations, Sync, Users
+│   │   ├── pages/            # Dashboard, Projects, Project Groups, Developers, Commits, Integrations, Sync, Users, System Logs
 │   │   ├── types/            # 共用 TypeScript API 請求與回應型別
 │   │   └── lib/              # API 用戶端、日期預設、群組與貢獻者輔助函式
 │   ├── docs/                 # 前端架構文件

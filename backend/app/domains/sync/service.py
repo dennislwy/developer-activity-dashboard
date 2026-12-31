@@ -2,7 +2,8 @@
 
 import logging
 import uuid
-from datetime import timedelta
+from dataclasses import dataclass
+from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,9 +15,10 @@ from app.db.base import ensure_utc, utc_now
 from app.domains.commits.exclusion_service import FileExclusionService
 from app.domains.commits.file_exclusions import compute_effective_commit_stats
 from app.domains.developers.repository import DeveloperRepository, normalize_email
-from app.domains.integrations.gitlab.schemas import GitLabCommitDiffFile
+from app.domains.integrations.gitlab.schemas import GitLabCommitData, GitLabCommitDiffFile
 from app.domains.integrations.models import IntegrationConnection
 from app.domains.integrations.service import GitLabClientFactory, IntegrationService
+from app.domains.logs.service import SystemLogService
 from app.domains.projects.models import Project
 from app.domains.sync.models import SyncRun
 from app.domains.sync.repository import SyncRepository
@@ -30,7 +32,23 @@ from app.domains.sync.schemas import (
 
 logger = logging.getLogger(__name__)
 
-_COMMIT_BATCH_SIZE = 50
+_COMMIT_BATCH_SIZE = 20
+
+
+@dataclass(slots=True)
+class _PreparedCommitWrite:
+    """In-memory commit payload fetched from GitLab before opening a DB write batch."""
+
+    item: GitLabCommitData
+    developer_id: uuid.UUID | None
+    report_date: date
+    already_indexed: bool
+    diff_files: list[GitLabCommitDiffFile] | None
+    excluded_flags: list[bool]
+    effective_additions: int
+    effective_deletions: int
+    files_indexed: bool
+    branches: list[str]
 
 
 class SyncService:
@@ -194,12 +212,15 @@ class SyncService:
 
             client = self._integration_service.build_client_for_connection(connection)
             # Best-effort refresh of GitLab-owned metadata so moved/renamed repos stay current.
+            project_changed = False
             project_moved = False
             try:
                 remote_meta = await client.get_project(project.gitlab_project_id)
                 if remote_meta is not None:
-                    _, project_moved = self._integration_service.apply_remote_project_metadata(
-                        project, remote_meta
+                    project_changed, project_moved = (
+                        self._integration_service.apply_remote_project_metadata(
+                            project, remote_meta
+                        )
                     )
             except Exception as meta_exc:
                 logger.warning(
@@ -215,6 +236,10 @@ class SyncService:
                     project_id=project.id,
                     commit_transaction=False,
                 )
+            if project_changed or project_moved:
+                # Commit metadata changes before network-bound commit listing so SQLite
+                # write locks are never held across GitLab HTTP calls.
+                await self._session.commit()
 
             commits = await client.list_commits(
                 project.gitlab_project_id,
@@ -222,6 +247,7 @@ class SyncService:
                 until=run.window_to,
                 all_refs=self._settings.gitlab_sync_all_refs,
                 ref_name=None if self._settings.gitlab_sync_all_refs else project.default_branch,
+                default_branch=project.default_branch,
             )
 
             email_map = await self._dev_repo.get_email_map()
@@ -234,107 +260,132 @@ class SyncService:
             updated = 0
             unmapped = 0
 
-            # Commit short batches so SQLite write locks stay brief during larger backfills.
-            for index, item in enumerate(commits, start=1):
-                normalized_email = normalize_email(item.author_email)
-                developer_id = email_map.get(normalized_email)
-                if developer_id is None:
-                    unmapped += 1
+            # Fetch diff/branch payloads per batch BEFORE writing to the database so SQLite
+            # write locks stay brief (milliseconds) and are never held across GitLab HTTP calls.
+            for batch_start in range(0, len(commits), _COMMIT_BATCH_SIZE):
+                batch = commits[batch_start : batch_start + _COMMIT_BATCH_SIZE]
+                prepared_batch: list[_PreparedCommitWrite] = []
+                for item in batch:
+                    normalized_email = normalize_email(item.author_email)
+                    developer_id = email_map.get(normalized_email)
+                    if developer_id is None:
+                        unmapped += 1
 
-                report_date = ensure_utc(item.committed_at).astimezone(tz).date()
-                already_indexed = item.sha in indexed_shas
-                diff_files: list[GitLabCommitDiffFile] | None = None
-                excluded_flags: list[bool] = []
-                effective_additions = item.additions
-                effective_deletions = item.deletions
-                files_indexed = already_indexed
+                    report_date = ensure_utc(item.committed_at).astimezone(tz).date()
+                    already_indexed = item.sha in indexed_shas
+                    diff_files: list[GitLabCommitDiffFile] | None = None
+                    excluded_flags: list[bool] = []
+                    effective_additions = item.additions
+                    effective_deletions = item.deletions
+                    files_indexed = already_indexed
 
-                should_fetch_diff = (
-                    not already_indexed
-                    and self._settings.gitlab_collect_file_diffs
-                    and not (self._settings.exclude_merge_commits and item.parent_count > 1)
-                )
-                if should_fetch_diff:
-                    try:
-                        diff_files = await client.list_commit_diffs(
-                            project.gitlab_project_id,
-                            item.sha,
-                        )
-                        (
-                            effective_additions,
-                            effective_deletions,
-                            excluded_flags,
-                        ) = compute_effective_commit_stats(
-                            diff_files,
-                            raw_additions=item.additions,
-                            raw_deletions=item.deletions,
-                            matcher=project_matcher,
-                        )
-                        files_indexed = True
-                    except Exception as diff_exc:
-                        logger.warning(
-                            "Commit diff lookup failed for commit %s: %s",
-                            item.sha[:12],
-                            redact_secrets(str(diff_exc)),
-                        )
-                        diff_files = None
-                        files_indexed = False
-
-                commit_id, was_inserted = await self._repo.upsert_commit(
-                    project_id=project.id,
-                    sha=item.sha,
-                    author_name=item.author_name,
-                    author_email=item.author_email,
-                    developer_id=developer_id,
-                    authored_at=item.authored_at,
-                    committed_at=item.committed_at,
-                    report_date=report_date,
-                    title=item.title,
-                    message=item.message,
-                    parent_count=item.parent_count,
-                    additions=effective_additions,
-                    deletions=effective_deletions,
-                    raw_additions=item.additions,
-                    raw_deletions=item.deletions,
-                    files_indexed=files_indexed,
-                    preserve_effective_stats=already_indexed,
-                    web_url=item.web_url or f"{project.web_url}/-/commit/{item.sha}",
-                )
-                if was_inserted:
-                    imported += 1
-                else:
-                    updated += 1
-
-                if diff_files is not None:
-                    await self._repo.replace_commit_files(
-                        commit_id=commit_id,
-                        files=diff_files,
-                        excluded_flags=excluded_flags,
+                    should_fetch_diff = (
+                        not already_indexed
+                        and self._settings.gitlab_collect_file_diffs
+                        and not (self._settings.exclude_merge_commits and item.parent_count > 1)
                     )
-                    indexed_shas.add(item.sha)
+                    if should_fetch_diff:
+                        try:
+                            diff_files = await client.list_commit_diffs(
+                                project.gitlab_project_id,
+                                item.sha,
+                            )
+                            (
+                                effective_additions,
+                                effective_deletions,
+                                excluded_flags,
+                            ) = compute_effective_commit_stats(
+                                diff_files,
+                                raw_additions=item.additions,
+                                raw_deletions=item.deletions,
+                                matcher=project_matcher,
+                            )
+                            files_indexed = True
+                        except Exception as diff_exc:
+                            logger.warning(
+                                "Commit diff lookup failed for commit %s: %s",
+                                item.sha[:12],
+                                redact_secrets(str(diff_exc)),
+                            )
+                            diff_files = None
+                            files_indexed = False
 
-                if self._settings.gitlab_collect_branch_refs:
-                    try:
-                        branches = await client.list_commit_branches(
-                            project.gitlab_project_id,
-                            item.sha,
+                    branches: list[str] = []
+                    if self._settings.gitlab_collect_branch_refs:
+                        if self._settings.gitlab_sync_all_refs and item.branches:
+                            branches = list(item.branches)
+                        else:
+                            try:
+                                branches = await client.list_commit_branches(
+                                    project.gitlab_project_id,
+                                    item.sha,
+                                )
+                            except Exception as branch_exc:
+                                logger.warning(
+                                    "Branch lookup failed for commit %s: %s",
+                                    item.sha[:12],
+                                    redact_secrets(str(branch_exc)),
+                                )
+                                branches = []
+
+                    prepared_batch.append(
+                        _PreparedCommitWrite(
+                            item=item,
+                            developer_id=developer_id,
+                            report_date=report_date,
+                            already_indexed=already_indexed,
+                            diff_files=diff_files,
+                            excluded_flags=excluded_flags,
+                            effective_additions=effective_additions,
+                            effective_deletions=effective_deletions,
+                            files_indexed=files_indexed,
+                            branches=branches,
                         )
-                    except Exception as branch_exc:
-                        logger.warning(
-                            "Branch lookup failed for commit %s: %s",
-                            item.sha[:12],
-                            redact_secrets(str(branch_exc)),
+                    )
+
+                for prepared in prepared_batch:
+                    item = prepared.item
+                    commit_id, was_inserted = await self._repo.upsert_commit(
+                        project_id=project.id,
+                        sha=item.sha,
+                        author_name=item.author_name,
+                        author_email=item.author_email,
+                        developer_id=prepared.developer_id,
+                        authored_at=item.authored_at,
+                        committed_at=item.committed_at,
+                        report_date=prepared.report_date,
+                        title=item.title,
+                        message=item.message,
+                        parent_count=item.parent_count,
+                        additions=prepared.effective_additions,
+                        deletions=prepared.effective_deletions,
+                        raw_additions=item.additions,
+                        raw_deletions=item.deletions,
+                        files_indexed=prepared.files_indexed,
+                        preserve_effective_stats=prepared.already_indexed,
+                        web_url=item.web_url or f"{project.web_url}/-/commit/{item.sha}",
+                    )
+                    if was_inserted:
+                        imported += 1
+                    else:
+                        updated += 1
+
+                    if prepared.diff_files is not None:
+                        await self._repo.replace_commit_files(
+                            commit_id=commit_id,
+                            files=prepared.diff_files,
+                            excluded_flags=prepared.excluded_flags,
                         )
-                        branches = []
-                    if branches:
+                        indexed_shas.add(item.sha)
+
+                    if prepared.branches:
                         await self._repo.upsert_commit_branches(
                             commit_id=commit_id,
-                            branch_names=branches,
+                            branch_names=prepared.branches,
                             observed_at=utc_now(),
                         )
 
-                if index % _COMMIT_BATCH_SIZE == 0:
-                    await self._session.commit()
+                await self._session.commit()
 
             finished_at = utc_now()
             watermark = run.window_to or finished_at
@@ -365,6 +416,21 @@ class SyncService:
                 failed_run.status = "failed"
                 failed_run.finished_at = utc_now()
                 failed_run.error_message = sanitized_error
+                await SystemLogService(self._session, self._settings).record(
+                    level="ERROR",
+                    category="sync",
+                    event="sync.run.failed",
+                    source="worker",
+                    actor_label="worker",
+                    message=(
+                        f"Sync run failed for project {failed_run.project_id}: {sanitized_error}"
+                    ),
+                    details={
+                        "run_id": str(run_id),
+                        "project_id": str(failed_run.project_id),
+                    },
+                    commit=False,
+                )
                 await self._session.commit()
                 return SyncRunResponse.model_validate(failed_run)
             return None
@@ -372,13 +438,28 @@ class SyncService:
     async def process_queued_runs(
         self, *, worker_id: str, limit: int = 20
     ) -> list[SyncRunResponse]:
-        """Claim and process currently queued sync runs."""
-        run_ids = await self._repo.list_queued_run_ids(limit=limit)
+        """Claim and process queued sync runs, re-querying for higher-priority runs between jobs."""
         completed: list[SyncRunResponse] = []
-        for run_id in run_ids:
-            result = await self.execute_run(run_id, worker_id=worker_id)
-            if result is not None:
-                completed.append(result)
+        skipped_ids: set[uuid.UUID] = set()
+        for _ in range(limit):
+            candidate_ids = await self._repo.list_queued_run_ids(
+                limit=limit,
+                exclude_ids=skipped_ids,
+            )
+            if not candidate_ids:
+                break
+
+            claimed_any = False
+            for run_id in candidate_ids:
+                result = await self.execute_run(run_id, worker_id=worker_id)
+                if result is not None:
+                    completed.append(result)
+                    claimed_any = True
+                    break
+                skipped_ids.add(run_id)
+
+            if not claimed_any:
+                break
         return completed
 
     async def sync_all_active_connections_metadata(self) -> int:
@@ -402,9 +483,30 @@ class SyncService:
                 )
             except Exception as exc:
                 await self._session.rollback()
+                sanitized_error = redact_secrets(str(exc))
                 logger.warning(
                     "Metadata sync failed for GitLab connection '%s': %s",
                     connection.name,
-                    redact_secrets(str(exc)),
+                    sanitized_error,
                 )
+                try:
+                    await SystemLogService(self._session, self._settings).record(
+                        level="WARNING",
+                        category="sync",
+                        event="sync.metadata.failed",
+                        source="worker",
+                        actor_label="worker",
+                        message=(
+                            f"Metadata sync failed for GitLab connection '{connection.name}': "
+                            f"{sanitized_error}"
+                        ),
+                        details={
+                            "connection_id": str(connection.id),
+                            "connection_name": connection.name,
+                        },
+                        commit=True,
+                    )
+                except Exception:
+                    await self._session.rollback()
+                    logger.debug("Failed to persist sync.metadata.failed system log", exc_info=True)
         return synced

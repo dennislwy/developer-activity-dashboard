@@ -55,6 +55,7 @@ export function CommitsPage() {
     filterParams.to,
     filterParams.developer_ids,
     filterParams.project_ids,
+    filterParams.max_commit_lines,
     debouncedQuery,
     sortBy,
     sortDir,
@@ -108,7 +109,10 @@ export function CommitsPage() {
             to: filterParams.to,
             developer_ids: filterParams.developer_ids,
             project_ids: filterParams.project_ids,
+            max_commit_lines: filterParams.max_commit_lines,
             q: debouncedQuery || undefined,
+            sort_by: sortBy,
+            sort_dir: sortDir,
           }}
           fallbackFilename={`commits-${filterParams.from}-to-${filterParams.to}.csv`}
         />

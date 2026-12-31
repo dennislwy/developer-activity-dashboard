@@ -1,11 +1,14 @@
 """Tests for authentication, RBAC enforcement, credential encryption, and secret redaction."""
 
+import re
+
 import httpx
 import pytest
 
 from app.core.config import Settings
 from app.core.logging import redact_secrets
 from app.core.security import CredentialCipher
+from app.core.version import get_app_version, get_build_version
 
 
 async def test_healthz_is_public(api_client: httpx.AsyncClient) -> None:
@@ -15,6 +18,18 @@ async def test_healthz_is_public(api_client: httpx.AsyncClient) -> None:
     body = response.json()
     assert body["status"] == "ok"
     assert body["timezone"] == "Asia/Kuala_Lumpur"
+    assert re.match(r"^\d+\.\d+\.\d+(-[0-9a-f]{7})?$", body["version"])
+    assert body["version"].startswith(get_app_version())
+
+
+def test_build_version_honors_app_git_sha(monkeypatch: pytest.MonkeyPatch) -> None:
+    """APP_GIT_SHA overrides git lookup, trims to 7 chars, and omits suffix for unknown."""
+    app_ver = get_app_version()
+    monkeypatch.setenv("APP_GIT_SHA", "593a55a1234567890")
+    assert get_build_version() == f"{app_ver}-593a55a"
+
+    monkeypatch.setenv("APP_GIT_SHA", "unknown")
+    assert get_build_version() == app_ver
 
 
 async def test_api_docs_enabled_and_toggleable(
@@ -254,3 +269,74 @@ def test_jwt_secret_key_production_guard(test_settings: Settings) -> None:
     )
     dev_token, _ = create_access_token("user-1", "admin", dev_settings)
     assert decode_access_token(dev_token, dev_settings)["sub"] == "user-1"
+
+
+async def test_self_service_change_password(
+    api_client: httpx.AsyncClient,
+    seeded_users: dict[str, dict[str, str]],
+) -> None:
+    """Any signed-in user (including viewers) can update their password using 8-16 char policy."""
+    # Unauthenticated request is rejected.
+    unauth = await api_client.post(
+        "/api/v1/me/password",
+        json={"current_password": "ViewerPass123!", "new_password": "NewViewer456"},
+    )
+    assert unauth.status_code == 401
+
+    viewer_headers = seeded_users["viewer"]
+
+    # Wrong current password returns 422 without invalidating the session.
+    wrong_current = await api_client.post(
+        "/api/v1/me/password",
+        headers=viewer_headers,
+        json={"current_password": "WrongPassword!", "new_password": "NewViewer456"},
+    )
+    assert wrong_current.status_code == 422
+    assert wrong_current.json()["error"]["code"] == "invalid_current_password"
+
+    # Reusing the same password is rejected.
+    unchanged = await api_client.post(
+        "/api/v1/me/password",
+        headers=viewer_headers,
+        json={"current_password": "ViewerPass123!", "new_password": "ViewerPass123!"},
+    )
+    assert unchanged.status_code == 422
+
+    # Passwords violating the 8-16 char rule (length, missing letter/digit, or spaces)
+    # fail schema validation.
+    for invalid_pw in (
+        "short1A",
+        "TooLongAlnumPass123",
+        "Space Pass12",
+        "LettersOnly!",
+        "12345678",
+    ):
+        rejected = await api_client.post(
+            "/api/v1/me/password",
+            headers=viewer_headers,
+            json={"current_password": "ViewerPass123!", "new_password": invalid_pw},
+        )
+        assert rejected.status_code == 422, invalid_pw
+
+    # Valid 8-16 character password with letters, numbers, and symbols succeeds.
+    updated = await api_client.post(
+        "/api/v1/me/password",
+        headers=viewer_headers,
+        json={"current_password": "ViewerPass123!", "new_password": "Q$PW2lF@nCl0ud"},
+    )
+    assert updated.status_code == 200
+    assert updated.json() == {"status": "password_updated"}
+
+    old_login = await api_client.post(
+        "/api/v1/auth/login",
+        json={"email": "viewer@acme.com", "password": "ViewerPass123!"},
+    )
+    assert old_login.status_code == 401
+
+    new_login = await api_client.post(
+        "/api/v1/auth/login",
+        json={"email": "viewer@acme.com", "password": "Q$PW2lF@nCl0ud"},
+    )
+    assert new_login.status_code == 200
+    assert new_login.json()["user"]["username"] == "acmeviewer"
+    assert new_login.json()["user"]["must_change_password"] is False
